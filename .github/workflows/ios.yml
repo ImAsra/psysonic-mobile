@@ -135,6 +135,21 @@ jobs:
           printf '%s\n' "$APPLE_API_KEY_P8" > ~/private_keys/AuthKey_${APPLE_API_KEY}.p8
           echo "APPLE_API_KEY_PATH=$HOME/private_keys/AuthKey_${APPLE_API_KEY}.p8" >> "$GITHUB_ENV"
 
+      # Automatic signing makes a new development certificate on every fresh runner and the
+      # account allows only a few. The ids there now are noted; the last step revokes the ones
+      # that appeared during this run, and only those.
+      - name: Note the development certificates
+        run: |
+          python3 -m venv "$RUNNER_TEMP/asc"
+          "$RUNNER_TEMP/asc/bin/pip" install --quiet "pyjwt[crypto]"
+          if API_KEY_ID="$APPLE_API_KEY" API_ISSUER="$APPLE_API_ISSUER" API_KEY_PATH="$APPLE_API_KEY_PATH" \
+            "$RUNNER_TEMP/asc/bin/python" .github/scripts/asc_certs.py list > "$RUNNER_TEMP/dev-certs.txt"; then
+            mv "$RUNNER_TEMP/dev-certs.txt" "$RUNNER_TEMP/dev-certs-before.txt"
+            echo "development certificates before the build: $(grep -c . "$RUNNER_TEMP/dev-certs-before.txt" || true)"
+          else
+            echo "::warning::Could not list the development certificates; none will be revoked"
+          fi
+
       - name: Select Xcode
         run: |
           app="/Applications/Xcode_${XCODE_VERSION}.app"
@@ -256,6 +271,17 @@ jobs:
         with:
           name: symbols
           path: symbols.txt
+
+      # However the build ended. Certificates made elsewhere (other runs, other apps on the
+      # account, Xcode on a Mac) were in the list before and stay.
+      - name: Revoke this run's development certificates
+        if: always()
+        run: |
+          before="$RUNNER_TEMP/dev-certs-before.txt"
+          if [ ! -f "$before" ]; then echo "No list from before the build; nothing revoked"; exit 0; fi
+          API_KEY_ID="$APPLE_API_KEY" API_ISSUER="$APPLE_API_ISSUER" API_KEY_PATH="$APPLE_API_KEY_PATH" \
+            "$RUNNER_TEMP/asc/bin/python" .github/scripts/asc_certs.py revoke-new "$before" \
+            || echo "::warning::This run's development certificate could not be revoked"
 
   crashlogs:
     if: inputs.mode == 'crashlogs'
