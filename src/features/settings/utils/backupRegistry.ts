@@ -275,6 +275,7 @@ export const BACKUP_EXCLUSIONS: Readonly<Record<string, string>> = {
   'psysonic-toast-action': 'component id, not stored',
   // The hub's QR link scheme (hubConnectLink.ts), not a storage key.
   'psysonic-hub:': 'URL scheme, not stored',
+  'psysonic-hub-server-key:': 'salt prefix of the hub server keys, not stored',
   // Hub settings are intentionally excluded pending the planned backup redesign stuff.
   'psysonic_hub_settings': 'Hub settings intentionally excluded pending redesign',
 };
