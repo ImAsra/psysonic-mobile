@@ -6442,6 +6442,72 @@ html[data-mobile-app] .mobile-hub-sheet__status {
   padding: 0 4px 10px;
 }
 
+/* Hub sheet: the sheet title already says "Play on", so the list header keeps only the
+   "Hub control" switch, laid out as a full-width row with its hint (the button's title,
+   which touch cannot show as a tooltip) and a switch look that follows aria-pressed. */
+html[data-mobile-app] .mobile-hub-sheet .hub-picker-header {
+  display: block;
+  margin-bottom: 12px;
+}
+
+html[data-mobile-app] .mobile-hub-sheet .hub-picker-header .hub-device-title {
+  display: none;
+}
+
+html[data-mobile-app] .mobile-hub-sheet .hub-control-pill {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 76px 12px 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+}
+
+html[data-mobile-app] .mobile-hub-sheet .hub-control-pill::after {
+  content: attr(title);
+  grid-column: 1;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+/* The switch: track and knob, drawn from the button itself. */
+html[data-mobile-app] .mobile-hub-sheet .hub-control-pill::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 48px;
+  height: 28px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  background:
+    radial-gradient(circle at 14px 50%, var(--text-primary) 10px, transparent 10.5px),
+    var(--bg-hover);
+}
+
+html[data-mobile-app] .mobile-hub-sheet .hub-control-pill[aria-pressed="true"] {
+  color: var(--text-primary);
+  background: var(--bg-card);
+}
+
+html[data-mobile-app] .mobile-hub-sheet .hub-control-pill[aria-pressed="true"]::before {
+  background:
+    radial-gradient(circle at 34px 50%, var(--bg-app) 10px, transparent 10.5px),
+    var(--accent);
+}
+
 html[data-mobile-app] .mobile-footer-btn.is-active {
   color: var(--accent);
 }
