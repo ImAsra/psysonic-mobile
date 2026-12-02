@@ -6,6 +6,9 @@ export { HubPlayOnList } from './HubPlayOnList';
 export { HubPlayingOnStrip } from './HubPlayingOnStrip';
 export { HubStatusBadge } from './HubStatusBadge';
 export { useHubRemote, getHubRemote, trackFromRemoteState, remotePosition } from './useHubRemote';
-export { hubTransferTo } from './hubClient';
+export { hubTransferTo, pausePhoneForCast, toHubWsUrl } from './hubClient';
 export { deviceCompatible } from './compat';
 export { useViewTrack, useViewPlaying, useViewVolume, useViewRepeat, useViewShuffle } from './usePlayerView';
+
+export { hubBrowse, hubArtwork, hubPlayableTracks } from './hubLibrary';
+export { hubQueueWindow, resolveQueuePlayIndex, resolveQueueMove } from './hubQueue';

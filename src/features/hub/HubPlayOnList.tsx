@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { Check, Globe, Monitor, Smartphone } from 'lucide-react';
+import { Cast, Globe, Monitor, Smartphone } from 'lucide-react';
 import { useHubStore, type HubDevice, type HubRemoteState } from './hubStore';
-import { hubTransferTo } from './hubClient';
+import { hubSelectOutput, hubTransferTo } from './hubClient';
 import { deviceCompatible } from './compat';
 import { HubControlSwitch } from './HubControlSwitch';
 
@@ -9,7 +9,7 @@ const KIND_ICON = { desktop: Monitor, phone: Smartphone, web: Globe } as const;
 
 /** What a device is playing, as "Title — Artist" (only for the one playing through the hub). */
 function nowPlayingOn(device: HubDevice, state: HubRemoteState | null): string {
-  if (!state?.playing || state.from !== device.id || !state.title) return '';
+  if ((device.castFrom && !device.active) || !state?.playing || state.from !== device.id || !state.title) return '';
   return state.artist ? `${state.title} — ${state.artist}` : state.title;
 }
 
@@ -37,7 +37,7 @@ export function HubPlayOnList({ onPicked, className }: { onPicked?: () => void; 
   return (
     <div className={className ? `hub-device-list ${className}` : 'hub-device-list'}>
       {players.map(d => {
-        const Icon = KIND_ICON[d.kind] ?? Monitor;
+        const Icon = d.castFrom ? Cast : KIND_ICON[d.kind] ?? Monitor;
         const isActive = d.id === active?.id;
         const blocked = !isActive && !deviceCompatible(source, d, serverCheck);
         const playing = nowPlayingOn(d, remoteState);
@@ -46,25 +46,30 @@ export function HubPlayOnList({ onPicked, className }: { onPicked?: () => void; 
             <Icon size={16} />
             <span className="hub-device-row__name">
               {d.name}{d.id === myId ? ` (${t('settings.hubThisDevice')})` : ''}
+              {isActive && d.castFrom && <span className="hub-device-row__cast-from">Casting from {d.castFrom}</span>}
               {playing && <span className="hub-device-row__playing">{playing}</span>}
             </span>
-            {isActive && <Check size={14} />}
+
           </>
         );
-        const cls = `hub-device-row${isActive ? ' hub-device-row--active' : ''}`;
+        const cls = `hub-device-row${isActive || d.follower ? ' hub-device-row--active' : ''}`;
         // On its own (or not connected) this device can't move playback anywhere: the list is for looking only.
         if (!joined || !connected) return <div key={d.id} className={`${cls} hub-device-row--info`}>{body}</div>;
         return (
+          <div className="mobile-hub-output" key={d.id}>
           <button
-            key={d.id}
             type="button"
             className={cls}
             disabled={blocked}
-            title={blocked ? t('player.hubDifferentServer') : undefined}
-            onClick={() => { if (!isActive) hubTransferTo(d.id); onPicked?.(); }}
+            title={blocked ? t('player.hubDifferentServer') : isActive && d.castFrom ? `Casting from ${d.castFrom}` : undefined}
+            onClick={() => { if (!isActive || players.some(device => device.follower)) hubTransferTo(d.id); onPicked?.(); }}
           >
             {body}
           </button>
+          {d.groupCapable && !d.castFrom && <input type="checkbox" aria-label={d.name}
+            checked={isActive || !!d.follower} disabled={blocked}
+            onChange={event => hubSelectOutput(d.id, event.target.checked)} />}
+          </div>
         );
       })}
       <HubControlSwitch />

@@ -53,6 +53,7 @@ class MainActivity : TauriActivity() {
     PsysonicMedia.attach(this, webView)
     PsysonicAlarm.attach(this, webView)
     PsysonicWidgets.attach(this, webView)
+    PsysonicGoogleCast.attach(this, webView)
     webView.addJavascriptInterface(ShellBridge(this), "PsysonicAndroidShell")
     webView.addJavascriptInterface(PsysonicFiles(applicationContext, webView), "PsysonicAndroidFiles")
     watchMeteredNetwork(webView)
@@ -201,6 +202,7 @@ class MainActivity : TauriActivity() {
       runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
     }
     networkCallback = null
+    PsysonicGoogleCast.detach()
     super.onDestroy()
   }
 

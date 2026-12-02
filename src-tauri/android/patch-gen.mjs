@@ -143,6 +143,9 @@ manifest = manifest.replace(internet, match => `${match}${manifestBlock('optiona
   ['android.hardware.camera.any', 'android.hardware.camera']
     .map(name => `    <uses-feature android:name="${name}" android:required="false" tools:replace="android:required" />`)
     .join('\n'))}`);
+addToApplication('google-cast', `        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="dev.psysonic.player.PsysonicCastOptionsProvider" />`);
 addToApplication('media-service', `        <service
             android:name=".PsysonicMediaService"
             android:exported="false"
@@ -284,6 +287,7 @@ gradle = gradle.replace(depsOpen, match => `${tagged(`repositories {
 }
 `)}${match}${tagged(`    implementation("rustls:rustls-platform-verifier:${verifier.version}")
     implementation("${ANDROIDX_MEDIA}")
+    implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
     implementation("${MEDIA3_EXOPLAYER}")`)}`);
 
 // The car player streams through Android's own HTTP stack, which refuses plain http in a

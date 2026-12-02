@@ -66,3 +66,10 @@ export { toQueueItemRefs } from './store/queueItemRef';
 export { setSeekFallbackVisualTarget } from './store/seekFallbackState';
 export { bindQueueServerId } from './utils/playback/playbackServer';
 export { drawCurve, EQ_CURVE_GEOMETRY } from './utils/audio/eqCurve';
+
+export { addToCastQueue, registerCastQueueAdd, registerCastTrackSelection, selectCastTrack } from './store/castTrackSelection';
+
+export { applyMappedQueue } from './store/applyServerPlayQueue';
+
+export { buildInfiniteQueueCandidates } from './utils/playback/buildInfiniteQueueCandidates';
+export { queueTrackIdentityKey } from './utils/playback/queueIdentity';

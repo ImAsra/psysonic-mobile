@@ -1,3 +1,4 @@
+import { startCastHub } from '@/features/mobileShell/android/castHub';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { ensurePlaybackServerActive } from '@/features/playback/utils/playback/playbackServer';
@@ -108,6 +109,7 @@ import {
  * sync. Mounted under `<RequireAuth>` and shared across all routes.
  */
 export function AppShell() {
+  useEffect(startCastHub, []);
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const isWindowFullscreen = useWindowFullscreenState();

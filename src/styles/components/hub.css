@@ -210,3 +210,10 @@
   border-radius: 999px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
+
+.hub-device-row__cast-from { display: none; font-size: 11px; color: var(--text-muted); }
+.hub-device-row:is(:hover, :focus-visible, :active) .hub-device-row__cast-from { display: block; }
+
+.mobile-hub-output { position: relative; }
+.mobile-hub-output:has(input) .hub-device-row { padding-inline-end: 40px; }
+.mobile-hub-output input { position: absolute; inset-inline-end: 10px; top: 50%; transform: translateY(-50%); accent-color: var(--accent); }
