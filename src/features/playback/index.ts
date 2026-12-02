@@ -79,3 +79,10 @@ export {
 export { getLocalPlaybackActions, remotePlayback, type RemotePlayback } from './remotePlaybackPort';
 export { getQueueTracksView } from './store/queueTrackView';
 export { usePlayerBarAnchoredPopover } from './hooks/usePlayerBarAnchoredPopover';
+
+export { addToCastQueue, registerCastQueueAdd, registerCastTrackSelection, selectCastTrack } from './store/castTrackSelection';
+
+export { applyMappedQueue } from './store/applyServerPlayQueue';
+
+export { buildInfiniteQueueCandidates } from './utils/playback/buildInfiniteQueueCandidates';
+export { queueTrackIdentityKey } from './utils/playback/queueIdentity';

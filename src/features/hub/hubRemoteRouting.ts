@@ -1,3 +1,4 @@
+import { addToCastQueue } from '@/features/playback';
 // Remote mode: while another device is the active player, the normal player
 // store actions (buttons, waveform seek, media keys...) are routed to that
 // device through the hub instead of controlling the local player.
@@ -86,10 +87,10 @@ export function installRemoteRouting(): () => void {
   };
 
   const queueImpl: Record<string, Action> = {
-    enqueue: (tracks: Track[]) => sendQueueAdd('end', tracks),
+    enqueue: (tracks: Track[]) => { if (!addToCastQueue(tracks, 'end')) sendQueueAdd('end', tracks); },
     enqueueRadio: (tracks: Track[]) => sendQueueAdd('end', tracks),
     enqueueAt: (tracks: Track[], insertIndex: number) => sendQueueAdd('at', tracks, insertIndex),
-    playNext: (tracks: Track[]) => sendQueueAdd('next', tracks),
+    playNext: (tracks: Track[]) => { if (!addToCastQueue(tracks, 'next')) sendQueueAdd('next', tracks); },
     removeTrack: (index: number) => {
       const positions = positionsOf([index]);
       if (!positions.length) return;

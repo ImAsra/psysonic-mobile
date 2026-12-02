@@ -106,3 +106,7 @@ export const activeProfileId = () => {
   const serverId = useAuthStore.getState().activeServerId;
   return serverId ? resolveServerIdForIndexKey(serverId) || serverId : null;
 };
+
+export function pausePhoneForCast() {
+  localPlayer().pause();
+}

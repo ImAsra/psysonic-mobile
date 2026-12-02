@@ -1,3 +1,4 @@
+import { selectCastTrack } from '@/features/playback';
 // Moving playback between devices: yielding to another device, taking over from one, and a
 // click-to-play on a controller that hands a new queue to the playing device.
 
@@ -210,6 +211,7 @@ export const reportTransferFailed = (reason: string) =>
  * controls the active device instead of stealing playback.
  */
 export async function remotePlayTrack(track: Track, queue?: Track[]) {
+  if (selectCastTrack(track, queue)) return;
   const remote = getHubRemote();
   const serverId = useAuthStore.getState().activeServerId;
   if (!remote || !serverId) return;
