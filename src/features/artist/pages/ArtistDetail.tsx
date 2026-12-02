@@ -381,7 +381,12 @@ export default function ArtistDetail() {
           case 'bio': return (
             <div key="bio" style={{ marginTop: sectionMt('bio') }}>
               {IS_MOBILE_SHELL ? (
-                <ArtistBioTouch artistName={artist.name} biography={info?.biography ?? ''} />
+                <ArtistBioTouch
+                  artistName={artist.name}
+                  biography={bioInfo?.biography ?? ''}
+                  titleMark={filledBio ? <LastfmFillMark /> : undefined}
+                  emptyHint={showFillHint ? <ArtistInfoFillHint /> : undefined}
+                />
               ) : (
                 <ArtistCard
                   key={coverRevision}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
 import { openExternalUrl as open } from '@/lib/api/externalLink';
@@ -9,6 +9,10 @@ interface Props {
   artistName: string;
   /** Server biography HTML (Last.fm etc.). */
   biography: string;
+  /** Beside the heading, e.g. the mark for a bio filled in from Last.fm. */
+  titleMark?: ReactNode;
+  /** Shown under the heading when there is no bio at all. */
+  emptyHint?: ReactNode;
 }
 
 function bioText(html: string): string {
@@ -32,7 +36,7 @@ function openLinksExternally(e: MouseEvent<HTMLElement>) {
  * card with the first lines of the text and, when there is more, a tap that
  * opens the whole bio in a sheet. No artist image: the hero above shows it.
  */
-export default function ArtistBioTouch({ artistName, biography }: Props) {
+export default function ArtistBioTouch({ artistName, biography, titleMark, emptyHint }: Props) {
   const { t } = useTranslation();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [overflows, setOverflows] = useState(false);
@@ -46,13 +50,28 @@ export default function ArtistBioTouch({ artistName, biography }: Props) {
     setOverflows(!!el && el.scrollHeight - el.clientHeight > 1);
   }, [excerpt]);
 
-  if (!excerpt) return null;
+  const heading = (
+    <h2 className="section-title mobile-artist-bio__title">
+      {t('nowPlaying.aboutArtist')}
+      {titleMark}
+    </h2>
+  );
+
+  if (!excerpt) {
+    if (!emptyHint) return null;
+    return (
+      <section className="mobile-artist-bio">
+        {heading}
+        <div className="mobile-artist-bio__hint">{emptyHint}</div>
+      </section>
+    );
+  }
 
   const text = <span ref={excerptRef} className="mobile-artist-bio__excerpt">{excerpt}</span>;
 
   return (
     <section className="mobile-artist-bio">
-      <h2 className="section-title">{t('nowPlaying.aboutArtist')}</h2>
+      {heading}
       {overflows ? (
         <button type="button" className="mobile-artist-bio__card" onClick={() => setSheetOpen(true)}>
           {text}
