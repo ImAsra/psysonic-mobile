@@ -3,6 +3,8 @@ import {
   HUB_ARGS_BUDGET,
   chunkIds,
   chunkPositions,
+  MAX_IDS_PER_ADD,
+  MAX_IDS_PER_COMMAND,
   createAddCollector,
   pickQueueRefs,
   positionsStillMatch,
@@ -116,5 +118,61 @@ describe('toRuns / fromRuns', () => {
     expect(fromRuns([[-1, 2]])).toBeNull();
     expect(fromRuns([[0, 0]])).toBeNull();
     expect(fromRuns([[0, 10]], 5)).toBeNull();
+  });
+});
+
+describe('limits on what a command may carry', () => {
+  const part = (batch: string, ids: string[], parts = 2) => ({ batch, part: 0, parts, mode: 'end', ids });
+
+  it('refuses an add part or a position list longer than any sender produces', () => {
+    const tooMany = Array.from({ length: MAX_IDS_PER_COMMAND + 1 }, (_, i) => `t${i}`);
+    expect(createAddCollector().take({ batch: 'b', part: 0, parts: 1, mode: 'end', ids: tooMany })).toBeNull();
+    expect(readPositions({ i: tooMany.map((_, i) => i), id: tooMany })).toBeNull();
+
+    const fits = tooMany.slice(0, MAX_IDS_PER_COMMAND);
+    expect(createAddCollector().take({ batch: 'b', part: 0, parts: 1, mode: 'end', ids: fits })?.ids.length)
+      .toBe(MAX_IDS_PER_COMMAND);
+  });
+
+  it('refuses ids that are empty or longer than any track id', () => {
+    const add = (ids: unknown[]) => createAddCollector().take({ batch: 'b', part: 0, parts: 1, mode: 'end', ids });
+    expect(add(['t1', 't2'])?.ids).toEqual(['t1', 't2']);
+    expect(add(['x'.repeat(201)])).toBeNull();
+    expect(add([''])).toBeNull();
+    expect(readPositions({ i: [0], id: ['x'.repeat(201)] })).toBeNull();
+  });
+
+  it('never completes an add that grows beyond what a remote would send', () => {
+    const collector = createAddCollector();
+    const ids = Array.from({ length: MAX_IDS_PER_COMMAND }, (_, i) => `t${i}`);
+    const parts = Math.ceil(MAX_IDS_PER_ADD / MAX_IDS_PER_COMMAND) + 1;
+    for (let part = 0; part < parts; part++) {
+      expect(collector.take({ batch: 'big', part, parts, mode: 'end', ids })).toBeNull();
+    }
+    collector.clear();
+
+    // The same number of parts with few ids each is an ordinary add and completes.
+    const small = createAddCollector();
+    let done: ReturnType<typeof small.take> = null;
+    for (let part = 0; part < parts; part++) {
+      done = small.take({ batch: 'ok', part, parts, mode: 'end', ids: [`t${part}`] });
+    }
+    expect(done?.ids.length).toBe(parts);
+  });
+
+  it('keeps only a handful of unfinished adds at once', () => {
+    vi.useFakeTimers();
+    try {
+      const collector = createAddCollector();
+      for (let n = 0; n < 16; n++) collector.take(part(`batch-${n}`, ['a']));
+      // The seventeenth unfinished add is not taken up at all, so its last part completes nothing.
+      collector.take(part('batch-over', ['a']));
+      expect(collector.take({ ...part('batch-over', ['b']), part: 1 })).toBeNull();
+      // An add that was taken up still completes.
+      expect(collector.take({ ...part('batch-0', ['b']), part: 1 })).toEqual({ mode: 'end', at: 0, ids: ['a', 'b'] });
+      collector.clear();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

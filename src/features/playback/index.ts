@@ -66,3 +66,16 @@ export { toQueueItemRefs } from './store/queueItemRef';
 export { setSeekFallbackVisualTarget } from './store/seekFallbackState';
 export { bindQueueServerId } from './utils/playback/playbackServer';
 export { drawCurve, EQ_CURVE_GEOMETRY } from './utils/audio/eqCurve';
+// For features that play on or control another device (the hub client): the routing hook for
+// player actions and the one interface into the queue sync and engine state. Nothing else of
+// playback's internals is exported for them.
+export {
+  ROUTED_QUEUE_ACTIONS,
+  ROUTED_TRANSPORT_ACTIONS,
+  setPlaybackRouter,
+  type PlaybackRouter,
+  type RoutedPlaybackAction,
+} from './store/playbackRouting';
+export { getLocalPlaybackActions, remotePlayback, type RemotePlayback } from './remotePlaybackPort';
+export { getQueueTracksView } from './store/queueTrackView';
+export { usePlayerBarAnchoredPopover } from './hooks/usePlayerBarAnchoredPopover';

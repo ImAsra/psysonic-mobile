@@ -40,6 +40,7 @@ import { preparePausedRestoreOnStartup } from '@/features/playback/store/pausedR
 import { startHubClient } from './hubClient';
 import { applyServerPlayQueue } from '@/features/playback/store/applyServerPlayQueue';
 import { useHubStore } from './hubStore';
+import { hubSession } from './hubSession';
 
 class FakeSocket {
   static OPEN = 1;
@@ -116,6 +117,32 @@ describe('hub client: a remote sends its queue edits to the player', () => {
   });
   afterEach(() => stop());
 
+  it('the transport buttons control the player, not this device', async () => {
+    const player = usePlayerStore.getState();
+    player.togglePlay();
+    player.next();
+    player.previous();
+    player.setVolume(0.35);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(commands().map(m => [m.to, m.action])).toEqual([
+      ['living', 'toggle'],
+      ['living', 'next'],
+      ['living', 'prev'],
+      ['living', 'volume'],
+    ]);
+    // Nothing played or changed here: the buttons only sent commands.
+    expect(usePlayerStore.getState().isPlaying).toBe(false);
+    expect(usePlayerStore.getState().currentTrack?.id).toBe('a');
+    expect(useHubStore.getState().remoteState?.playing).toBe(false);
+  });
+
+  it('a track end here moves nothing on the player', async () => {
+    usePlayerStore.getState().next(false);
+    await flush();
+    expect(commands()).toEqual([]);
+  });
+
   it('adding tracks sends them to the player and saves nothing here', async () => {
     usePlayerStore.getState().enqueue([track('d'), track('e')]);
     usePlayerStore.getState().playNext([track('f')]);
@@ -179,6 +206,37 @@ describe('hub client: a remote sends its queue edits to the player', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(queueIds()).toEqual(['x', 'y']);
     for (const call of savePlayQueueMock.mock.calls) expect(call[0]).toEqual(['x', 'y']);
+  });
+
+  it('while the hub applies something here, player actions stay on this device', async () => {
+    hubSession.forceLocal = true;
+    try {
+      usePlayerStore.getState().toggleRepeat();
+    } finally {
+      hubSession.forceLocal = false;
+    }
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(usePlayerStore.getState().repeatMode).toBe('all');
+    expect(commands()).toEqual([]);
+  });
+
+  it('a takeover counts as caught up: edits made here afterwards are saved and signalled', async () => {
+    // Rejoined, but the shared queue has not loaded here yet: every save is held.
+    hubSession.queueBehind = true;
+    latest().receive({
+      t: 'takeover', from: 'living', fresh: false, ageMs: 0, server: [],
+      state: { from: 'living', trackId: 'a', positionSec: 0, playing: false },
+    });
+    latest().receive({ t: 'devices', devices: [{ ...living, active: false }, { ...me, active: true }] });
+    await vi.advanceTimersByTimeAsync(2_000);
+    latest().sent.length = 0;
+
+    usePlayerStore.getState().enqueue([track('d')]);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(queueIds()).toEqual(['a', 'b', 'c', 'd']);
+    expect(signals()).toBeGreaterThan(0);
   });
 
   it('removing, clearing and undo go to the player as well', async () => {

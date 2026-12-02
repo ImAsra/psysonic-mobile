@@ -1,7 +1,7 @@
+import { usePlayerBarAnchoredPopover } from '@/features/playback';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { MonitorSpeaker } from 'lucide-react';
-import { usePlayerBarAnchoredPopover } from '@/features/playback/hooks/usePlayerBarAnchoredPopover';
 import { useHubStore } from './hubStore';
 import { HubPlayOnList } from './HubPlayOnList';
 
@@ -45,7 +45,6 @@ export function HubDevicePicker({ className, iconSize = 15 }: { className?: stri
 
       {open && createPortal(
         <div ref={popRef} className="player-playback-rate-popover" style={popStyle}>
-          <div className="hub-device-title">{t('player.hubPlayOn')}</div>
           <HubPlayOnList onPicked={() => setOpen(false)} />
         </div>,
         document.body,
