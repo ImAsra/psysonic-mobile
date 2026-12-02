@@ -17,7 +17,10 @@ Objective-C objects it makes for every track change: they are autoreleased and d
 by a pool around each call (before, strings, the cover data and the artwork leaked on
 every track change). A cover file that is gone no longer panics on the dispatch queue
 (no artwork instead), and seeking reads the public `positionTime` instead of the
-private `_positionTime` ivar. The macOS backend is unchanged.
+private `_positionTime` ivar. Because `playbackState` only applies to macOS, the iOS
+backend also sets the Now Playing playback rate (0 when paused or stopped, 1 when
+playing) and keeps it across metadata updates, so the lock screen and CarPlay stop
+the position when playback stops. The macOS backend is unchanged.
 
 The regression test starts its own session with `dbus-run-session` and runs the
 real media-controls service in a child test process. It never uses the user bus

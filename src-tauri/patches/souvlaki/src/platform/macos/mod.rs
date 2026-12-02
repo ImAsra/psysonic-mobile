@@ -90,6 +90,11 @@ extern "C" {
     static MPNowPlayingInfoPropertyElapsedPlaybackTime: id; // NSString
 }
 
+#[cfg(target_os = "ios")]
+extern "C" {
+    static MPNowPlayingInfoPropertyPlaybackRate: id; // NSString
+}
+
 // iOS: Objective-C objects made here are autoreleased and freed by a pool around each call.
 // The calling thread may have no pool of its own, and objects owned with `alloc`/`init` and
 // never released leaked on every track change (the cover about 2.3 times over).
@@ -126,6 +131,20 @@ unsafe fn set_playback_status(playback: MediaPlayback) {
         MediaPlayback::Playing { .. } => MPNowPlayingPlaybackStatePlaying,
     };
     let _: () = msg_send!(media_center, setPlaybackState: state);
+    // `playbackState` only applies to macOS. iOS (lock screen, CarPlay) reads the playback
+    // rate from the Now Playing info instead; without it the rate stays 1.0 and a paused or
+    // stopped player keeps showing as playing with its position running on.
+    #[cfg(target_os = "ios")]
+    {
+        let (rate, progress) = match playback {
+            MediaPlayback::Stopped => (0.0, None),
+            MediaPlayback::Paused { progress } => (0.0, progress),
+            MediaPlayback::Playing { progress } => (1.0, progress),
+        };
+        set_playback_rate(rate, progress.map(|p| p.0));
+        return;
+    }
+    #[cfg(not(target_os = "ios"))]
     if let MediaPlayback::Paused {
         progress: Some(progress),
     }
@@ -167,6 +186,19 @@ unsafe fn set_playback_metadata(metadata: MediaMetadata) {
             load_and_set_playback_artwork(cover_url, prev_counter + 1);
         });
     }
+    // iOS: a new item keeps the current playback rate (a skip while paused stays paused).
+    #[cfg(target_os = "ios")]
+    {
+        let prev_now_playing: id = msg_send!(media_center, nowPlayingInfo);
+        if prev_now_playing != nil {
+            let rate: id =
+                msg_send!(prev_now_playing, objectForKey: MPNowPlayingInfoPropertyPlaybackRate);
+            if rate != nil {
+                let _: () = msg_send!(now_playing, setObject: rate
+                                                      forKey: MPNowPlayingInfoPropertyPlaybackRate);
+            }
+        }
+    }
     let _: () = msg_send!(media_center, setNowPlayingInfo: now_playing);
 }
 
@@ -203,6 +235,7 @@ unsafe fn set_playback_artwork(artwork: id) {
     let _: () = msg_send!(media_center, setNowPlayingInfo: now_playing);
 }
 
+#[cfg(not(target_os = "ios"))]
 unsafe fn set_playback_progress(progress: Duration) {
     let media_center: id = msg_send!(class!(MPNowPlayingInfoCenter), defaultCenter);
     let now_playing: id = msg_send!(class!(NSMutableDictionary), dictionary);
@@ -210,6 +243,23 @@ unsafe fn set_playback_progress(progress: Duration) {
     let _: () = msg_send!(now_playing, addEntriesFromDictionary: prev_now_playing);
     let _: () = msg_send!(now_playing, setObject: ns_number(progress.as_secs_f64())
                                           forKey: MPNowPlayingInfoPropertyElapsedPlaybackTime);
+    let _: () = msg_send!(media_center, setNowPlayingInfo: now_playing);
+}
+
+/// iOS: rate and (when known) position in one Now Playing update, so the system restarts
+/// its position extrapolation from the right point at the right speed.
+#[cfg(target_os = "ios")]
+unsafe fn set_playback_rate(rate: f64, progress: Option<Duration>) {
+    let media_center: id = msg_send!(class!(MPNowPlayingInfoCenter), defaultCenter);
+    let now_playing: id = msg_send!(class!(NSMutableDictionary), dictionary);
+    let prev_now_playing: id = msg_send!(media_center, nowPlayingInfo);
+    let _: () = msg_send!(now_playing, addEntriesFromDictionary: prev_now_playing);
+    let _: () = msg_send!(now_playing, setObject: ns_number(rate)
+                                          forKey: MPNowPlayingInfoPropertyPlaybackRate);
+    if let Some(progress) = progress {
+        let _: () = msg_send!(now_playing, setObject: ns_number(progress.as_secs_f64())
+                                              forKey: MPNowPlayingInfoPropertyElapsedPlaybackTime);
+    }
     let _: () = msg_send!(media_center, setNowPlayingInfo: now_playing);
 }
 
