@@ -60,4 +60,28 @@ describe('ArtistBioTouch', () => {
     const { container } = render(<ArtistBioTouch artistName="Kaltfront" biography="<p> </p>" />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('without a bio, shows the heading and the hint when one is given', () => {
+    const { container } = render(
+      <ArtistBioTouch artistName="Kaltfront" biography="" emptyHint={<span>Turn on the fill</span>} />,
+    );
+    expect(screen.getByRole('heading', { name: 'About the Artist' })).toBeInTheDocument();
+    expect(container.querySelector('.mobile-artist-bio__hint')?.textContent).toBe('Turn on the fill');
+    expect(container.querySelector('.mobile-artist-bio__card')).toBeNull();
+  });
+
+  it('a bio wins over the hint, and the title mark sits in the heading', () => {
+    restore = mockExcerptOverflow(false);
+    const { container } = render(
+      <ArtistBioTouch
+        artistName="Kaltfront"
+        biography={BIO}
+        titleMark={<span data-testid="mark" />}
+        emptyHint={<span>Turn on the fill</span>}
+      />,
+    );
+    expect(within(screen.getByRole('heading', { name: 'About the Artist' })).getByTestId('mark')).toBeInTheDocument();
+    expect(container.querySelector('.mobile-artist-bio__hint')).toBeNull();
+    expect(container.querySelector('.mobile-artist-bio__excerpt')).not.toBeNull();
+  });
 });

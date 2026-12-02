@@ -100,6 +100,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * The top bar is lighter: the Private mode mask and the account indicator have moved into that menu. While Private mode is on, the scrobble button shows the mask; a red dot on it means the account needs to sign in again.
 * The scrobble button is always there now, and the **Manual force scrobble** setting is gone. Nothing is sent unless you click Force scrobble.
 
+### Record label in the album header
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1886](https://github.com/Psysonic/psysonic/pull/1886)**
+
+* The info line under an album's title now ends with its record label, right after the format. Click it to see more albums from that label.
+* Most albums showed no label there before. Psysonic now takes it from the album's songs, and lists every label they carry, the most used first.
+
+### Turn off the artist photo in the fullscreen player
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1898](https://github.com/Psysonic/psysonic/pull/1898)**
+
+* **Settings → Appearance → Fullscreen player style** has a switch for the artist photo behind the player. It works for Minimal, Immersive and Prism alike; turned off, the background follows your theme.
+* It is the same setting as the fullscreen switch under **Integrations → External Artwork Scraper → Backgrounds**, where you still choose which images are used.
+
+### Minimal Enhanced fullscreen player
+
+**By [@Manwe-777](https://github.com/Manwe-777), PR [#1895](https://github.com/Psysonic/psysonic/pull/1895)**
+
+* A fourth fullscreen style next to Minimal, Immersive and Prism: cover, title, artist, rating and "Next" sit in one band in the middle of the screen, with the visualizer beside them. Synced lyrics take the visualizer's place instead of opening on top.
+* The waveform and the playback controls share one bar at the bottom. The artist photo stays full-screen and sharp.
+* Pick it under **Settings → Appearance → Fullscreen player style**. Minimal stays exactly as it was.
+
+### Missing artist info filled in from Last.fm
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1902](https://github.com/Psysonic/psysonic/pull/1902)**
+
+* Since Navidrome 0.65 no longer gets artist info from Last.fm by default, many artist pages lost their bio. When your server has no bio or no similar artists for an artist, Psysonic can now load them from Last.fm in the app language (English when Last.fm has none in it). Info your server already has is never replaced, and nothing is written to your server.
+* Turn it on under **Settings → Integrations → Music Network → Fill in missing artist info**. It is on by default when a Last.fm account is connected; no account is needed. Filled-in sections carry a small mark that says where the info came from.
+* With the switch off, an artist page without a bio shows a short hint that opens the switch; the × hides it for good. Links into the settings now open the right section and make the target row flash so it is easy to find.
+
 ## Fixed
 
 ### Smart playlists keep Navidrome 0.64 rules when edited
@@ -281,6 +311,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **By [@netherguy4](https://github.com/netherguy4), PR [#1881](https://github.com/Psysonic/psysonic/pull/1881)**
 
 * Seeking in a song did nothing when your server sits behind a reverse proxy that compresses every response, such as Traefik with a global compression rule. Psysonic now asks for audio uncompressed, so the proxy leaves songs alone and seeking works again. Song previews and radio streams are requested the same way.
+
+### One message per playback error
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1896](https://github.com/Psysonic/psysonic/pull/1896)**
+
+* When a song can't be played, the error now shows only in the "Couldn't play" dialog. Before, an extra notification with the same text appeared on top, and an album in a format Psysonic can't read stacked one notification per skipped song.
+
+### Playlists page loads faster
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1897](https://github.com/Psysonic/psysonic/pull/1897)**
+
+* The Playlists page downloaded the full song list of every playlist on each visit to count songs and duration. Without a library selected in the sidebar it now uses the counts your server already provides. With a selection, each playlist is counted once and only again after it changed.
+
+### Album colours for the visualizer on Linux
+
+**By [@Manwe-777](https://github.com/Manwe-777), PR [#1895](https://github.com/Psysonic/psysonic/pull/1895)**
+
+* With **album colours** selected, the visualizer on Linux always used the theme colour instead of the cover's. It now picks up the colours of the album you are playing.
+
+### Security update for the page router
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1905](https://github.com/Psysonic/psysonic/pull/1905)**
+
+* Updated the page router library to pick up upstream security fixes. They concern server-side rendering features Psysonic does not use, so the app was not affected; navigation works as before.
+
+### Album and playlist pages no longer redraw all their covers
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1904](https://github.com/Psysonic/psysonic/pull/1904)**
+
+* Every cover that finished loading made every cover on screen redraw, including the queue and track rows. While a page was still loading covers, the app kept redrawing about ten times a second. A large playlist page could take 30 seconds to settle; it now settles in about a second and a half, and album pages are several times faster.
 
 ## Changed
 

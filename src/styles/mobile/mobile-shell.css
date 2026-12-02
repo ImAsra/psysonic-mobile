@@ -3430,6 +3430,64 @@ html[data-mobile-app] .mobile-sheet .lyrics-status {
   margin: 0 0 12px;
 }
 
+/* The Last.fm mark sits beside the heading text. */
+.mobile-artist-bio__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* "No bio, turn on the Last.fm fill" hint: same card as the bio, touch-sized
+   targets for the link and the ×. The hint's own inline styles set padding, so
+   the sizes go through min-width/min-height. */
+.mobile-artist-bio__hint {
+  padding: 4px 4px 4px 16px;
+  border-radius: 7px;
+  background: var(--bg-card);
+}
+
+/* Two lines (text, then the link) with the × to the right of both. */
+.mobile-artist-bio__hint .artist-info-fill-hint {
+  display: grid !important;
+  grid-template-columns: 1fr auto;
+  column-gap: 4px !important;
+  row-gap: 0 !important;
+  align-items: center !important;
+  font-size: 15px !important;
+  line-height: 1.45;
+}
+
+.mobile-artist-bio__hint .artist-info-fill-hint > span:first-child {
+  grid-column: 1;
+  grid-row: 1;
+  padding-top: 12px;
+}
+
+.mobile-artist-bio__hint .artist-info-fill-hint > span[aria-hidden="true"] {
+  display: none;
+}
+
+.mobile-artist-bio__hint .artist-info-fill-hint .btn-link {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
+  min-height: 44px;
+  color: var(--accent) !important;
+  text-decoration: none !important;
+  font-weight: 600 !important;
+}
+
+.mobile-artist-bio__hint .artist-info-fill-hint .btn-ghost {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none !important;
+}
+
 .mobile-artist-bio__card {
   display: flex;
   flex-direction: column;
