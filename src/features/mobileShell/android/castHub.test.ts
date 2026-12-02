@@ -79,15 +79,14 @@ it('answers library requests and publishes Up next as the selected receiver', as
   const messages: Record<string, unknown>[] = [];
   class Socket {
     static OPEN = 1;
-    static connections = 0;
+    static connections: Socket[] = [];
     readyState = 1;
     onmessage?: (event: {data: string}) => Promise<void>;
     onopen?: () => void;
-    constructor() { socket = this; Socket.connections++; }
+    constructor() { Socket.connections.push(this); }
     send(text: string) { messages.push(JSON.parse(text)); }
     close() {}
   }
-  let socket!: Socket;
   vi.stubGlobal('WebSocket', Socket);
   let contentId = '';
   const bridge = {
@@ -101,6 +100,7 @@ it('answers library requests and publishes Up next as the selected receiver', as
   const stop = startCastHub();
   try {
     vi.advanceTimersByTime(1500);
+    const socket = Socket.connections[0];
     socket.onopen?.();
     expect(messages).toContainEqual(expect.objectContaining({ t: 'hello', groupCapable: false }));
     const result = { albums: [{ id: 'album', name: 'Test album' }] };
@@ -120,7 +120,7 @@ it('answers library requests and publishes Up next as the selected receiver', as
     );
     expect(messages).toContainEqual({ t: 'cover', trackId: 'one', mime: 'image/png', data: 'test-cover' });
     expect(useCastCover.getState()).toEqual({ contentId, url: 'data:image/png;base64,test-cover' });
-    expect(Socket.connections).toBe(1);
+    expect(Socket.connections).toHaveLength(1);
     const replacement = [makeTrack({ id: 'album-first' }), makeTrack({ id: 'album-second' })];
     usePlayerStore.getState().playTrack(replacement[0], replacement);
     vi.advanceTimersByTime(1500);
