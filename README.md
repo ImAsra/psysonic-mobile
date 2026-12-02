@@ -3,8 +3,8 @@
 <table align="center">
   <tr>
     <td align="center" valign="top" width="25%">
-      <a href="https://github.com/Psysonic/psysonic"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Psysonic/psysonic/main/.github/psy-suite/psysonic-dark.svg"><img src="https://raw.githubusercontent.com/Psysonic/psysonic/main/.github/psy-suite/psysonic-light.svg" alt="Psysonic" height="28"></picture></a><br>
-      <sub>Desktop music player for Navidrome and Subsonic</sub>
+      <a href="https://github.com/Psysonic/psysonic-mobile"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Psysonic/psysonic-mobile/main/.github/psy-suite/psysonic-mobile-dark.svg"><img src="https://raw.githubusercontent.com/Psysonic/psysonic-mobile/main/.github/psy-suite/psysonic-mobile-light.svg" alt="Psysonic Mobile" height="28"></picture></a><br>
+      <sub>Psysonic on iPhone, iPad and Android (beta)</sub>
     </td>
     <td align="center" valign="top" width="25%">
       <a href="https://github.com/Psysonic/psysonic-hub"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Psysonic/psysonic-hub/main/.github/psy-suite/psysonic-hub-dark.svg"><img src="https://raw.githubusercontent.com/Psysonic/psysonic-hub/main/.github/psy-suite/psysonic-hub-light.svg" alt="Psysonic Hub" height="28"></picture></a><br>
@@ -29,8 +29,8 @@
 <br><br>
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/psy-suite/psysonic-mobile-dark.svg">
-    <img src=".github/psy-suite/psysonic-mobile-light.svg" alt="Psysonic Mobile" width="360">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/psy-suite/psysonic-dark.svg">
+    <img src=".github/psy-suite/psysonic-light.svg" alt="Psysonic" width="360">
   </picture>
 </h1>
 
