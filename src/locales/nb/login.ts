@@ -1,6 +1,4 @@
 export const login = {
-  subtitle: 'Din Navidrome-mediaspiller',
-  subtitleTouch: 'Din Navidrome-musikkspiller',
   serverName: 'Tjenernavn (valgfritt)',
   serverNamePlaceholder: 'Mitt mediabibliotek',
   serverUrl: 'Tjener-URL',
@@ -21,4 +19,8 @@ export const login = {
   orMagicString: 'Eller magic string',
   magicStringPlaceholder: 'Lim inn en delingsstreng (psysonic1-…)',
   magicStringInvalid: 'Ugyldig eller uleselig magic string.',
+  anotherComputer: 'Bruker du Psysonic på en annen datamaskin?',
+  anotherDevice: 'Bruker du Psysonic på en annen enhet?',
+  restoreBackup: 'Gjenopprett fra sikkerhetskopi',
+  restoringBackup: 'Gjenoppretter sikkerhetskopi…',
 };

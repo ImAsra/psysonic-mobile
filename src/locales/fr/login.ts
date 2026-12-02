@@ -1,6 +1,4 @@
 export const login = {
-  subtitle: 'Votre lecteur de bureau Navidrome',
-  subtitleTouch: 'Votre lecteur de musique Navidrome',
   serverName: 'Nom du serveur (facultatif)',
   serverNamePlaceholder: 'Mon Navidrome',
   serverUrl: 'URL du serveur',
@@ -21,4 +19,8 @@ export const login = {
   orMagicString: 'Ou chaîne magique',
   magicStringPlaceholder: 'Collez une chaîne de partage (psysonic1-…)',
   magicStringInvalid: 'Chaîne magique invalide ou illisible.',
+  anotherComputer: 'Vous utilisez Psysonic sur un autre ordinateur ?',
+  anotherDevice: 'Vous utilisez Psysonic sur un autre appareil ?',
+  restoreBackup: 'Restaurer une sauvegarde',
+  restoringBackup: 'Restauration de la sauvegarde…',
 };

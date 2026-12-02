@@ -16,10 +16,11 @@ describe('Login in the touch shell', () => {
     resetAuthStore();
   });
 
-  it('calls itself a music player, not a desktop player', () => {
+  it('shows the slogan and offers the restore for another device', () => {
     renderWithProviders(<Login />, { route: '/login' });
-    expect(screen.getByText('Your Navidrome Music Player')).toBeInTheDocument();
-    expect(screen.queryByText('Your Navidrome Desktop Player')).not.toBeInTheDocument();
+    expect(screen.getByText('Unleash Your Music')).toBeInTheDocument();
+    expect(screen.getByText('Using Psysonic on another device?')).toBeInTheDocument();
+    expect(screen.queryByText('Using Psysonic on another computer?')).not.toBeInTheDocument();
   });
 
   it('the keyboard neither capitalises nor corrects the address and the user name', () => {

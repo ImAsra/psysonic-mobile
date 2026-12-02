@@ -1,6 +1,4 @@
 export const login = {
-  subtitle: 'Dein Navidrome Desktop Player',
-  subtitleTouch: 'Dein Navidrome Music Player',
   serverName: 'Server-Name (optional)',
   serverNamePlaceholder: 'Mein Navidrome',
   serverUrl: 'Server-URL',
@@ -21,4 +19,8 @@ export const login = {
   orMagicString: 'Oder Magic-String',
   magicStringPlaceholder: 'Freigabe-String einfügen (psysonic1-…)',
   magicStringInvalid: 'Ungültiger oder nicht lesbarer Magic-String.',
+  anotherComputer: 'Psysonic schon auf einem anderen Rechner?',
+  anotherDevice: 'Psysonic schon auf einem anderen Gerät?',
+  restoreBackup: 'Aus Backup wiederherstellen',
+  restoringBackup: 'Backup wird wiederhergestellt…',
 };
