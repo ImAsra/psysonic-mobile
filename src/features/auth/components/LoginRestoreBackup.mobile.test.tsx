@@ -1,23 +1,17 @@
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/helpers/renderWithProviders';
-import { importAnyBackupFromPath, pickBackupImportPath } from '@/features/settings';
-import { confirmChoice } from '@/features/settings/utils/confirmChoice';
+import { confirmChoice, importAnyBackupFromPath, pickBackupImportPath } from '@/features/settings';
 import { useConfirmModalStore } from '@/store/confirmModalStore';
 import { LoginRestoreBackup } from './LoginRestoreBackup';
 
 vi.mock('@/features/settings', () => ({
+  confirmChoice: vi.fn(),
   pickBackupImportPath: vi.fn(),
   importAnyBackupFromPath: vi.fn(),
 }));
 
-vi.mock('@/features/settings/utils/confirmChoice', () => ({
-  confirmChoice: vi.fn(),
-}));
-
-const actual = await vi.importActual<typeof import('@/features/settings/utils/confirmChoice')>(
-  '@/features/settings/utils/confirmChoice',
-);
+const actual = await vi.importActual<typeof import('@/features/settings')>('@/features/settings');
 
 describe('LoginRestoreBackup (touch)', () => {
   beforeEach(() => {
