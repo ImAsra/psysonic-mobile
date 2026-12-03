@@ -241,7 +241,12 @@ pub(crate) fn set_subsonic_wire_user_agent(
     }
     apply_wire_user_agent(&app_handle, ua)?;
     if let Some(path) = wire_user_agent_file(&app_handle) {
-        if std::fs::read_to_string(&path).ok().as_deref().map(str::trim) != Some(ua) {
+        if std::fs::read_to_string(&path)
+            .ok()
+            .as_deref()
+            .map(str::trim)
+            != Some(ua)
+        {
             if let Some(dir) = path.parent() {
                 let _ = std::fs::create_dir_all(dir);
             }
