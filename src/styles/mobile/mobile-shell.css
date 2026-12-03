@@ -1607,23 +1607,25 @@ html[data-mobile-app]:has(.mobile-sheet-backdrop) :is(
 
 .mobile-player__bar {
   position: relative;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.mobile-player__bar-track {
+  position: relative;
+  width: 100%;
   height: 7px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--text-primary) 18%, transparent);
   overflow: hidden;
-  touch-action: none;
-  cursor: pointer;
+  pointer-events: none;
   transition: height 0.15s ease;
 }
 
-.mobile-player__bar::before {
-  /* Taller invisible hit area for thumbs. */
-  content: '';
-  position: absolute;
-  inset: -14px 0;
-}
-
-.mobile-player__bar.is-dragging {
+.mobile-player__bar.is-dragging .mobile-player__bar-track {
   height: 11px;
 }
 
@@ -1705,7 +1707,7 @@ html[data-mobile-app]:has(.mobile-sheet-backdrop) :is(
   opacity: 0.45;
 }
 
-/* Heart, lyrics, EQ, queue, more: five icon-only buttons of one size on one line. */
+/* Heart, lyrics, EQ, queue, Cast, more: icon-only buttons on one line. */
 .mobile-player__footer {
   display: flex;
   justify-content: space-around;
@@ -6671,4 +6673,30 @@ html[data-mobile-app] .mobile-hub-scanner__cancel {
   font: inherit;
   font-size: 16px;
   font-weight: 600;
+}
+
+.mobile-footer-btn.is-casting { color: var(--accent); }
+.mobile-footer-btn.is-casting svg { filter: drop-shadow(0 0 5px var(--accent)); }
+.mobile-cast-row { margin-block: 4px; padding: 12px; }
+.mobile-cast-row.is-selected {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 8px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.mobile-cast-volume { display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+.mobile-cast-volume input { flex: 1; accent-color: var(--accent); }
+
+.mobile-cast-queue > button {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  padding: 8px 0;
+}
+
+.mobile-player__bar[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
 }

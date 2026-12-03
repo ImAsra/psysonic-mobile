@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import { renderWithProviders } from '@/test/helpers/renderWithProviders';
@@ -25,6 +25,52 @@ describe('MobilePlayer', () => {
     registerDefaultCoverInvokeHandlers();
     setTransitionMode('none');
     seedQueue([makeTrack({ title: 'Chaos', artist: 'Stormwind', duration: 200 })]);
+  });
+
+  it('opens the Cast sheet before a receiver is available and selects a discovered route', () => {
+    const bridge = {
+      getState: () => JSON.stringify({ status: 'disconnected', routes: [] }),
+      scan: vi.fn(), select: vi.fn(), refresh: vi.fn(), load: vi.fn(), control: vi.fn(), endSession: vi.fn(),
+    };
+    window.PsysonicGoogleCast = bridge;
+    try {
+      renderPlayer();
+      fireEvent.click(screen.getByRole('button', { name: 'Google Cast' }));
+      const sheet = screen.getByRole('dialog', { name: 'Google Cast' });
+      expect(within(sheet).getByText(/Looking for Cast devices/)).toBeInTheDocument();
+      expect(bridge.scan).toHaveBeenCalledWith(true);
+      act(() => { window.dispatchEvent(new CustomEvent('psysonic:google-cast', {
+        detail: { status: 'disconnected', routes: [{ id: 'tv', name: 'Living room' }] },
+      })); });
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Living room' }));
+      expect(bridge.select).toHaveBeenCalledWith('tv');
+      expect(screen.queryByRole('dialog', { name: 'Google Cast' })).toBeNull();
+      act(() => { window.dispatchEvent(new CustomEvent('psysonic:google-cast', {
+        detail: { status: 'connected', routeId: 'tv', playing: true, position: 40, duration: 200, canSeek: true, volume: 0.6,
+          routes: [{ id: 'tv', name: 'Living room' }] },
+      })); });
+      act(() => { window.dispatchEvent(new CustomEvent('psysonic:google-cast', {
+        detail: { status: 'connected', routeId: 'tv', duration: 200, canSeek: false },
+      })); });
+      const position = screen.getByRole('slider', { name: 'Position in track' });
+      expect(position).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.keyDown(position, { key: 'ArrowRight' });
+      expect(bridge.control).not.toHaveBeenCalled();
+      act(() => { window.dispatchEvent(new CustomEvent('psysonic:google-cast', {
+        detail: { status: 'connected', routeId: 'tv', playing: true, position: 40, duration: 200, canSeek: true,
+          routes: [{ id: 'tv', name: 'Living room' }] },
+      })); });
+      expect(position).not.toHaveAttribute('aria-disabled');
+      const pause = screen.getByRole('button', { name: /pause/i });
+      fireEvent.click(pause);
+      expect(bridge.control).toHaveBeenCalledWith('toggle', 0);
+      fireEvent.keyDown(screen.getByRole('slider', { name: 'Position in track' }), { key: 'ArrowRight' });
+      expect(bridge.control).toHaveBeenCalledWith('seek', 45);
+      fireEvent.change(screen.getByRole('slider', { name: /volume/i }), { target: { value: '0.3' } });
+      expect(bridge.control).toHaveBeenCalledWith('volume', 0.3);
+      fireEvent.click(screen.getByRole('button', { name: 'Google Cast' }));
+      expect(screen.getByRole('button', { name: 'Living room', pressed: true })).toBeInTheDocument();
+    } finally { delete window.PsysonicGoogleCast; }
   });
 
   it('swiping down closes the player', () => {

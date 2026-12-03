@@ -1,3 +1,5 @@
+import { useCastCover } from '../android/castCover';
+import { castCommand, useCastState } from '../android/googleCast';
 import { useRef, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -40,7 +42,10 @@ export default function MobileMiniPlayer() {
   const currentRadio = usePlayerStore(s => s.currentRadio);
   // An Orbit guest follows the host; skipping would only stop the local player.
   const guestFollowsHost = useOrbitStore(s => isOrbitGuestFollowingHost(s.role, s.phase));
-  const isPlaying = useViewPlaying();
+  const cast = useCastState();
+  const casting = cast.status === 'connected';
+  const localPlaying = useViewPlaying();
+  const isPlaying = casting ? !!cast.playing : localPlaying;
   const togglePlay = usePlayerStore(s => s.togglePlay);
   const next = usePlayerStore(s => s.next);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -48,11 +53,12 @@ export default function MobileMiniPlayer() {
   const coverRef = usePlaybackTrackCoverRef(currentTrack ?? undefined);
   const { src, cacheKey } = usePlaybackCoverArt(coverRef, 96);
   const resolvedCover = useCachedUrl(src, cacheKey);
-  const cover = currentTrack?.directCoverArtUrl ?? resolvedCover;
+  const receiverCover = useCastCover(s => s.contentId === cast.contentId ? s.url : undefined);
+  const cover = (casting ? receiverCover : undefined) ?? currentTrack?.directCoverArtUrl ?? resolvedCover;
 
-  if (!currentTrack && !currentRadio) return null;
+  if (!currentTrack && !currentRadio && !casting) return null;
 
-  const title = currentRadio ? currentRadio.name : currentTrack?.title ?? '';
+  const title = casting && cast.title ? cast.title : currentRadio ? currentRadio.name : currentTrack?.title ?? '';
   const subtitle = hubRemote
     ? t('player.hubPlayingOn', { name: hubRemote.device.name })
     : currentRadio ? t('sidebar.radio') : currentTrack?.artist ?? '';
@@ -98,7 +104,7 @@ export default function MobileMiniPlayer() {
       <button
         type="button"
         className="mobile-icon-btn"
-        onClick={() => togglePlay()}
+        onClick={() => casting ? castCommand('toggle') : togglePlay()}
         aria-label={isPlaying ? t('player.pause') : t('common.play')}
       >
         {isPlaying
@@ -111,7 +117,7 @@ export default function MobileMiniPlayer() {
         <button
           type="button"
           className="mobile-icon-btn mobile-miniplayer__next"
-          onClick={() => next()}
+          onClick={() => casting ? castCommand('next') : next()}
           aria-label={t('player.next')}
         >
           <SkipForward size={24} fill="currentColor" aria-hidden="true" />

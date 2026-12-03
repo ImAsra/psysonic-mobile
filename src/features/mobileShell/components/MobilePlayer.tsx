@@ -1,8 +1,11 @@
+import { useCastCover } from '../android/castCover';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { useCastModes, useCastQueueView } from '../android/castQueueView';
+import { castCommand, googleCast, useCastState, type GoogleCastState } from '@/features/mobileShell/android/googleCast';
 import {
-  ChevronDown, ChevronUp, Heart, ListMusic, MicVocal, Moon, MoreHorizontal, Music, Pause, Play, Radio, SlidersHorizontal,
+  Cast, ChevronDown, ChevronUp, Heart, ListMusic, MicVocal, Moon, MoreHorizontal, Music, Pause, Play, Radio, SlidersHorizontal,
   Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Sunrise,
 } from 'lucide-react';
 import {
@@ -64,12 +67,20 @@ function usePlaybackProgress() {
  * track's waveform is analysed, the desktop waveform seekbar (in the user's
  * seekbar style) replaces the plain bar.
  */
-function Scrubber({ duration, formatLabel }: { duration: number; formatLabel: string | null }) {
+function Scrubber({ duration, formatLabel, cast }: { cast?: GoogleCastState; duration: number; formatLabel: string | null }) {
   const { t } = useTranslation();
-  const seek = usePlayerStore(s => s.seek);
+  const localSeek = usePlayerStore(s => s.seek);
+  const seekDisabled = !!cast && (!cast.canSeek || duration <= 0);
+  const seek = (fraction: number) => {
+    if (seekDisabled) return;
+    if (cast) castCommand('seek', fraction * duration);
+    else localSeek(fraction);
+  };
   const currentTrackId = usePlayerStore(s => s.currentTrack?.id);
   const hasWaveform = usePlayerStore(s => (s.waveformBins?.length ?? 0) > 0);
-  const { progress, currentTime } = usePlaybackProgress();
+  const local = usePlaybackProgress();
+  const currentTime = cast ? cast.position ?? 0 : local.currentTime;
+  const progress = cast ? currentTime / (duration || 1) : local.progress;
   const barRef = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const draggingRef = useRef(false);
@@ -79,7 +90,7 @@ function Scrubber({ duration, formatLabel }: { duration: number; formatLabel: st
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPreview(null);
     draggingRef.current = false;
-  }, [currentTrackId]);
+  }, [currentTrackId, cast?.contentId, seekDisabled]);
 
   const fractionAt = (clientX: number) => {
     const rect = barRef.current?.getBoundingClientRect();
@@ -94,7 +105,7 @@ function Scrubber({ duration, formatLabel }: { duration: number; formatLabel: st
     <div className="mobile-player__scrubber">
       {/* Fixed-height slot: the cover keeps its size when the waveform arrives. */}
       <div className="mobile-player__seek-slot">
-      {hasWaveform ? (
+      {hasWaveform && !cast ? (
         <div
           className="mobile-player__waveform"
           role="slider"
@@ -122,9 +133,11 @@ function Scrubber({ duration, formatLabel }: { duration: number; formatLabel: st
         aria-label={t('player.seek')}
         aria-valuemin={0}
         aria-valuemax={Math.round(duration)}
+        aria-disabled={seekDisabled || undefined}
         aria-valuenow={Math.round(shownTime)}
         aria-valuetext={formatTrackTime(shownTime)}
         onPointerDown={e => {
+          if (seekDisabled) return;
           draggingRef.current = true;
           e.currentTarget.setPointerCapture(e.pointerId);
           setPreview(fractionAt(e.clientX));
@@ -145,7 +158,9 @@ function Scrubber({ duration, formatLabel }: { duration: number; formatLabel: st
           if (e.key === 'ArrowLeft') seek(Math.max(0, progress - step));
         }}
       >
-        <span className="mobile-player__bar-fill" style={{ transform: `scaleX(${shown})` }} />
+        <span className="mobile-player__bar-track" aria-hidden="true">
+          <span className="mobile-player__bar-fill" style={{ transform: `scaleX(${shown})` }} />
+        </span>
       </div>
       )}
       </div>
@@ -159,6 +174,49 @@ function Scrubber({ duration, formatLabel }: { duration: number; formatLabel: st
 }
 
 /** Full-screen player for `/now-playing` in the touch shell. */
+/**
+ * Receiver volume. While the thumb moves (and briefly after), the slider shows its own value:
+ * the receiver reports back with a delay, and following those reports made the thumb jump.
+ * Changes go out at most every 150 ms, the last one always.
+ */
+function CastVolume({ volume, label }: { volume: number; label: string }) {
+  const [local, setLocal] = useState<number | null>(null);
+  const sendTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastSent = useRef(0);
+  const pending = useRef<number | null>(null);
+  const holdUntil = useRef(0);
+  useEffect(() => () => clearTimeout(sendTimer.current), []);
+  useEffect(() => {
+    if (local === null) return;
+    if (Math.abs(volume - local) < 0.02 || Date.now() > holdUntil.current) { setLocal(null); return; }
+    const release = setTimeout(() => setLocal(null), holdUntil.current - Date.now());
+    return () => clearTimeout(release);
+  }, [volume, local]);
+  const flush = () => {
+    sendTimer.current = undefined;
+    if (pending.current === null) return;
+    castCommand('volume', pending.current);
+    pending.current = null;
+    lastSent.current = Date.now();
+  };
+  const change = (value: number) => {
+    setLocal(value);
+    holdUntil.current = Date.now() + 2000;
+    pending.current = value;
+    if (sendTimer.current) return;
+    const wait = Math.max(0, 150 - (Date.now() - lastSent.current));
+    if (wait === 0) flush();
+    else sendTimer.current = setTimeout(flush, wait);
+  };
+  return (
+    <label className="mobile-cast-volume">
+      {label}
+      <input aria-label={label} type="range" min="0" max="1" step="0.01"
+        value={local ?? volume} onChange={event => change(Number(event.target.value))} />
+    </label>
+  );
+}
+
 export default function MobilePlayer() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -175,13 +233,25 @@ export default function MobilePlayer() {
   const guestFollowsHost = useOrbitStore(s => isOrbitGuestFollowingHost(s.role, s.phase));
   const skipLockedTitle = guestFollowsHost ? t('settings.transitionsHostControlled') : undefined;
   const resolvedStreamFormat = usePlayerStore(s => s.resolvedStreamFormat);
-  const isPlaying = useViewPlaying();
-  const togglePlay = usePlayerStore(s => s.togglePlay);
-  const next = usePlayerStore(s => s.next);
-  const previous = usePlayerStore(s => s.previous);
-  const repeatMode = useViewRepeat();
+  const castState = useCastState();
+  const casting = castState.status === 'connected';
+  const castLoading = castState.status === 'connecting';
+  const castDuration = useCastQueueView(s => s.queue?.tracks[s.queue.index]?.duration);
+  const viewedPlaying = useViewPlaying();
+  const isPlaying = casting ? !!castState.playing : viewedPlaying;
+  const localToggle = usePlayerStore(s => s.togglePlay);
+  const togglePlay = () => casting ? castCommand('toggle') : localToggle();
+  const localnext = usePlayerStore(s => s.next);
+  const next = () => casting ? castCommand('next') : localnext();
+  const localprevious = usePlayerStore(s => s.previous);
+  const previous = () => casting ? castCommand('prev') : localprevious();
+  const localRepeat = useViewRepeat();
+  const castRepeat = useCastModes(s => s.repeat);
+  const repeatMode = casting ? (['off', 'all', 'one'] as const)[castRepeat] : localRepeat;
   const toggleRepeat = usePlayerStore(s => s.toggleRepeat);
-  const shuffleMode = useViewShuffle();
+  const localShuffle = useViewShuffle();
+  const castShuffle = useCastModes(s => s.shuffle);
+  const shuffleMode = casting ? castShuffle : localShuffle;
   const toggleShuffleMode = usePlayerStore(s => s.toggleShuffleMode);
   const starredOverrides = usePlayerStore(s => s.starredOverrides);
   const openContextMenu = usePlayerStore(s => s.openContextMenu);
@@ -190,8 +260,16 @@ export default function MobilePlayer() {
   const transportRef = useRef<HTMLDivElement>(null);
   const playSlotRef = useRef<HTMLSpanElement>(null);
   const moreWasOpenRef = useRef(false);
-  const [sheet, setSheet] = useState<'queue' | 'lyrics' | 'audio' | 'eq' | null>(null);
+  const [sheet, setSheet] = useState<'queue' | 'lyrics' | 'audio' | 'eq' | 'cast' | null>(null);
   const eqOn = useEqStore(eqActive);
+
+
+
+  useEffect(() => {
+    if (sheet !== 'cast') return;
+    window.PsysonicGoogleCast?.scan(true);
+    return () => window.PsysonicGoogleCast?.scan(false);
+  }, [sheet]);
   // Swipe down anywhere (outside the seek bar and chip row) closes the player; sideways
   // across the cover skips, as in most players.
   const swipeRef = useRef<{
@@ -211,7 +289,8 @@ export default function MobilePlayer() {
     },
   });
   const resolvedCover = useCachedUrl(src, cacheKey);
-  const cover = currentTrack?.directCoverArtUrl ?? resolvedCover;
+  const receiverCover = useCastCover(s => s.contentId === castState.contentId ? s.url : undefined);
+  const cover = (casting ? receiverCover : undefined) ?? currentTrack?.directCoverArtUrl ?? resolvedCover;
   const accent = useCoverAccentColor(cover);
 
   const isStarred = currentTrack
@@ -238,7 +317,7 @@ export default function MobilePlayer() {
     '--mobile-player-tint': accent === '0,0,0' ? 'var(--accent-dim)' : `rgba(${accent}, 0.42)`,
   } as CSSProperties;
 
-  const title = currentRadio ? currentRadio.name : currentTrack?.title;
+  const title = casting && castState.title ? castState.title : currentRadio ? currentRadio.name : currentTrack?.title;
 
   const onTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     const target = e.target as Element;
@@ -334,13 +413,14 @@ export default function MobilePlayer() {
               </div>
             </div>
 
-            {!currentRadio && <Scrubber duration={currentTrack?.duration ?? 0} formatLabel={formatLabel} />}
+            {!currentRadio && <Scrubber cast={casting || castLoading ? castState : undefined} duration={casting ? castState.duration || castDuration || 0 : currentTrack?.duration || 0} formatLabel={formatLabel} />}
 
+            {casting && <CastVolume volume={castState.volume ?? 1} label={t('player.volume')} />}
             <div className="mobile-player__transport" ref={transportRef}>
               <button
                 type="button"
                 className={`mobile-icon-btn mobile-icon-btn--small${shuffleMode ? ' is-active' : ''}`}
-                onClick={toggleShuffleMode}
+                onClick={() => { if (!casting) return toggleShuffleMode(); castCommand('shuffle', Number(!castShuffle)); }}
                 aria-pressed={shuffleMode}
                 aria-label={t('player.shuffle')}
                 disabled={!!currentRadio}
@@ -353,7 +433,7 @@ export default function MobilePlayer() {
                 onClick={() => previous()}
                 aria-label={t('player.prev')}
                 title={skipLockedTitle}
-                disabled={!!currentRadio || guestFollowsHost}
+                disabled={(!casting && !!currentRadio) || guestFollowsHost}
               >
                 <SkipBack size={36} fill="currentColor" aria-hidden="true" />
               </button>
@@ -383,14 +463,14 @@ export default function MobilePlayer() {
                 onClick={() => next()}
                 aria-label={t('player.next')}
                 title={skipLockedTitle}
-                disabled={!!currentRadio || guestFollowsHost}
+                disabled={(!casting && !!currentRadio) || guestFollowsHost}
               >
                 <SkipForward size={36} fill="currentColor" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 className={`mobile-icon-btn mobile-icon-btn--small${repeatMode !== 'off' ? ' is-active' : ''}`}
-                onClick={toggleRepeat}
+                onClick={() => { if (!casting) return toggleRepeat(); castCommand('repeat', (castRepeat + 1) % 3); }}
                 aria-pressed={repeatMode !== 'off'}
                 aria-label={t('player.repeat')}
                 disabled={!!currentRadio}
@@ -450,6 +530,17 @@ export default function MobilePlayer() {
               >
                 <ListMusic size={22} aria-hidden="true" />
               </button>
+              {googleCast.isAvailable() && (
+                <button
+                  type="button"
+                  className={`mobile-footer-btn${casting ? ' is-casting' : ''}`}
+                  onClick={() => setSheet('cast')}
+                  aria-haspopup="dialog"
+                  aria-label={t('cast.title')}
+                >
+                  <Cast size={22} aria-hidden="true" />
+                </button>
+              )}
               <button
                 type="button"
                 className="mobile-footer-btn"
@@ -469,11 +560,28 @@ export default function MobilePlayer() {
               >
                 <MoreHorizontal size={22} aria-hidden="true" />
               </button>
+
             </div>
           </div>
         </>
       )}
 
+      {sheet === 'cast' && (
+        <MobileSheet title={t('cast.title')} onClose={() => setSheet(null)}>
+          {castState.status === 'error' && <p role="alert">{t(
+            castState.message === 'connect_failed' ? 'cast.connectFailed'
+              : castState.message === 'receiver_gone' ? 'cast.receiverGone' : 'cast.unavailable')}</p>}
+          {castState.status !== 'error' && !castState.routes?.length && <p>{t('cast.searching')}</p>}
+          {castState.routes?.map(route => (
+            <button type="button" className={`hub-device-row mobile-cast-row${casting && route.id === castState.routeId ? ' is-selected' : ''}`}
+              aria-pressed={casting && route.id === castState.routeId} key={route.id}
+              onClick={() => { window.PsysonicGoogleCast?.select(route.id); setSheet(null); }}>
+              <Cast size={18} /> {route.name}
+            </button>
+          ))}
+          {castState.status === 'connected' && <button type="button" onClick={() => googleCast.endSession()}>{t('cast.disconnect')}</button>}
+        </MobileSheet>
+      )}
       {sheet === 'queue' && <MobileQueueSheet onClose={() => setSheet(null)} />}
       {sheet === 'audio' && <MobileAudioOptionsSheet radio={!!currentRadio} onClose={() => setSheet(null)} />}
       {sheet === 'eq' && <MobileEqSheet onClose={() => setSheet(null)} />}

@@ -12,6 +12,7 @@ export type HubStatus =
   | 'error';
 
 export interface HubDevice {
+  castFrom?: string;
   id: string;
   name: string;
   kind: 'desktop' | 'phone' | 'web';
