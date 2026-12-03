@@ -16,6 +16,9 @@ data class TvAlbum(
   val coverArt: String?,
   val songCount: Int,
   val duration: Double,
+  val artistId: String? = null,
+  val year: Int? = null,
+  val starred: Boolean = false,
 )
 
 data class TvSong(
@@ -27,12 +30,13 @@ data class TvSong(
   val coverArt: String?,
   val duration: Double,
   val suffix: String?,
+  val track: Int? = null,
 )
 
 /**
  * The few Subsonic calls the TV screens make themselves: the server's own album lists
- * (newest, recent, random: rankings the library index does not keep), cover and stream
- * addresses. Everything the index has comes through the web side instead (`TvWeb`).
+ * (newest, recent, random: rankings the library index does not keep), popular and similar
+ * songs (enrichment the index has no data for), cover and stream addresses. Everything the index has comes through the web side instead (`TvWeb`).
  * Nothing here stores or logs the sign-in.
  */
 object TvSubsonic {
@@ -85,6 +89,30 @@ object TvSubsonic {
       )
     }
   }
+
+  private fun songsOf(list: org.json.JSONArray?): List<TvSong> =
+    if (list == null) emptyList() else List(list.length()) { i ->
+      val s = list.getJSONObject(i)
+      TvSong(
+        id = s.getString("id"),
+        title = s.optString("title"),
+        artist = s.optString("artist"),
+        album = s.optString("album"),
+        albumId = s.optString("albumId").ifEmpty { null },
+        coverArt = s.optString("coverArt").ifEmpty { null },
+        duration = s.optDouble("duration", 0.0),
+        suffix = s.optString("suffix").ifEmpty { null },
+        track = s.optInt("track").takeIf { it > 0 },
+      )
+    }
+
+  /** The server's popular songs of an artist (`getTopSongs`, from Last.fm on Navidrome). */
+  suspend fun topSongs(server: TvServer, artist: String, count: Int): List<TvSong> =
+    songsOf(get(server, "getTopSongs", "artist=${enc(artist)}&count=$count").optJSONObject("topSongs")?.optJSONArray("song"))
+
+  /** Songs similar to an artist (`getSimilarSongs2`). */
+  suspend fun similarSongs(server: TvServer, artistId: String, count: Int): List<TvSong> =
+    songsOf(get(server, "getSimilarSongs2", "id=${enc(artistId)}&count=$count").optJSONObject("similarSongs2")?.optJSONArray("song"))
 
   fun coverUrl(server: TvServer, coverArt: String, size: Int): String =
     "${base(server)}/rest/getCoverArt?id=${enc(coverArt)}&size=$size&${auth(server)}"

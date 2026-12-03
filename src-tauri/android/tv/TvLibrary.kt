@@ -1,0 +1,614 @@
+package dev.psysonic.player
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.LocalContentColor
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+// ── Stage 2 (Frank's drafts, 03.12.2026): albums, album (variant 2A), artists, artist page.
+// Catalog A–Z and artists come from the local index through the web side (`TvWeb`); the
+// server's own rankings (newest, recent, random), top and similar songs straight from it.
+
+/** A page opened on top of the rail page; Back closes it. */
+sealed class TvDetail {
+  class Album(val id: String) : TvDetail()
+
+  class Artist(val id: String) : TvDetail() {
+    /** The album card to focus again when coming back from an album. */
+    var lastKey: String? = null
+  }
+}
+
+enum class TvAlbumSort(val label: String, val serverType: String?) {
+  AZ(TvText.sortAz, null),
+  New(TvText.sortNew, "newest"),
+  Recent(TvText.sortRecent, "recent"),
+  Random(TvText.sortRandom, "random"),
+}
+
+/** A grid page's list, scroll position and last opened card, kept while other pages show. */
+class TvGridMemory<T> {
+  val grid = LazyGridState()
+  val items = mutableStateListOf<T>()
+  var hasMore by mutableStateOf(true)
+  var loading by mutableStateOf(false)
+  var lastKey by mutableStateOf<String?>(null)
+  var sort by mutableStateOf(TvAlbumSort.AZ)
+  var loadedSort: TvAlbumSort? = null
+}
+
+private const val PAGE = 60
+private const val RANDOM_MAX = 180
+
+// ── JSON from the web side
+fun tvAlbumOf(o: JSONObject) = TvAlbum(
+  id = o.getString("id"),
+  name = o.optString("name"),
+  artist = o.optString("artist"),
+  coverArt = o.optString("coverArt").ifEmpty { null }.takeIf { !o.isNull("coverArt") },
+  songCount = o.optInt("songCount"),
+  duration = o.optDouble("duration", 0.0),
+  artistId = o.optString("artistId").ifEmpty { null }.takeIf { !o.isNull("artistId") },
+  year = if (o.isNull("year")) null else o.optInt("year").takeIf { it > 0 },
+  starred = o.optBoolean("starred"),
+)
+
+fun tvSongOf(o: JSONObject) = TvSong(
+  id = o.getString("id"),
+  title = o.optString("title"),
+  artist = o.optString("artist"),
+  album = o.optString("album"),
+  albumId = o.optString("albumId").ifEmpty { null }.takeIf { !o.isNull("albumId") },
+  coverArt = o.optString("coverArt").ifEmpty { null }.takeIf { !o.isNull("coverArt") },
+  duration = o.optDouble("duration", 0.0),
+  suffix = o.optString("suffix").ifEmpty { null }.takeIf { !o.isNull("suffix") },
+  track = if (o.isNull("track")) null else o.optInt("track").takeIf { it > 0 },
+)
+
+private fun <T> JSONArray?.mapObjects(f: (JSONObject) -> T): List<T> =
+  if (this == null) emptyList() else List(length()) { f(getJSONObject(it)) }
+
+suspend fun tvAlbumTracks(web: TvWeb, server: TvServer, albumId: String): List<TvSong> =
+  (web.call("albumTracks", JSONObject().put("serverId", server.id).put("albumId", albumId)) as? JSONArray).mapObjects(::tvSongOf)
+
+// ── Albums
+@Composable
+fun TvAlbumsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvAlbum>, onOpen: (TvAlbum) -> Unit) {
+  val scope = rememberCoroutineScope()
+
+  fun loadMore() {
+    if (memory.loading || !memory.hasMore) return
+    memory.loading = true
+    val sort = memory.sort
+    val offset = memory.items.size
+    scope.launch {
+      val (page, more) = runCatching {
+        if (sort.serverType == null) {
+          val o = web.call("albums", JSONObject().put("serverId", server.id).put("offset", offset).put("size", PAGE)) as? JSONObject
+          o?.optJSONArray("albums").mapObjects(::tvAlbumOf) to (o?.optBoolean("hasMore") ?: false)
+        } else {
+          val list = TvSubsonic.albumList(server, sort.serverType, PAGE, offset)
+          list to (list.size == PAGE && (sort != TvAlbumSort.Random || offset + PAGE < RANDOM_MAX))
+        }
+      }.getOrDefault(emptyList<TvAlbum>() to false)
+      if (sort == memory.sort) {
+        val known = memory.items.mapTo(HashSet()) { it.id }
+        memory.items.addAll(page.filter { known.add(it.id) })
+        memory.hasMore = more && page.isNotEmpty()
+      }
+      memory.loading = false
+    }
+  }
+
+  fun pick(sort: TvAlbumSort) {
+    if (sort == memory.sort && memory.loadedSort == sort) return
+    memory.sort = sort
+    memory.loadedSort = sort
+    memory.items.clear()
+    memory.hasMore = true
+    memory.loading = false
+    memory.lastKey = null
+    scope.launch { memory.grid.scrollToItem(0) }
+    loadMore()
+  }
+
+  LaunchedEffect(Unit) { if (memory.loadedSort == null) pick(memory.sort) }
+  LaunchedEffect(memory) {
+    snapshotFlow { memory.grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+      .collect { last -> if (last >= memory.items.size - 18) loadMore() }
+  }
+
+  val letter = if (memory.sort == TvAlbumSort.AZ) {
+    memory.items.getOrNull(memory.grid.firstVisibleItemIndex)?.name?.firstOrNull()?.uppercaseChar()
+      ?.let { if (it.isLetter()) it.toString() else "#" }
+  } else null
+
+  TvGridPage(
+    title = TvText.albums,
+    chips = {
+      for (sort in TvAlbumSort.entries) TvChip(sort.label, selected = sort == memory.sort) { pick(sort) }
+    },
+    letter = letter,
+    memory = memory,
+    keyOf = { it.id },
+    empty = if (memory.loading) TvText.loading else TvText.nothingYet,
+  ) { album, modifier ->
+    TvAlbumCard(server, album, modifier) {
+      memory.lastKey = album.id
+      onOpen(album)
+    }
+  }
+}
+
+// ── Artists
+@Composable
+fun TvArtistsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvArtist>, onOpen: (TvArtist) -> Unit) {
+  val scope = rememberCoroutineScope()
+
+  fun loadMore() {
+    if (memory.loading || !memory.hasMore) return
+    memory.loading = true
+    val offset = memory.items.size
+    scope.launch {
+      val o = runCatching {
+        web.call("artists", JSONObject().put("serverId", server.id).put("offset", offset).put("size", PAGE)) as? JSONObject
+      }.getOrNull()
+      val page = o?.optJSONArray("artists").mapObjects {
+        TvArtist(
+          id = it.getString("id"),
+          name = it.optString("name"),
+          coverArt = it.optString("coverArt").ifEmpty { null }.takeIf { _ -> !it.isNull("coverArt") },
+          albumCount = it.optInt("albumCount"),
+        )
+      }
+      val known = memory.items.mapTo(HashSet()) { it.id }
+      memory.items.addAll(page.filter { known.add(it.id) })
+      memory.hasMore = (o?.optBoolean("hasMore") ?: false) && page.isNotEmpty()
+      memory.loading = false
+    }
+  }
+
+  LaunchedEffect(Unit) {
+    if (memory.loadedSort == null) {
+      memory.loadedSort = TvAlbumSort.AZ
+      loadMore()
+    }
+  }
+  LaunchedEffect(memory) {
+    snapshotFlow { memory.grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+      .collect { last -> if (last >= memory.items.size - 18) loadMore() }
+  }
+  val letter = memory.items.getOrNull(memory.grid.firstVisibleItemIndex)?.name?.firstOrNull()?.uppercaseChar()
+    ?.let { if (it.isLetter()) it.toString() else "#" }
+
+  TvGridPage(
+    title = TvText.artists,
+    chips = {},
+    letter = letter,
+    memory = memory,
+    keyOf = { it.id },
+    empty = if (memory.loading) TvText.loading else TvText.nothingYet,
+  ) { artist, modifier ->
+    TvArtistCard(server, artist, modifier) {
+      memory.lastKey = artist.id
+      onOpen(artist)
+    }
+  }
+}
+
+data class TvArtist(val id: String, val name: String, val coverArt: String?, val albumCount: Int)
+
+/** Title and chips on one line, then six cards per row. The focus comes back to the last card. */
+@Composable
+private fun <T> TvGridPage(
+  title: String,
+  chips: @Composable () -> Unit,
+  letter: String?,
+  memory: TvGridMemory<T>,
+  keyOf: (T) -> String,
+  empty: String,
+  card: @Composable (T, Modifier) -> Unit,
+) {
+  val target = remember { FocusRequester() }
+  // The list arrives late (a cold index can take seconds): it takes the focus only if the
+  // page has none yet, never away from a chip the user is already on.
+  var pageHasFocus by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    snapshotFlow { memory.items.isNotEmpty() }.first { it }
+    if (!pageHasFocus) focusWhenReady(target)
+  }
+  val targetKey = memory.lastKey?.takeIf { key -> memory.items.any { keyOf(it) == key } }
+    ?: memory.items.firstOrNull()?.let(keyOf)
+  Column(Modifier.fillMaxSize().onFocusChanged { pageHasFocus = it.hasFocus }) {
+    Row(
+      Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 4.dp).focusGroup(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      Spacer(Modifier.weight(1f))
+      chips()
+      if (letter != null) Text(letter, fontSize = 14.sp, color = TvColors.Overlay2, modifier = Modifier.padding(start = 8.dp))
+    }
+    if (memory.items.isEmpty()) {
+      Text(empty, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
+    } else {
+      LazyVerticalGrid(
+        columns = GridCells.Fixed(6),
+        state = memory.grid,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 27.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        itemsIndexed(memory.items, key = { _, item -> keyOf(item) }) { _, item ->
+          Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            card(item, if (keyOf(item) == targetKey) Modifier.focusRequester(target) else Modifier)
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun TvChip(label: String, selected: Boolean, onClick: () -> Unit) {
+  val shape = RoundedCornerShape(16.dp)
+  Surface(
+    onClick = onClick,
+    modifier = Modifier.height(30.dp).semantics { contentDescription = label },
+    shape = ClickableShape(16),
+    colors = TvFocus.colors(
+      container = if (selected) TvColors.Mauve.copy(alpha = 0.22f) else TvColors.Surface0,
+      content = if (selected) TvColors.Mauve else TvColors.Text,
+    ),
+    border = TvFocus.border(shape),
+    scale = TvFocus.scale(),
+  ) {
+    Box(Modifier.fillMaxHeight().padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+      Text(label, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+    }
+  }
+}
+
+@Composable
+private fun TvArtistCard(server: TvServer, artist: TvArtist, modifier: Modifier, onClick: () -> Unit) {
+  val shape = RoundedCornerShape(10.dp)
+  Surface(
+    onClick = onClick,
+    modifier = modifier.width(124.dp),
+    shape = ClickableShape(10),
+    colors = TvFocus.colors(),
+    border = TvFocus.border(shape),
+    scale = TvFocus.scale(),
+  ) {
+    val focusedLook = LocalContentColor.current == TvColors.Base
+    Column(Modifier.padding(6.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+      TvCover(server, artist.coverArt, 300, CircleShape, artist.name, Modifier.size(108.dp))
+      Text(artist.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+      Text(TvText.albumCount(artist.albumCount), fontSize = 12.sp, maxLines = 1, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
+    }
+  }
+}
+
+// ── Album (variant 2A): cover and buttons on the left, the track list on the right.
+@Composable
+fun TvAlbumPage(web: TvWeb, server: TvServer, albumId: String, player: TvPlayer.State, onOpenArtist: (String) -> Unit) {
+  var album by remember { mutableStateOf<TvAlbum?>(null) }
+  val songs = remember { mutableStateListOf<TvSong>() }
+  var failed by remember { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
+  val playFocus = remember { FocusRequester() }
+
+  LaunchedEffect(albumId) {
+    val o = runCatching { web.call("album", JSONObject().put("serverId", server.id).put("albumId", albumId)) as? JSONObject }.getOrNull()
+    if (o == null) {
+      failed = true
+      return@LaunchedEffect
+    }
+    album = tvAlbumOf(o.getJSONObject("album"))
+    songs.clear()
+    songs.addAll(o.optJSONArray("songs").mapObjects(::tvSongOf))
+  }
+  LaunchedEffect(album != null) { if (album != null) focusWhenReady(playFocus) }
+
+  // Fixed paths between the two halves (Frank, 03.12.2026): Right from the buttons enters the
+  // list on track 1 (or the playing one; later the last one chosen), never on the track that
+  // happens to sit beside the button. Left and Back from any track go to Play, not the rail.
+  val listFocus = remember { FocusRequester() }
+  val entryFocus = remember { FocusRequester() }
+  var inList by remember { mutableStateOf(false) }
+  BackHandler(enabled = inList) { playFocus.requestFocus() }
+
+  val a = album
+  if (a == null) {
+    Text(if (failed) TvText.nothingYet else TvText.loading, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(24.dp))
+    return
+  }
+  Row(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+    Column(Modifier.width(208.dp).focusGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      TvCover(server, a.coverArt, 600, RoundedCornerShape(10.dp), a.name, Modifier.size(208.dp))
+      Spacer(Modifier.height(4.dp))
+      Text(a.name, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+      Text(
+        listOfNotNull(a.artist.ifEmpty { null }, a.year?.toString(), TvText.tracks(songs.size), TvText.minutes(songs.sumOf { it.duration })).joinToString(" · "),
+        fontSize = 12.sp,
+        color = TvColors.Subtext,
+        maxLines = 2,
+      )
+      Spacer(Modifier.height(6.dp))
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TvPill(TvText.play, TvIconPaths.Play, Modifier.focusRequester(playFocus), filledIcon = true) { TvPlayer.playQueue(server, songs.toList()) }
+        TvRoundButton(TvText.shuffle, TvIconPaths.Shuffle) { TvPlayer.playQueue(server, songs.shuffled()) }
+        TvRoundButton(
+          if (a.starred) TvText.unfavorite else TvText.favorite,
+          TvIconPaths.Favorites,
+          Modifier.focusProperties { right = listFocus },
+          filledIcon = a.starred,
+        ) {
+          val next = !a.starred
+          album = a.copy(starred = next)
+          scope.launch {
+            val ok = runCatching { web.call("setAlbumStarred", JSONObject().put("serverId", server.id).put("albumId", a.id).put("starred", next)) }.isSuccess
+            if (!ok) album = album?.copy(starred = !next)
+          }
+        }
+      }
+      if (a.artistId != null) {
+        TvPill(TvText.toArtist, TvIconPaths.Artists, Modifier.focusProperties { right = listFocus }) { onOpenArtist(a.artistId) }
+      }
+    }
+    val entryIndex = songs.indexOfFirst { it.id == player.current?.id }.coerceAtLeast(0)
+    LazyColumn(
+      Modifier
+        .weight(1f)
+        .fillMaxHeight()
+        .onFocusChanged { inList = it.hasFocus }
+        .focusRequester(listFocus)
+        .focusRestorer(entryFocus),
+      contentPadding = PaddingValues(bottom = 27.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      itemsIndexed(songs, key = { i, s -> "${s.id}-$i" }) { index, song ->
+        TvTrackRow(
+          number = (song.track ?: (index + 1)).toString(),
+          title = song.title,
+          duration = song.duration,
+          playing = player.current?.id == song.id,
+          modifier = Modifier
+            .then(if (index == entryIndex) Modifier.focusRequester(entryFocus) else Modifier)
+            .focusProperties { left = playFocus },
+        ) { TvPlayer.playQueue(server, songs.toList(), index) }
+      }
+    }
+  }
+}
+
+// ── Artist page: buttons, the albums as a row, then popular songs.
+@Composable
+fun TvArtistPage(web: TvWeb, server: TvServer, detail: TvDetail.Artist, player: TvPlayer.State, onOpenAlbum: (TvAlbum) -> Unit) {
+  var name by remember { mutableStateOf<String?>(null) }
+  val albums = remember { mutableStateListOf<TvAlbum>() }
+  val top = remember { mutableStateListOf<TvSong>() }
+  var failed by remember { mutableStateOf(false) }
+  var busy by remember { mutableStateOf(false) }
+  val scope = rememberCoroutineScope()
+  val firstFocus = remember { FocusRequester() }
+  val albumFocus = remember { FocusRequester() }
+
+  LaunchedEffect(detail.id) {
+    val o = runCatching { web.call("artist", JSONObject().put("serverId", server.id).put("artistId", detail.id)) as? JSONObject }.getOrNull()
+    if (o == null) {
+      failed = true
+      return@LaunchedEffect
+    }
+    albums.clear()
+    albums.addAll(o.optJSONArray("albums").mapObjects(::tvAlbumOf).sortedByDescending { it.year ?: 0 })
+    name = o.optString("name")
+    top.clear()
+    top.addAll(runCatching { TvSubsonic.topSongs(server, o.optString("name"), 5) }.getOrDefault(emptyList()))
+  }
+  LaunchedEffect(name != null) {
+    if (name == null) return@LaunchedEffect
+    focusWhenReady(if (detail.lastKey != null && albums.any { it.id == detail.lastKey }) albumFocus else firstFocus)
+  }
+
+  fun playAll(shuffle: Boolean) {
+    if (busy) return
+    busy = true
+    scope.launch {
+      val all = mutableListOf<TvSong>()
+      for (album in albums.take(30)) all += runCatching { tvAlbumTracks(web, server, album.id) }.getOrDefault(emptyList())
+      if (all.isNotEmpty()) TvPlayer.playQueue(server, if (shuffle) all.shuffled() else all)
+      busy = false
+    }
+  }
+
+  val n = name
+  if (n == null) {
+    Text(if (failed) TvText.nothingYet else TvText.loading, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(24.dp))
+    return
+  }
+  LazyColumn(
+    Modifier.fillMaxSize(),
+    contentPadding = PaddingValues(top = 14.dp, bottom = 27.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    item {
+      Text(n, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.padding(start = 24.dp).semantics { heading() })
+    }
+    item {
+      Row(Modifier.padding(horizontal = 24.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TvPill(TvText.playAll, TvIconPaths.Play, Modifier.focusRequester(firstFocus), filledIcon = true) { playAll(false) }
+        TvPill(TvText.shuffle, TvIconPaths.Shuffle, Modifier) { playAll(true) }
+        TvPill(TvText.similar, TvIconPaths.Radio, Modifier) {
+          scope.launch {
+            val songs = runCatching { TvSubsonic.similarSongs(server, detail.id, 50) }.getOrDefault(emptyList())
+            if (songs.isNotEmpty()) TvPlayer.playQueue(server, songs)
+          }
+        }
+      }
+    }
+    if (albums.isNotEmpty()) {
+      item { TvSectionTitle(TvText.albums) }
+      item {
+        val targetKey = detail.lastKey?.takeIf { key -> albums.any { it.id == key } } ?: albums.first().id
+        LazyRow(
+          contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          itemsIndexed(albums, key = { _, a -> a.id }) { _, album ->
+            TvAlbumCard(server, album, if (album.id == targetKey) Modifier.focusRequester(albumFocus) else Modifier, subtitle = album.year?.toString() ?: "") {
+              detail.lastKey = album.id
+              onOpenAlbum(album)
+            }
+          }
+        }
+      }
+    }
+    if (top.isNotEmpty()) {
+      item { TvSectionTitle(TvText.popular) }
+      itemsIndexed(top, key = { i, s -> "top-${s.id}-$i" }) { index, song ->
+        Box(Modifier.padding(horizontal = 24.dp)) {
+          TvTrackRow(
+            number = (index + 1).toString(),
+            title = song.title,
+            duration = song.duration,
+            playing = player.current?.id == song.id,
+            modifier = Modifier.focusProperties { left = firstFocus },
+          ) { TvPlayer.playQueue(server, top.toList(), index) }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun TvSectionTitle(text: String) {
+  Text(
+    text.uppercase(),
+    fontSize = 12.sp,
+    fontWeight = FontWeight.SemiBold,
+    letterSpacing = 1.2.sp,
+    color = TvColors.Subtext,
+    modifier = Modifier.padding(start = 24.dp, top = 6.dp).semantics { heading() },
+  )
+}
+
+@Composable
+private fun TvTrackRow(number: String, title: String, duration: Double, playing: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+  val shape = RoundedCornerShape(8.dp)
+  Surface(
+    onClick = onClick,
+    modifier = modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = title },
+    shape = ClickableShape(8),
+    colors = TvFocus.colors(),
+    border = TvFocus.border(shape),
+    scale = ClickableSurfaceScaleNone(),
+  ) {
+    val focusedLook = LocalContentColor.current == TvColors.Base
+    val dim = if (focusedLook) TvColors.Surface1 else TvColors.Overlay2
+    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text(number, fontSize = 13.sp, color = dim, textAlign = TextAlign.End, modifier = Modifier.width(24.dp))
+      Text(
+        title,
+        fontSize = 14.sp,
+        fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal,
+        color = if (playing) (if (focusedLook) TvColors.MauveDeep else TvColors.Mauve) else LocalContentColor.current,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f),
+      )
+      Text(clock(duration), fontSize = 13.sp, color = dim)
+    }
+  }
+}
+
+/** A labelled button: icon and text in a pill. */
+@Composable
+fun TvPill(label: String, icon: String, modifier: Modifier, filledIcon: Boolean = false, onClick: () -> Unit) {
+  val shape = RoundedCornerShape(18.dp)
+  Surface(
+    onClick = onClick,
+    modifier = modifier.height(36.dp).semantics { contentDescription = label },
+    shape = ClickableShape(18),
+    colors = TvFocus.colors(container = TvColors.Surface0),
+    border = TvFocus.border(shape),
+    scale = TvFocus.scale(),
+  ) {
+    Row(Modifier.fillMaxHeight().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+      TvIcon(icon, tint = LocalContentColor.current, size = 16.dp, filled = filledIcon)
+      Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+  }
+}
+
+/** An icon-only round button; its name is read out by the screen reader. */
+@Composable
+private fun TvRoundButton(label: String, icon: String, modifier: Modifier = Modifier, filledIcon: Boolean = false, onClick: () -> Unit) {
+  Surface(
+    onClick = onClick,
+    modifier = modifier.size(36.dp).semantics { contentDescription = label },
+    shape = ClickableShape(18),
+    colors = TvFocus.colors(container = TvColors.Surface0, content = if (filledIcon) TvColors.Mauve else TvColors.Text),
+    border = TvFocus.border(CircleShape),
+    scale = TvFocus.scale(),
+  ) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+      TvIcon(icon, tint = LocalContentColor.current, size = 16.dp, filled = filledIcon)
+    }
+  }
+}
+
+@Composable
+private fun ClickableSurfaceScaleNone() = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f)

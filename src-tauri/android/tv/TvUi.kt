@@ -111,11 +111,12 @@ object TvFocus {
  * Moves the focus to [requester] once it is attached: a lazy row's first card is composed
  * a frame or two after the data arrives, and a request before that goes nowhere.
  */
-suspend fun focusWhenReady(requester: androidx.compose.ui.focus.FocusRequester, tries: Int = 20) {
+suspend fun focusWhenReady(requester: androidx.compose.ui.focus.FocusRequester, tries: Int = 20): Boolean {
   repeat(tries) {
-    if (runCatching { requester.requestFocus() }.getOrDefault(false)) return
+    if (runCatching { requester.requestFocus() }.getOrDefault(false)) return true
     kotlinx.coroutines.delay(50)
   }
+  return false
 }
 
 // ── Icons: Lucide path data (TvGraphics.kt) as image vectors, built once each.

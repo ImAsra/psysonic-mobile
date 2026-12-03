@@ -48,4 +48,18 @@ object TvText {
   const val next = "Nächster"
   const val previous = "Vorheriger"
   fun tracks(n: Int) = if (n == 1) "1 Titel" else "$n Titel"
+  fun albumCount(n: Int) = if (n == 1) "1 Album" else "$n Alben"
+  fun minutes(seconds: Double) = "${(seconds / 60).toInt().coerceAtLeast(1)} min"
+
+  const val sortAz = "A–Z"
+  const val sortNew = "Neu"
+  const val sortRecent = "Zuletzt gehört"
+  const val sortRandom = "Zufall"
+  const val shuffle = "Zufall"
+  const val favorite = "Zu Favoriten"
+  const val unfavorite = "Aus Favoriten entfernen"
+  const val toArtist = "Zum Künstler"
+  const val playAll = "Alle abspielen"
+  const val similar = "Ähnliche"
+  const val popular = "Beliebte Titel"
 }

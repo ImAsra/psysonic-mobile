@@ -1,6 +1,36 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installTvNativeBridge } from './tvNativeBridge';
 
+const mocks = vi.hoisted(() => ({
+  fetchAlbumBrowsePage: vi.fn(),
+  fetchLocalArtistCatalogChunk: vi.fn(),
+  loadArtistFromLibraryIndex: vi.fn(),
+  resolveArtist: vi.fn(),
+  resolveAlbum: vi.fn(),
+  star: vi.fn(),
+  unstar: vi.fn(),
+}));
+
+vi.mock('@/lib/library/albumBrowseLoad', () => ({ fetchAlbumBrowsePage: mocks.fetchAlbumBrowsePage }));
+vi.mock('@/lib/library/browseTextSearch', () => ({ fetchLocalArtistCatalogChunk: mocks.fetchLocalArtistCatalogChunk }));
+vi.mock('@/features/offline/utils/offlineLibraryIndexLoad', () => ({ loadArtistFromLibraryIndex: mocks.loadArtistFromLibraryIndex }));
+vi.mock('@/features/offline/utils/offlineMediaResolve', () => ({ resolveAlbum: mocks.resolveAlbum, resolveArtist: mocks.resolveArtist }));
+vi.mock('@/lib/api/subsonicStarRating', () => ({ star: mocks.star, unstar: mocks.unstar }));
+
+const album = (id: string, extra: Record<string, unknown> = {}) => ({
+  id, name: `Album ${id}`, artist: 'Band', artistId: 'ar-1', coverArt: `al-${id}`, songCount: 9, duration: 2400, year: 2019, ...extra,
+});
+
+async function ask(name: string, args: Record<string, unknown>) {
+  const host = fakeHost();
+  window.PsysonicTvNative = host;
+  const stop = installTvNativeBridge();
+  window.__psysonicTv!.call('1', name, JSON.stringify(args));
+  await vi.waitFor(() => expect(host.reply).toHaveBeenCalled());
+  stop();
+  return JSON.parse(host.reply.mock.calls[0]![1]);
+}
+
 function fakeHost() {
   return { reply: vi.fn<(id: string, json: string) => void>(), changed: vi.fn<(json: string) => void>() };
 }
@@ -53,5 +83,49 @@ describe('installTvNativeBridge', () => {
     await vi.waitFor(() => expect(host.reply).toHaveBeenCalled());
     expect(JSON.parse(host.reply.mock.calls[0]![1])).toMatchObject({ ok: true, value: { ok: false } });
     stop();
+  });
+});
+
+describe('library calls', () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it('albums: the A–Z catalog page in the TV shape, with the offset passed on', async () => {
+    mocks.fetchAlbumBrowsePage.mockResolvedValue({ albums: [album('1', { originalYear: 1987, starred: '2026-01-01' })], hasMore: true });
+    const answer = await ask('albums', { serverId: 's1', offset: 60, size: 60 });
+    expect(mocks.fetchAlbumBrowsePage).toHaveBeenCalledWith('s1', expect.any(Boolean), expect.objectContaining({ sort: 'alphabeticalByName' }), 60, 60);
+    expect(answer.value).toEqual({
+      albums: [{ id: '1', name: 'Album 1', artist: 'Band', artistId: 'ar-1', coverArt: 'al-1', songCount: 9, duration: 2400, year: 1987, starred: true }],
+      hasMore: true,
+    });
+  });
+
+  it('artists: an empty index answers an empty page instead of failing', async () => {
+    mocks.fetchLocalArtistCatalogChunk.mockResolvedValue(null);
+    const answer = await ask('artists', { serverId: 's1' });
+    expect(answer).toEqual({ ok: true, value: { artists: [], hasMore: false } });
+  });
+
+  it('artist: the index first, own and appears-on albums together', async () => {
+    mocks.loadArtistFromLibraryIndex.mockResolvedValue({
+      artist: { id: 'ar-1', name: 'Band' }, albums: [album('1')], appearsOnAlbums: [album('2')],
+    });
+    const answer = await ask('artist', { serverId: 's1', artistId: 'ar-1' });
+    expect(mocks.resolveArtist).not.toHaveBeenCalled();
+    expect(answer.value.name).toBe('Band');
+    expect(answer.value.albums.map((a: { id: string }) => a.id)).toEqual(['1', '2']);
+  });
+
+  it('artist: falls back to the resolver when the index has no albums', async () => {
+    mocks.loadArtistFromLibraryIndex.mockResolvedValue({ artist: { id: 'ar-1', name: 'Band' }, albums: [], appearsOnAlbums: [] });
+    mocks.resolveArtist.mockResolvedValue({ artist: { id: 'ar-1', name: 'Band' }, albums: [album('3')] });
+    const answer = await ask('artist', { serverId: 's1', artistId: 'ar-1' });
+    expect(answer.value.albums.map((a: { id: string }) => a.id)).toEqual(['3']);
+  });
+
+  it('setAlbumStarred: goes through star / unstar with the server', async () => {
+    await ask('setAlbumStarred', { serverId: 's1', albumId: 'al-9', starred: true });
+    expect(mocks.star).toHaveBeenCalledWith('al-9', 'album', { serverId: 's1' });
+    await ask('setAlbumStarred', { serverId: 's1', albumId: 'al-9', starred: false });
+    expect(mocks.unstar).toHaveBeenCalledWith('al-9', 'album', { serverId: 's1' });
   });
 });

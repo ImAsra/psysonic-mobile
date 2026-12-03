@@ -89,7 +89,7 @@ private fun TvApp(activity: ComponentActivity, web: TvWeb) {
   val windowFocused = LocalWindowInfo.current.isWindowFocused
   LaunchedEffect(windowFocused, anyFocused, state?.loggedIn) {
     if (!windowFocused || anyFocused) return@LaunchedEffect
-    delay(300) // let a page's own first-focus request go first
+    delay(1500) // let a page load and place its own first focus (else the rail would get it)
     if (!anyFocused) focusWhenReady(rootFocus)
   }
 

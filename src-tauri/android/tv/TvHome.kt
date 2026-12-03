@@ -1,7 +1,21 @@
 package dev.psysonic.player
 
+import android.provider.Settings
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -18,7 +32,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -27,6 +50,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -79,49 +104,67 @@ fun TvHome(web: TvWeb, server: TvServer) {
   val player by TvPlayer.state.collectAsState()
   val scope = rememberCoroutineScope()
 
+  // Pages opened from a page (album, artist) stack up; the lists keep their place meanwhile.
+  val details = remember { mutableStateListOf<TvDetail>() }
+  val startMemory = remember { TvStartMemory() }
+  val albumsMemory = remember { TvGridMemory<TvAlbum>() }
+  val artistsMemory = remember { TvGridMemory<TvArtist>() }
+
   // Back on a page goes to the start page; on the start page the activity's own Back
   // (TvNative) sends the app to the background, playback goes on.
-  BackHandler(enabled = page != TvPage.Start) { page = TvPage.Start }
+  BackHandler(enabled = page != TvPage.Start && details.isEmpty()) { page = TvPage.Start }
+  // Back on an opened album or artist: one level up, the focus back on the card it came from.
+  BackHandler(enabled = details.isNotEmpty()) { details.removeAt(details.lastIndex) }
+  // Back anywhere in the start page's rows opens the rail at once, instead of scrolling all
+  // the way back to the left; a second Back (in the rail) sends the app to the background.
+  val railFocus = remember { FocusRequester() }
+  BackHandler(enabled = page == TvPage.Start && details.isEmpty() && !railOpen) { railFocus.requestFocus() }
 
   fun playAlbum(albumId: String) {
     scope.launch {
-      runCatching {
-        val list = web.call("albumTracks", JSONObject().put("serverId", server.id).put("albumId", albumId)) as? JSONArray
-          ?: return@runCatching
-        val songs = List(list.length()) { i ->
-          val s = list.getJSONObject(i)
-          TvSong(
-            id = s.getString("id"),
-            title = s.optString("title"),
-            artist = s.optString("artist"),
-            album = s.optString("album"),
-            albumId = s.optString("albumId").ifEmpty { null },
-            coverArt = s.optString("coverArt").ifEmpty { null },
-            duration = s.optDouble("duration", 0.0),
-            suffix = s.optString("suffix").ifEmpty { null },
-          )
-        }
-        TvPlayer.playQueue(server, songs)
-      }
+      runCatching { tvAlbumTracks(web, server, albumId) }.getOrNull()?.let { if (it.isNotEmpty()) TvPlayer.playQueue(server, it) }
     }
   }
 
   Box(Modifier.fillMaxSize().background(TvColors.Base)) {
     Box(Modifier.fillMaxSize().padding(start = RailClosed)) {
-      when (page) {
-        TvPage.Start -> TvStart(server, player, onPlayAlbum = ::playAlbum, onOpenPlayer = { page = TvPage.NowPlaying })
-        TvPage.NowPlaying -> TvNowPlaying(server, player)
-        else -> TvNotBuilt(page)
+      val detail = details.lastOrNull()
+      if (detail != null) {
+        key(detail) {
+          when (detail) {
+            is TvDetail.Album -> TvAlbumPage(web, server, detail.id, player, onOpenArtist = { details.add(TvDetail.Artist(it)) })
+            is TvDetail.Artist -> TvArtistPage(web, server, detail, player, onOpenAlbum = { details.add(TvDetail.Album(it.id)) })
+          }
+        }
+      } else {
+        when (page) {
+          TvPage.Start -> TvStart(
+            server,
+            player,
+            startMemory,
+            onPlayAlbum = ::playAlbum,
+            onOpenAlbum = { details.add(TvDetail.Album(it)) },
+            onOpenPlayer = { page = TvPage.NowPlaying },
+          )
+          TvPage.NowPlaying -> TvNowPlaying(server, player)
+          TvPage.Albums -> TvAlbumsPage(web, server, albumsMemory, onOpen = { details.add(TvDetail.Album(it.id)) })
+          TvPage.Artists -> TvArtistsPage(web, server, artistsMemory, onOpen = { details.add(TvDetail.Artist(it.id)) })
+          else -> TvNotBuilt(page)
+        }
       }
     }
     if (railOpen) Box(Modifier.fillMaxSize().background(TvColors.Crust.copy(alpha = 0.72f)))
     TvRail(
       page = page,
+      activeFocus = railFocus,
       open = railOpen,
       showNowPlaying = player.current != null,
       nowPlayingLine = player.current?.let { "${it.title} · ${it.artist}" },
       onOpenChange = { railOpen = it },
-      onPick = { page = it },
+      onPick = {
+        details.clear()
+        page = it
+      },
     )
   }
 }
@@ -129,6 +172,7 @@ fun TvHome(web: TvWeb, server: TvServer) {
 @Composable
 private fun TvRail(
   page: TvPage,
+  activeFocus: FocusRequester,
   open: Boolean,
   showNowPlaying: Boolean,
   nowPlayingLine: String?,
@@ -136,7 +180,6 @@ private fun TvRail(
   onPick: (TvPage) -> Unit,
 ) {
   val width by animateDpAsState(if (open) RailOpen else RailClosed, label = "rail")
-  val activeFocus = remember { FocusRequester() }
   val entries = TvPage.entries.filter { it != TvPage.NowPlaying || showNowPlaying }
   Column(
     Modifier
@@ -193,30 +236,61 @@ private fun TvRail(
   }
 }
 
+/**
+ * The start page's rows, scroll positions and last opened card, kept while an album is open:
+ * Back lands on the card it came from, and "Random" does not roll again (Frank, 03.12.2026).
+ */
+class TvStartMemory {
+  var loadedFor: String? = null
+  var recent by mutableStateOf<List<TvAlbum>?>(null)
+  var newest by mutableStateOf<List<TvAlbum>?>(null)
+  var random by mutableStateOf<List<TvAlbum>?>(null)
+  val column = LazyListState()
+  val rows = mutableMapOf<String, LazyListState>()
+  var lastKey: String? = null
+}
+
 // ── Start, version B: "Continue listening" as a row of wide cards, then rows of albums.
+// "Continue listening" plays at once; an album in the rows below opens its page, so browsing
+// never interrupts what is playing (Frank, 03.12.2026).
 @Composable
-private fun TvStart(server: TvServer, player: TvPlayer.State, onPlayAlbum: (String) -> Unit, onOpenPlayer: () -> Unit) {
-  val recent by produceState<List<TvAlbum>?>(null, server.id) {
-    value = runCatching { TvSubsonic.albumList(server, "recent", 24) }.getOrDefault(emptyList())
+private fun TvStart(
+  server: TvServer,
+  player: TvPlayer.State,
+  memory: TvStartMemory,
+  onPlayAlbum: (String) -> Unit,
+  onOpenAlbum: (String) -> Unit,
+  onOpenPlayer: () -> Unit,
+) {
+  LaunchedEffect(server.id) {
+    if (memory.loadedFor == server.id) return@LaunchedEffect
+    memory.loadedFor = server.id
+    launch { memory.recent = runCatching { TvSubsonic.albumList(server, "recent", 24) }.getOrDefault(emptyList()) }
+    launch { memory.newest = runCatching { TvSubsonic.albumList(server, "newest", 24) }.getOrDefault(emptyList()) }
+    launch { memory.random = runCatching { TvSubsonic.albumList(server, "random", 24) }.getOrDefault(emptyList()) }
   }
-  val newest by produceState<List<TvAlbum>?>(null, server.id) {
-    value = runCatching { TvSubsonic.albumList(server, "newest", 24) }.getOrDefault(emptyList())
-  }
-  val random by produceState<List<TvAlbum>?>(null, server.id) {
-    value = runCatching { TvSubsonic.albumList(server, "random", 24) }.getOrDefault(emptyList())
-  }
+  val recent = memory.recent
   val firstFocus = remember { FocusRequester() }
+  val returnFocus = remember { FocusRequester() }
   var focusedOnce by remember { mutableStateOf(false) }
   val hasFirst = player.current != null || !recent.isNullOrEmpty()
   LaunchedEffect(hasFirst) {
     if (hasFirst && !focusedOnce) {
       focusedOnce = true
-      focusWhenReady(firstFocus)
+      val back = memory.lastKey != null && focusWhenReady(returnFocus, tries = 10)
+      // Back on its card once; from then on the plain column rule applies again.
+      memory.lastKey = null
+      if (!back) focusWhenReady(firstFocus)
     }
+  }
+  val openFromRow = { rowId: String, albumId: String ->
+    memory.lastKey = "$rowId:$albumId"
+    onOpenAlbum(albumId)
   }
 
   LazyColumn(
     Modifier.fillMaxSize(),
+    state = memory.column,
     contentPadding = PaddingValues(top = 14.dp, bottom = 27.dp),
     verticalArrangement = Arrangement.spacedBy(20.dp),
   ) {
@@ -229,12 +303,7 @@ private fun TvStart(server: TvServer, player: TvPlayer.State, onPlayAlbum: (Stri
       val rowState = rememberLazyListState()
       val playingNow = player.current != null
       LaunchedEffect(playingNow) { if (playingNow) rowState.scrollToItem(0) }
-      LazyRow(
-        Modifier.focusRestorer(firstFocus),
-        state = rowState,
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-      ) {
+      TvSnapRow(rowState, count = continueAlbums.size + (if (player.current != null) 1 else 0), itemWidth = 270.dp) {
         val current = player.current
         if (current != null) {
           item(key = "now") {
@@ -246,7 +315,10 @@ private fun TvStart(server: TvServer, player: TvPlayer.State, onPlayAlbum: (Stri
               share = if (player.duration > 0) (player.position / player.duration).toFloat() else 0f,
               line = "${current.title} · ${if (player.playing) TvText.playing else TvText.paused}",
               modifier = Modifier.focusRequester(firstFocus),
-              onClick = onOpenPlayer,
+              onClick = {
+                memory.lastKey = null
+                onOpenPlayer()
+              },
             )
           }
         }
@@ -259,15 +331,66 @@ private fun TvStart(server: TvServer, player: TvPlayer.State, onPlayAlbum: (Stri
             share = null,
             line = TvText.tracks(album.songCount),
             modifier = if (current == null && index == 0) Modifier.focusRequester(firstFocus) else Modifier,
-            onClick = { onPlayAlbum(album.id) },
+            onClick = {
+              memory.lastKey = null
+              onPlayAlbum(album.id)
+            },
           )
         }
       }
       if (recent?.isEmpty() == true && player.current == null) TvEmpty(TvText.nothingYet)
     }
-    item { TvAlbumRow(TvText.newReleases, server, newest, onPlayAlbum) }
-    item { TvAlbumRow(TvText.recentlyPlayed, server, recent?.drop(6), onPlayAlbum) }
-    item { TvAlbumRow(TvText.random, server, random, onPlayAlbum) }
+    item { TvAlbumRow("new", TvText.newReleases, server, memory.newest, memory, returnFocus, openFromRow) }
+    item { TvAlbumRow("recent", TvText.recentlyPlayed, server, recent?.drop(6), memory, returnFocus, openFromRow) }
+    item { TvAlbumRow("random", TvText.random, server, memory.random, memory, returnFocus, openFromRow) }
+  }
+}
+
+/**
+ * A start page row that only ever scrolls by whole cards, at its end too (the end padding is
+ * sized for that), so the rows' cards always stand in one grid above each other and Up/Down
+ * meets the card straight above or below (Frank, 03.12.2026: rows scrolled to their end stood
+ * offset to the others and the focus jumped sideways).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TvSnapRow(
+  state: LazyListState,
+  count: Int,
+  itemWidth: Dp,
+  spacing: Dp = 16.dp,
+  start: Dp = 24.dp,
+  content: LazyListScope.() -> Unit,
+) {
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val width = maxWidth
+    val pitch = itemWidth + spacing
+    val excess = start + pitch * count - spacing + start - width
+    val end = if (excess <= 0.dp) start else start + ((pitch.value - excess.value % pitch.value) % pitch.value).dp
+    val density = LocalDensity.current
+    val spec = remember(width, pitch, start, spacing, density) {
+      with(density) { cardSnapSpec(start.toPx(), pitch.toPx(), spacing.toPx(), width.toPx()) }
+    }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec) {
+      LazyRow(
+        state = state,
+        contentPadding = PaddingValues(start = start, end = end, top = 6.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+        content = content,
+      )
+    }
+  }
+}
+
+/** Scroll only when the focused card is not fully in one of the whole-card slots, and then
+ *  by whole cards: the card goes to the first slot (moving left) or the last one (right). */
+private fun cardSnapSpec(start: Float, pitch: Float, spacing: Float, width: Float) = object : BringIntoViewSpec {
+  private val slots = ((width - start + spacing) / pitch).toInt().coerceAtLeast(1)
+
+  override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
+    offset < start - 1f -> offset - start
+    offset + size > start + slots * pitch - spacing + 1f -> offset - (start + (slots - 1) * pitch)
+    else -> 0f
   }
 }
 
@@ -326,21 +449,27 @@ private fun TvContinueCard(
 }
 
 @Composable
-private fun TvAlbumRow(title: String, server: TvServer, albums: List<TvAlbum>?, onPlayAlbum: (String) -> Unit) {
+private fun TvAlbumRow(
+  rowId: String,
+  title: String,
+  server: TvServer,
+  albums: List<TvAlbum>?,
+  memory: TvStartMemory,
+  returnFocus: FocusRequester,
+  onOpen: (String, String) -> Unit,
+) {
   Column {
     TvRowTitle(title)
     when {
       albums == null -> TvEmpty(TvText.loading)
       albums.isEmpty() -> TvEmpty(TvText.nothingYet)
       else -> {
-        val first = remember { FocusRequester() }
-        LazyRow(
-          Modifier.focusRestorer(first),
-          contentPadding = PaddingValues(horizontal = 24.dp, vertical = 6.dp),
-          horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        // Up and Down keep the column (Frank's choice A, 03.12.2026): no restorer, the focus
+        // takes the card straight above or below, and the rows stay where they are.
+        TvSnapRow(memory.rows.getOrPut(rowId) { LazyListState() }, count = albums.size, itemWidth = 124.dp) {
           itemsIndexed(albums, key = { _, a -> a.id }) { index, album ->
-            TvAlbumCard(server, album, if (index == 0) Modifier.focusRequester(first) else Modifier) { onPlayAlbum(album.id) }
+            val modifier = if (memory.lastKey == "$rowId:${album.id}") Modifier.focusRequester(returnFocus) else Modifier
+            TvAlbumCard(server, album, modifier) { onOpen(rowId, album.id) }
           }
         }
       }
@@ -349,7 +478,7 @@ private fun TvAlbumRow(title: String, server: TvServer, albums: List<TvAlbum>?, 
 }
 
 @Composable
-private fun TvAlbumCard(server: TvServer, album: TvAlbum, modifier: Modifier, onClick: () -> Unit) {
+fun TvAlbumCard(server: TvServer, album: TvAlbum, modifier: Modifier, subtitle: String = album.artist, onClick: () -> Unit) {
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
@@ -363,7 +492,7 @@ private fun TvAlbumCard(server: TvServer, album: TvAlbum, modifier: Modifier, on
     Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
       TvCover(server, album.coverArt, 300, RoundedCornerShape(8.dp), album.name, Modifier.size(116.dp))
       Text(album.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
-      Text(album.artist, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.padding(horizontal = 2.dp, vertical = 0.dp))
+      Text(subtitle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.padding(horizontal = 2.dp, vertical = 0.dp))
     }
   }
 }
@@ -379,7 +508,7 @@ private fun TvNowPlaying(server: TvServer, player: TvPlayer.State) {
     horizontalArrangement = Arrangement.spacedBy(32.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    TvCover(server, current?.coverArt, 600, RoundedCornerShape(14.dp), current?.album ?: "", Modifier.size(260.dp))
+    TvTiltedCover(server, current)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Text(current?.title ?: TvText.nothingYet, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
       Text(current?.let { "${it.artist} · ${it.album}" } ?: "", fontSize = 15.sp, color = TvColors.Subtext)
@@ -396,6 +525,85 @@ private fun TvNowPlaying(server: TvServer, player: TvPlayer.State) {
     }
   }
 }
+
+// Now playing only (Frank's draft C, 03.12.2026): the cover stands at a slant in space, like a
+// sleeve leaned against a shelf. A new album: the old sleeve swings away, the new one (already
+// loaded) swings in. A new track of the same album: a short nod. Never in the grids.
+private const val TILT_Y = 16f
+private const val TILT_X = 3f
+private const val COVER_PX = 600
+
+@Composable
+private fun TvTiltedCover(server: TvServer, song: TvSong?) {
+  val context = LocalContext.current
+  var shownArt by remember { mutableStateOf<String?>(null) }
+  var shown by remember { mutableStateOf<ImageBitmap?>(null) }
+  val enter = remember { Animatable(1f) } // 0 = turned away on the left, 1 = at rest
+  val leave = remember { Animatable(0f) } // 0 = at rest, 1 = gone to the back on the right
+  val nod = remember { Animatable(0f) } // extra turn in degrees, springs back to 0
+  LaunchedEffect(song?.id) {
+    val reduced = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    val art = song?.coverArt
+    if (art != shownArt || shown == null) {
+      val next = art?.let { TvCovers.load(server, it, COVER_PX) } // the swing waits for the picture
+      if (reduced) {
+        shown = next
+        shownArt = art
+        leave.snapTo(0f)
+        enter.snapTo(1f)
+        return@LaunchedEffect
+      }
+      if (shown != null) leave.animateTo(1f, tween(500, easing = CubicBezierEasing(0.5f, 0f, 0.9f, 0.6f)))
+      shown = next
+      shownArt = art
+      enter.snapTo(0f)
+      leave.snapTo(0f)
+      enter.animateTo(1f, tween(1100, easing = CubicBezierEasing(0.2f, 0.8f, 0.25f, 1f)))
+    } else if (!reduced) {
+      nod.snapTo(10f)
+      nod.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 120f))
+    }
+  }
+  val visible = { (enter.value / 0.3f).coerceAtMost(1f) * (1f - leave.value) }
+  Box(
+    // Soft shadow on the "floor", a little to the far side: a flattened radial gradient.
+    Modifier.drawBehind {
+      val c = Offset(size.width / 2 + 14.dp.toPx(), size.height + 10.dp.toPx())
+      val r = size.width * 0.55f
+      scale(scaleX = 1f, scaleY = 0.11f, pivot = c) {
+        drawCircle(
+          Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.55f * visible()), Color.Transparent), center = c, radius = r),
+          radius = r,
+          center = c,
+        )
+      }
+    },
+  ) {
+    Box(
+      Modifier
+        .size(260.dp)
+        .graphicsLayer {
+          val t = enter.value
+          val u = leave.value
+          val settle = (t / 0.55f).coerceAtMost(1f)
+          // In: from turned away (−35°) past the rest angle (+4°), then settle. Out: on to 75°.
+          val inY = if (t < 0.55f) lerp(-35f, TILT_Y + 4f, t / 0.55f) else lerp(TILT_Y + 4f, TILT_Y, (t - 0.55f) / 0.45f)
+          rotationY = lerp(inY, 75f, u) + nod.value
+          rotationX = lerp(1f, TILT_X, settle)
+          translationX = lerp(-32.dp.toPx(), 0f, settle) + lerp(0f, 40.dp.toPx(), u)
+          alpha = visible()
+          cameraDistance = 5f * density
+        }
+        .clip(RoundedCornerShape(14.dp))
+        .background(Brush.linearGradient(listOf(TvColors.Surface1, TvColors.Surface0)))
+        .semantics { contentDescription = song?.album ?: "" },
+    ) {
+      shown?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    }
+  }
+}
+
+private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 
 @Composable
 private fun TvControl(label: String, icon: String, modifier: Modifier, filled: Boolean = false, onClick: () -> Unit) {

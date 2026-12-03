@@ -5,7 +5,14 @@ import { admitSuccessfulPingForProfile } from '@/lib/server/serverEndpoint';
 import { syncServerHttpContextForProfile } from '@/lib/server/syncServerHttpContext';
 import { serverIndexKeyForProfile } from '@/lib/server/serverBaseUrl';
 import { shortHostFromServerUrl } from '@/lib/server/serverDisplayName';
-import { resolveAlbum } from '@/features/offline/utils/offlineMediaResolve';
+import { resolveAlbum, resolveArtist } from '@/features/offline/utils/offlineMediaResolve';
+import { loadArtistFromLibraryIndex } from '@/features/offline/utils/offlineLibraryIndexLoad';
+import { fetchAlbumBrowsePage } from '@/lib/library/albumBrowseLoad';
+import { fetchLocalArtistCatalogChunk } from '@/lib/library/browseTextSearch';
+import { getLibraryBrowseScope } from '@/lib/library/libraryBrowseScope';
+import { useLibraryIndexStore } from '@/store/libraryIndexStore';
+import { star, unstar } from '@/lib/api/subsonicStarRating';
+import type { SubsonicAlbum, SubsonicArtist, SubsonicSong } from '@/lib/api/subsonicTypes';
 
 /**
  * Android TV build only: the native TV screens' way into the web side, which there runs
@@ -88,11 +95,12 @@ async function login(args: Args): Promise<{ ok: boolean }> {
   return { ok: true };
 }
 
-/** An album's tracks, local index first (`resolveAlbum`), in the shape the TV queue needs. */
-async function albumTracks(args: Args) {
-  const serverId = String(args.serverId ?? useAuthStore.getState().activeServerId ?? '');
-  const resolved = await resolveAlbum(serverId, String(args.albumId ?? ''));
-  return (resolved?.songs ?? []).map(song => ({
+function serverOf(args: Args): string {
+  return String(args.serverId ?? useAuthStore.getState().activeServerId ?? '');
+}
+
+function toTvSong(song: SubsonicSong) {
+  return {
     id: song.id,
     title: song.title,
     artist: song.artist ?? '',
@@ -101,13 +109,109 @@ async function albumTracks(args: Args) {
     coverArt: song.coverArt ?? null,
     duration: song.duration ?? 0,
     suffix: song.suffix ?? null,
-  }));
+    track: song.track ?? null,
+  };
+}
+
+function toTvAlbum(album: SubsonicAlbum) {
+  return {
+    id: album.id,
+    name: album.name,
+    artist: album.artist ?? '',
+    artistId: album.artistId ?? null,
+    coverArt: album.coverArt ?? null,
+    songCount: album.songCount ?? 0,
+    duration: album.duration ?? 0,
+    year: album.originalYear ?? album.year ?? null,
+    starred: !!album.starred,
+  };
+}
+
+/** An album's tracks, local index first (`resolveAlbum`), in the shape the TV queue needs. */
+async function albumTracks(args: Args) {
+  const resolved = await resolveAlbum(serverOf(args), String(args.albumId ?? ''));
+  return (resolved?.songs ?? []).map(toTvSong);
+}
+
+/** An album with its tracks, for the album page. */
+async function album(args: Args) {
+  const resolved = await resolveAlbum(serverOf(args), String(args.albumId ?? ''));
+  if (!resolved) return null;
+  return { album: toTvAlbum(resolved.album), songs: resolved.songs.map(toTvSong) };
+}
+
+/** The album catalog A–Z, local index first with the server as fallback (as CarPlay does). */
+async function albums(args: Args) {
+  const serverId = serverOf(args);
+  const indexEnabled = useLibraryIndexStore.getState().isIndexEnabled(serverId);
+  const page = await fetchAlbumBrowsePage(serverId, indexEnabled, {
+    sort: 'alphabeticalByName',
+    genres: [],
+    losslessOnly: false,
+    starredOnly: false,
+    compFilter: 'all',
+  }, Number(args.offset ?? 0), Number(args.size ?? 60));
+  return { albums: page.albums.map(toTvAlbum), hasMore: page.hasMore };
+}
+
+/** The artist catalog A–Z from the local index. */
+async function artists(args: Args) {
+  const serverId = serverOf(args);
+  const chunk = await fetchLocalArtistCatalogChunk(serverId, Number(args.offset ?? 0), Number(args.size ?? 60), 'album', null, {
+    libraryScopes: getLibraryBrowseScope().pairs,
+  });
+  return {
+    artists: (chunk?.artists ?? []).map(artist => ({
+      id: artist.id,
+      name: artist.name,
+      coverArt: artist.coverArt ?? null,
+      albumCount: artist.albumCount ?? 0,
+    })),
+    hasMore: chunk?.hasMore ?? false,
+  };
+}
+
+/** An artist with their own albums, local index first (`loadArtistFromLibraryIndex`). */
+async function artist(args: Args) {
+  const serverId = serverOf(args);
+  const artistId = String(args.artistId ?? '');
+  let loaded: { artist: SubsonicArtist; albums: SubsonicAlbum[] } | null = null;
+  try {
+    const local = await loadArtistFromLibraryIndex(serverId, artistId);
+    if (local && local.albums.length + local.appearsOnAlbums.length > 0) {
+      loaded = { artist: local.artist, albums: [...local.albums, ...local.appearsOnAlbums] };
+    }
+  } catch {
+    /* not in the index yet: the facade below */
+  }
+  loaded ??= await resolveArtist(serverId, artistId);
+  if (!loaded) return null;
+  return {
+    id: loaded.artist.id,
+    name: loaded.artist.name,
+    coverArt: loaded.artist.coverArt ?? null,
+    albums: loaded.albums.map(toTvAlbum),
+  };
+}
+
+/** Favorite on or off, through the web side so the index and the favorites follow. */
+async function setAlbumStarred(args: Args) {
+  const albumId = String(args.albumId ?? '');
+  const meta = { serverId: serverOf(args) };
+  if (args.starred) await star(albumId, 'album', meta);
+  else await unstar(albumId, 'album', meta);
+  return { ok: true };
 }
 
 const handlers: Record<string, (args: Args) => unknown> = {
   state: () => snapshot(),
   login,
   albumTracks,
+  album,
+  albums,
+  artists,
+  artist,
+  setAlbumStarred,
 };
 
 export function installTvNativeBridge(): () => void {
