@@ -26,11 +26,17 @@ use psysonic_core::server_http::{apply_server_headers, ServerHttpContext};
 /// extensions deserialize when present (additive on the wire).
 pub const SUBSONIC_API_VERSION: &str = "1.16.1";
 
-/// Subsonic `c` parameter — server logs and rate-limiters key off this.
-/// Matches the frontend `subsonicClient.ts` shape (`psysonic/<version>`)
-/// so Navidrome log lines correlate across the WebView and Rust sync
-/// paths.
-pub const SUBSONIC_CLIENT_ID: &str = concat!("psysonic/", env!("CARGO_PKG_VERSION"));
+/// Subsonic `c` parameter. Must equal the frontend's `SUBSONIC_CLIENT`
+/// (`subsonicClient.ts`): Navidrome keys its players on user + `c` +
+/// User-Agent, so a different value here, or a version in it, gives the
+/// user extra players and drops the settings made on the old one with
+/// every release.
+#[cfg(target_os = "android")]
+pub const SUBSONIC_CLIENT_ID: &str = "psysonic-android";
+#[cfg(target_os = "ios")]
+pub const SUBSONIC_CLIENT_ID: &str = "psysonic-ios";
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub const SUBSONIC_CLIENT_ID: &str = "psysonic";
 
 #[derive(Clone)]
 enum CredentialsMode {
