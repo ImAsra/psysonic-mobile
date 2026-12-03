@@ -37,6 +37,7 @@ import { runBulkEnqueue, runBulkPlayAll, runBulkShuffle } from '@/features/playb
 import { deriveLibraryBrowseScope } from '@/lib/library/libraryBrowseScope';
 import { useUnavailableServerIds } from '@/lib/network/serverReachability';
 import { resolveGenreHeaderCount } from './genreHeaderCount';
+import { benchmarkDetailAttrs } from '@/lib/perf/benchmarkDetail';
 
 /** The touch album list here offers no selection. */
 const NO_SELECTION: Set<string> = new Set();
@@ -201,7 +202,7 @@ export default function GenreDetail() {
   const showPlayback = !loading && (displayAlbums.length > 0 || (albumCount ?? 0) > 0);
 
   return (
-    <div className={`content-body animate-fade-in mainstage-inpage-split${mainstageHeaderTight ? ' mainstage-inpage--header-tight' : ''}`}>
+    <div className={`content-body animate-fade-in mainstage-inpage-split${mainstageHeaderTight ? ' mainstage-inpage--header-tight' : ''}`} {...benchmarkDetailAttrs('genre', name, !(loading && albums.length === 0))}>
       {IS_MOBILE_SHELL ? (
         // Touch: one back button, then title and the two big buttons as on the album page.
         <div className="mobile-browse-header">

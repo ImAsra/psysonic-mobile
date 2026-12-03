@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Share2 } from 'lucide-react';
 import SettingsSubSection from '@/features/settings/components/SettingsSubSection';
 import { SettingsGroup } from '@/features/settings/components/SettingsGroup';
-import DesktopOnly from '@/features/settings/components/DesktopOnly';
 import { showToast } from '@/lib/dom/toast';
 import { useAuthStore } from '@/store/authStore';
 import {
@@ -22,6 +21,8 @@ import { EnrichmentPrimarySelect } from '@/features/settings/components/musicNet
 import { ConnectProviderForm } from '@/features/settings/components/musicNetwork/ConnectProviderForm';
 import { MalojaProxyWarning } from '@/features/settings/components/musicNetwork/MalojaProxyWarning';
 import { SettingsField, SettingsValue } from '@/features/settings/components/SettingsSubCard';
+import { SettingsToggle } from '@/features/settings/components/SettingsToggle';
+import { useArtistInfoFillEnabled, useArtistInfoFillStore } from '@/features/artist';
 import {
   SCROBBLE_THRESHOLD_PERCENT_MAX,
   SCROBBLE_THRESHOLD_PERCENT_MIN,
@@ -39,9 +40,8 @@ export function MusicNetworkSection() {
   const { accounts, enrichmentPrimaryId, scrobblingMasterEnabled, scrobbleQueue } = useMusicNetworkState();
   const scrobbleThresholdPercent = useAuthStore(s => s.scrobbleThresholdPercent);
   const setScrobbleThresholdPercent = useAuthStore(s => s.setScrobbleThresholdPercent);
-  const advancedSettingsEnabled = useAuthStore(s => s.advancedSettingsEnabled);
-  const forceScrobbleEnabled = useAuthStore(s => s.forceScrobbleEnabled);
-  const setForceScrobbleEnabled = useAuthStore(s => s.setForceScrobbleEnabled);
+  const artistInfoFillEnabled = useArtistInfoFillEnabled();
+  const setArtistInfoFillEnabled = useArtistInfoFillStore(s => s.setEnabled);
   const [primaryProfile, setPrimaryProfile] = useState<UserProfile | null>(null);
 
   // Profile stats (scrobbles / member-since) for the enrichment primary.
@@ -129,34 +129,20 @@ export function MusicNetworkSection() {
           </SettingsField>
         </SettingsGroup>
 
-        {/* Not on iPhone and iPad: the control lives in the desktop player bar,
-            the touch player has none. */}
-        <DesktopOnly>
-          {advancedSettingsEnabled && (
-            <SettingsGroup>
-              <SettingsField
-                label={t('musicNetwork.forceScrobbleLabel')}
-                desc={t('musicNetwork.forceScrobbleDesc')}
-                row
-              >
-                <label className="toggle-switch" aria-label={t('musicNetwork.forceScrobbleLabel')}>
-                  <input
-                    type="checkbox"
-                    checked={forceScrobbleEnabled}
-                    onChange={e => setForceScrobbleEnabled(e.target.checked)}
-                  />
-                  <span className="toggle-track" />
-                </label>
-              </SettingsField>
-            </SettingsGroup>
-          )}
-        </DesktopOnly>
-
         <EnrichmentPrimarySelect
           accounts={accounts}
           primaryId={enrichmentPrimaryId}
           onChange={setPrimary}
         />
+
+        <SettingsGroup>
+          <SettingsToggle
+            label={t('musicNetwork.artistInfoFill.toggle')}
+            desc={t('musicNetwork.artistInfoFill.toggleDesc')}
+            checked={artistInfoFillEnabled}
+            onChange={setArtistInfoFillEnabled}
+          />
+        </SettingsGroup>
 
         {accounts.length > 0 && (
           <SettingsGroup>

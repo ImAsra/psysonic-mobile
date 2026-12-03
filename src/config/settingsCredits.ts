@@ -495,6 +495,12 @@ const CONTRIBUTOR_ENTRIES = [
       'Seekbar — Full Wave style with a calm wave over the played part (PR #1834)',
       'Track tables — resizable, movable columns with autofit, header menu and keyboard support (PR #1837)',
       'New albums — image export in a catalog layout with a New Releases button (PR #1844)',
+      'Fullscreen player — artist photo switch beside the style picker (PR #1898)',
+      'Artist pages — fill in missing bio and similar artists from Last.fm, in the app only (PR #1902)',
+      'Hub — device picker, Hub control switch and connection settings; input validation for hub messages (PR #1907)',
+      'Update window — copy button for the Flatpak, AUR and WinGet commands (PR #1914)',
+      'Hub — installation guide in the settings and help; salted server keys (PR #1916)',
+      'Login — current icon, wordmark and slogan; restore from backup before the first login (PR #1917)',
     ],
   },
   {
@@ -504,6 +510,7 @@ const CONTRIBUTOR_ENTRIES = [
       'Long-press album Play to shuffle with hold progress animation (PR #888)',
       'WinGet release automation — GitHub Actions workflow that opens manifest PRs on each release (PR #1077)',
       'Dismissible Discord community banner (PR #1222)',
+      'Hub — play on your other devices and control them remotely through a self-hosted hub (PR #1907)',
     ],
   },
   {
@@ -542,6 +549,8 @@ const CONTRIBUTOR_ENTRIES = [
       'Audio visualizer across Now Playing, radio and fullscreen player surfaces (PR #1375)',
       'Per-address Navidrome streaming quality with original-stream analysis and cache isolation (PR #1334)',
       'Theme that follows the palette your desktop publishes, live (PR #1507)',
+      'Fullscreen player — Minimal Enhanced style with the info band (PR #1895)',
+      'Hub — client for the self-hosted hub: device handoff, shared queue and settings sync (PR #1907)',
     ],
   },
   {
@@ -565,6 +574,7 @@ const CONTRIBUTOR_ENTRIES = [
     since: '1.51.0',
     contributions: [
       'Internet radio metadata — preserve UTF-8 titles with Latin-1 fallback (PR #1389)',
+      'Music Network — scrobble songs with several artists under the main artist (PR #1879)',
     ],
   },
   {
@@ -634,6 +644,7 @@ const CONTRIBUTOR_ENTRIES = [
     since: '1.56.0',
     contributions: [
       'AppImage launches against the system WebKitGTK when one is installed (PR #1348)',
+      'Playback — seeking behind reverse proxies that compress responses (PR #1881)',
     ],
   },
   {
@@ -655,6 +666,20 @@ const CONTRIBUTOR_ENTRIES = [
     since: '1.57.0',
     contributions: [
       'Linux Hi-Res playback — correct speed without rhythmic gaps on PipeWire (PR #1857)',
+    ],
+  },
+  {
+    github: 'kris-anderson',
+    since: '1.57.0',
+    contributions: [
+      'Album page — track ratings set in other apps (PR #1873)',
+    ],
+  },
+  {
+    github: 'carnation-sys',
+    since: '1.57.0',
+    contributions: [
+      'Mainstage banner — visibility tracking without scroll-time polling (PR #1871)',
     ],
   },
 ] as const;

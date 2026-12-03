@@ -4,6 +4,7 @@ package dev.psysonic.player
 
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
@@ -63,7 +64,7 @@ class MainActivity : TauriActivity() {
    */
   private fun watchMeteredNetwork(webView: WebView) {
     val cm = getSystemService(ConnectivityManager::class.java) ?: return
-    cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+    val callback = object : ConnectivityManager.NetworkCallback() {
       override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
         val metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
         webView.post {
@@ -73,8 +74,13 @@ class MainActivity : TauriActivity() {
           )
         }
       }
-    })
+    }
+    cm.registerDefaultNetworkCallback(callback)
+    networkCallback = callback
   }
+
+  /** Unregistered with the activity: the system would otherwise hold it and its web view. */
+  private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
   /**
    * The app draws behind the status and navigation bars: their icons follow the theme,
@@ -108,9 +114,20 @@ class MainActivity : TauriActivity() {
       activity.runOnUiThread { activity.setOverlayOpen(open) }
     }
 
+    /** See `backPastOverlays` and `mobileShell/android/androidBack.ts`. */
+    @JavascriptInterface
+    fun back() {
+      activity.runOnUiThread { activity.backPastOverlays() }
+    }
+
     @JavascriptInterface
     fun isMetered(): Boolean =
       activity.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: false
+
+    /** The camera is optional in the manifest (patch-gen.mjs): the hub's QR scan asks first. */
+    @JavascriptInterface
+    fun hasCamera(): Boolean =
+      activity.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
   }
 
   private var shellWebView: WebView? = null
@@ -130,6 +147,15 @@ class MainActivity : TauriActivity() {
     // stays ahead of wry's.
     closeOverlayOnBack.remove()
     if (open) onBackPressedDispatcher.addCallback(this, closeOverlayOnBack)
+  }
+
+  /**
+   * A back press reached the page while its overlays were already closing (a second press
+   * during a sheet's slide-out): it does what it does without an overlay instead of being lost.
+   */
+  fun backPastOverlays() {
+    closeOverlayOnBack.remove()
+    onBackPressedDispatcher.onBackPressed()
   }
 
   /**
@@ -157,9 +183,24 @@ class MainActivity : TauriActivity() {
     PsysonicMedia.onActivityResumed()
   }
 
+  override fun onStart() {
+    super.onStart()
+    PsysonicMedia.onActivityStarted()
+  }
+
+  override fun onStop() {
+    super.onStop()
+    PsysonicMedia.onActivityStopped()
+  }
+
   /** The web view goes with the activity; widget taps then open the app again. */
   override fun onDestroy() {
     PsysonicWidgets.detach(shellWebView)
+    shellWebView?.let(PsysonicMedia::detach)
+    networkCallback?.let { callback ->
+      runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
+    }
+    networkCallback = null
     super.onDestroy()
   }
 

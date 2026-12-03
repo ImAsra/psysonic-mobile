@@ -13,6 +13,8 @@ import type { CoverSourcePref } from '@/cover/coverSources';
 /** Album-artist vs track-performer browse (#1209). Duplicated here — not `@/lib/api/library` — to avoid store ↔ library import cycles (dependency-cruiser). */
 export type ArtistBrowseCreditMode = 'album' | 'track';
 
+export type FullscreenPlayerStyle = 'minimal' | 'minimalEnhanced' | 'immersive' | 'prism';
+
 export type SmartPlaylistCustomFieldSetting = {
   name: string;
   type: 'string' | 'number' | 'boolean' | 'date';
@@ -157,8 +159,6 @@ export interface AuthState {
   scrobblingMasterEnabled: boolean;
   /** Auto-scrobble when playback progress reaches this percent of the track (25–90). */
   scrobbleThresholdPercent: number;
-  /** Advanced opt-in for the manual force-scrobble control. */
-  forceScrobbleEnabled: boolean;
 
   // Settings (global)
   maxCacheMb: number;
@@ -314,7 +314,8 @@ export interface AuthState {
   fsLyricsStyle: 'rail' | 'apple';
   showFsArtistPortrait: boolean;
   fsPortraitDim: number;
-  fullscreenPlayerStyle: 'minimal' | 'immersive' | 'prism';
+  /** `minimalEnhanced` is the Minimal player in its info-band layout. */
+  fullscreenPlayerStyle: FullscreenPlayerStyle;
   /** Minutes without input before the fullscreen player opens while music plays; 0 = off. */
   fullscreenAutoOpenMinutes: number;
   showChangelogOnUpdate: boolean;
@@ -482,7 +483,6 @@ export interface AuthState {
   setEnrichmentPrimaryId: (id: string | null) => void;
   setScrobblingMasterEnabled: (v: boolean) => void;
   setScrobbleThresholdPercent: (v: number) => void;
-  setForceScrobbleEnabled: (v: boolean) => void;
   setMaxCacheMb: (v: number) => void;
   setDownloadFolder: (v: string) => void;
   setOfflineDownloadDir: (v: string) => void;
@@ -558,7 +558,7 @@ export interface AuthState {
   setFsLyricsStyle: (v: 'rail' | 'apple') => void;
   setShowFsArtistPortrait: (v: boolean) => void;
   setFsPortraitDim: (v: number) => void;
-  setFullscreenPlayerStyle: (v: 'minimal' | 'immersive' | 'prism') => void;
+  setFullscreenPlayerStyle: (v: FullscreenPlayerStyle) => void;
   setFullscreenAutoOpenMinutes: (v: number) => void;
   setShowChangelogOnUpdate: (v: boolean) => void;
   setLastSeenChangelogVersion: (v: string) => void;

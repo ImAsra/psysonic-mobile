@@ -49,7 +49,6 @@
 @import './statistics-page.css';
 @import './year-recap.css';
 @import './connection-indicator.css';
-@import './private-mode-toggle.css';
 @import './now-playing-presence.css';
 @import './offline-overlay.css';
 @import './now-playing-page.css';
@@ -58,6 +57,7 @@
 @import './equalizer.css';
 @import './visualizer.css';
 @import './playback-rate.css';
+@import './hub.css';
 @import './custom-select.css';
 @import './changelog.css';
 @import './genre-filter-bar.css';
