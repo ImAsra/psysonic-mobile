@@ -29,6 +29,7 @@ import { isAppliedQueue, noteQueueEdit, pushQueueAndSignal, refreshQueueFromServ
 import { catchUpOnceAudible, handleTakeover, handleYield, reportTransferFailed } from './hubHandoff';
 import { installRemoteRouting } from './hubRemoteRouting';
 import { applyCommand, dropPendingQueueAdds } from './hubCommands';
+import { IS_MOBILE_SHELL } from '@/lib/util/platform';
 
 /**
  * Optional realtime hub client (psysonic-hub). Does nothing unless the user
@@ -98,7 +99,10 @@ const syncRemoteRouting = () => {
   function follow(state: HubRemoteState) {
     const player = localPlayer();
     const track = trackFromRemoteState(state);
-    if (typeof state.volume === 'number' && state.volume !== player.volume) player.setVolume(state.volume);
+    // Phones and TVs never take another device's volume: theirs stays on their own buttons.
+    if (!IS_MOBILE_SHELL && typeof state.volume === 'number' && state.volume !== player.volume) {
+      player.setVolume(state.volume);
+    }
     if (!track || !state.playing) {
       if (player.isPlaying) player.pause();
       if (track && player.currentTrack?.id === track.id && track.duration > 0 && typeof state.positionSec === 'number'

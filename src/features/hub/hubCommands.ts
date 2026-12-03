@@ -6,6 +6,7 @@ import { useAuthStore } from '@/store/authStore';
 import { resolveServerIdForIndexKey } from '@/lib/server/serverLookup';
 import { canonicalQueueServerKey } from '@/lib/server/serverIndexKey';
 import type { Track } from '@/lib/media/trackTypes';
+import { IS_MOBILE_SHELL } from '@/lib/util/platform';
 import { resolveQueueMove, resolveQueuePlayIndex } from './hubQueue';
 import {
   createAddCollector,
@@ -160,6 +161,8 @@ export function applyCommand(action: string, args: Record<string, unknown> | nul
       return;
     }
     case 'volume': {
+      // Phones and TVs keep their volume on their own buttons (`fixedVolume` on the hub).
+      if (IS_MOBILE_SHELL) return;
       const v = Number(args?.volume);
       if (Number.isFinite(v)) p.setVolume(Math.min(1, Math.max(0, v)));
       return;

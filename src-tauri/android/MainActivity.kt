@@ -2,9 +2,11 @@
 // (the generated project under `src-tauri/gen/android` is not in git).
 package dev.psysonic.player
 
+import android.app.UiModeManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
@@ -121,6 +123,10 @@ class MainActivity : TauriActivity() {
       activity.runOnUiThread { activity.backPastOverlays() }
     }
 
+    /** Android TV / Google TV: the hub lists the app as a TV (`hub/deviceKind.ts`). */
+    @JavascriptInterface
+    fun isTv(): Boolean = activity.isTv
+
     @JavascriptInterface
     fun isMetered(): Boolean =
       activity.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: false
@@ -170,6 +176,11 @@ class MainActivity : TauriActivity() {
     } else {
       ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
+  }
+
+  /** Android TV / Google TV (leanback). Phones and tablets: false, nothing below changes for them. */
+  val isTv: Boolean by lazy {
+    getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
   }
 
   // Wry pauses the web view with the activity (screen off, app in the background); a

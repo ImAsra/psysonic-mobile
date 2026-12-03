@@ -13,3 +13,17 @@ export const IS_MOBILE_SHELL: boolean = __PSY_MOBILE_SHELL__ === true;
 export const IS_IOS: boolean = IS_MOBILE_SHELL && __PSY_MOBILE_PLATFORM__ === 'ios';
 /** The Android app build. Android-only code (`features/mobileShell/android/`) runs only here. */
 export const IS_ANDROID: boolean = IS_MOBILE_SHELL && __PSY_MOBILE_PLATFORM__ === 'android';
+/**
+ * The Android app on Android TV / Google TV (`MainActivity.isTv`). Same APK as the phone;
+ * decided once at start-up.
+ */
+export const IS_TV: boolean = IS_ANDROID && detectTv();
+
+function detectTv(): boolean {
+  try {
+    const host = (window as { PsysonicAndroidShell?: { isTv?(): boolean } }).PsysonicAndroidShell;
+    return host?.isTv?.() === true;
+  } catch {
+    return false;
+  }
+}

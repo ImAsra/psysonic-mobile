@@ -1,8 +1,11 @@
+import { IS_TV } from '@/lib/util/platform';
+
 /**
  * What this device is on the hub. The phone apps run the same code in a web view whose user
- * agent names the system, so no build flag is needed.
+ * agent names the system, so no build flag is needed. The Android app on a TV says so itself.
  */
-export function hubDeviceKind(userAgent = navigator.userAgent): 'phone' | 'desktop' {
+export function hubDeviceKind(userAgent = navigator.userAgent, isTv = IS_TV): 'phone' | 'desktop' | 'tv' {
+  if (isTv) return 'tv';
   return /Android|iPhone|iPad|iPod/i.test(userAgent) ? 'phone' : 'desktop';
 }
 
