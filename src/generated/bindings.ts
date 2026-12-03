@@ -147,8 +147,8 @@ export const commands = {
 	audioSeek: (seconds: number | null) => typedError<null, string>(__TAURI_INVOKE("audio_seek", { seconds })),
 	audioSetVolume: (volume: number | null) => __TAURI_INVOKE<void>("audio_set_volume", { volume }),
 	/**
-	 * Attenuates the output while another app speaks over the music (`gain` 1.0 = off), e.g.
-	 * 0.25 for a navigation prompt. The user's volume stays as it is.
+	 *  Attenuates the output while another app speaks over the music (`gain` 1.0 = off), e.g.
+	 *  0.25 for a navigation prompt. The user's volume stays as it is.
 	 */
 	audioSetDuck: (gain: number | null) => __TAURI_INVOKE<void>("audio_set_duck", { gain }),
 	audioUpdateReplayGain: (volume: number | null, replayGainDb: number | null, replayGainPeak: number | null, loudnessGainDb: number | null, preGainDb: number | null, fallbackDb: number | null) => __TAURI_INVOKE<void>("audio_update_replay_gain", { volume, replayGainDb, replayGainPeak, loudnessGainDb, preGainDb, fallbackDb }),
