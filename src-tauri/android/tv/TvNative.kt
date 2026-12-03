@@ -1,5 +1,10 @@
 package dev.psysonic.player
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.res.Configuration
@@ -50,6 +55,7 @@ object TvNative {
     // Before the page loads, so the web side starts in its TV mode (`IS_TV_NATIVE`).
     val web = TvWeb(webView).also { it.install() }
     TvPlayer.start()
+    TvMedia.start(activity) { TvPlayer.currentServer }
     val view = ComposeView(host).apply {
       setContent { TvTheme { TvApp(host, web) } }
     }
@@ -99,6 +105,8 @@ private fun TvApp(activity: ComponentActivity, web: TvWeb) {
       .background(TvColors.Base)
       .focusRequester(rootFocus)
       .onFocusChanged { anyFocused = it.hasFocus }
+      // The remote's media keys work on every screen, whatever has the focus.
+      .onPreviewKeyEvent { e -> tvMediaKey(e) }
       .focusGroup(),
   ) {
     val s = state
@@ -109,6 +117,22 @@ private fun TvApp(activity: ComponentActivity, web: TvWeb) {
       else -> TvHome(web, server)
     }
   }
+}
+
+/** Play/pause, next, previous, wind: true when [e] was one of the media keys and was used. */
+private fun tvMediaKey(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
+  val action: (() -> Unit) = when (e.key) {
+    Key.MediaPlayPause -> TvPlayer::toggle
+    Key.MediaPlay -> TvPlayer::play
+    Key.MediaPause, Key.MediaStop -> TvPlayer::pause
+    Key.MediaNext -> TvPlayer::next
+    Key.MediaPrevious -> TvPlayer::previous
+    Key.MediaFastForward -> { { TvPlayer.skipBy(10.0) } }
+    Key.MediaRewind -> { { TvPlayer.skipBy(-10.0) } }
+    else -> return false
+  }
+  if (e.type == KeyEventType.KeyDown) action()
+  return true
 }
 
 @Composable

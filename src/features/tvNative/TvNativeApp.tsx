@@ -8,6 +8,7 @@ import { markStartupQueueSettled } from '@/features/playback/store/startupQueueS
 import { useLibraryCoverBackfill } from '@/cover/useLibraryCoverBackfill';
 import { dismissStartupSplash } from '@/app/startupSplash';
 import { installTvNativeBridge } from './tvNativeBridge';
+import { TvLyricsHost } from './TvLyricsHost';
 
 /**
  * The web side of the Android TV build: no page, no player. The native TV screens own
@@ -39,5 +40,5 @@ export default function TvNativeApp() {
   }, [activeServerId, serverIdsKey, masterEnabled, migrationReady]);
 
   useLibraryCoverBackfill(migrationReady);
-  return null;
+  return <TvLyricsHost />;
 }

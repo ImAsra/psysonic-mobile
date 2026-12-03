@@ -32,6 +32,8 @@ object TvPlayer {
   private val _state = MutableStateFlow(State())
   val state: StateFlow<State> = _state
   private var server: TvServer? = null
+  /** The server the queue plays from (for the system's now-playing cover). */
+  val currentServer: TvServer? get() = server
   private var started = false
 
   fun start() {
@@ -95,6 +97,11 @@ object TvPlayer {
     }
   }
 
+  /** Plays the queue's song at [index] (a pick in the queue). */
+  fun jumpTo(index: Int) {
+    if (index in _state.value.queue.indices) playAt(index)
+  }
+
   fun toggle() {
     val s = _state.value
     if (s.current == null) return
@@ -102,6 +109,22 @@ object TvPlayer {
       runCatching { TvCore.call(if (s.playing) "pause" else "resume", JSONObject()) }
         .onSuccess { _state.update { it.copy(playing = !s.playing) } }
     }
+  }
+
+  fun play() {
+    if (!_state.value.playing) toggle()
+  }
+
+  fun pause() {
+    if (_state.value.playing) toggle()
+  }
+
+  /** Jumps [seconds] forward (or back when negative) within the song. */
+  fun skipBy(seconds: Double) {
+    val s = _state.value
+    if (s.current == null) return
+    val target = (s.position + seconds).coerceIn(0.0, if (s.duration > 0) s.duration else Double.MAX_VALUE)
+    seek(target)
   }
 
   fun next() {

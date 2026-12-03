@@ -12,6 +12,7 @@ import { fetchLocalArtistCatalogChunk } from '@/lib/library/browseTextSearch';
 import { getLibraryBrowseScope } from '@/lib/library/libraryBrowseScope';
 import { useLibraryIndexStore } from '@/store/libraryIndexStore';
 import { star, unstar } from '@/lib/api/subsonicStarRating';
+import { requestTvLyrics } from './tvLyricsRequest';
 import type { SubsonicAlbum, SubsonicArtist, SubsonicSong } from '@/lib/api/subsonicTypes';
 
 /**
@@ -110,6 +111,7 @@ function toTvSong(song: SubsonicSong) {
     duration: song.duration ?? 0,
     suffix: song.suffix ?? null,
     track: song.track ?? null,
+    starred: !!song.starred,
   };
 }
 
@@ -203,6 +205,28 @@ async function setAlbumStarred(args: Args) {
   return { ok: true };
 }
 
+/** Favorite on or off for one song (Now Playing). */
+async function setSongStarred(args: Args) {
+  const songId = String(args.songId ?? '');
+  const meta = { serverId: serverOf(args) };
+  if (args.starred) await star(songId, 'song', meta);
+  else await unstar(songId, 'song', meta);
+  return { ok: true };
+}
+
+/** Lyrics of the playing song, through the shared lyrics loader (see `TvLyricsHost`). */
+function lyrics(args: Args) {
+  return requestTvLyrics({
+    id: String(args.id ?? ''),
+    title: String(args.title ?? ''),
+    artist: String(args.artist ?? ''),
+    album: String(args.album ?? ''),
+    albumId: String(args.albumId ?? ''),
+    duration: Number(args.duration ?? 0),
+    serverId: serverOf(args) || undefined,
+  });
+}
+
 const handlers: Record<string, (args: Args) => unknown> = {
   state: () => snapshot(),
   login,
@@ -212,6 +236,8 @@ const handlers: Record<string, (args: Args) => unknown> = {
   artists,
   artist,
   setAlbumStarred,
+  setSongStarred,
+  lyrics,
 };
 
 export function installTvNativeBridge(): () => void {

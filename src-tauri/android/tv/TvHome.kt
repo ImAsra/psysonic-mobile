@@ -146,7 +146,7 @@ fun TvHome(web: TvWeb, server: TvServer) {
             onOpenAlbum = { details.add(TvDetail.Album(it)) },
             onOpenPlayer = { page = TvPage.NowPlaying },
           )
-          TvPage.NowPlaying -> TvNowPlaying(server, player)
+          TvPage.NowPlaying -> TvNowPlaying(web, server, player)
           TvPage.Albums -> TvAlbumsPage(web, server, albumsMemory, onOpen = { details.add(TvDetail.Album(it.id)) })
           TvPage.Artists -> TvArtistsPage(web, server, artistsMemory, onOpen = { details.add(TvDetail.Artist(it.id)) })
           else -> TvNotBuilt(page)
@@ -303,6 +303,15 @@ private fun TvStart(
       val rowState = rememberLazyListState()
       val playingNow = player.current != null
       LaunchedEffect(playingNow) { if (playingNow) rowState.scrollToItem(0) }
+      // A continue card that starts its album goes away (that album is now the "now" card):
+      // the focus follows to the now card instead of getting lost.
+      var focusNowCard by remember { mutableStateOf(false) }
+      LaunchedEffect(focusNowCard, player.current?.albumId) {
+        if (focusNowCard && player.current != null) {
+          focusWhenReady(firstFocus)
+          focusNowCard = false
+        }
+      }
       TvSnapRow(rowState, count = continueAlbums.size + (if (player.current != null) 1 else 0), itemWidth = 270.dp) {
         val current = player.current
         if (current != null) {
@@ -333,6 +342,7 @@ private fun TvStart(
             modifier = if (current == null && index == 0) Modifier.focusRequester(firstFocus) else Modifier,
             onClick = {
               memory.lastKey = null
+              focusNowCard = true
               onPlayAlbum(album.id)
             },
           )
@@ -498,34 +508,6 @@ fun TvAlbumCard(server: TvServer, album: TvAlbum, modifier: Modifier, subtitle: 
 }
 
 // ── Placeholders until their stage: the player (stage "Player") and the other pages.
-@Composable
-private fun TvNowPlaying(server: TvServer, player: TvPlayer.State) {
-  val current = player.current
-  val toggleFocus = remember { FocusRequester() }
-  LaunchedEffect(Unit) { focusWhenReady(toggleFocus) }
-  Row(
-    Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp),
-    horizontalArrangement = Arrangement.spacedBy(32.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    TvTiltedCover(server, current)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text(current?.title ?: TvText.nothingYet, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
-      Text(current?.let { "${it.artist} · ${it.album}" } ?: "", fontSize = 15.sp, color = TvColors.Subtext)
-      val share = if (player.duration > 0) (player.position / player.duration).toFloat().coerceIn(0f, 1f) else 0f
-      Box(Modifier.padding(top = 8.dp).width(420.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(TvColors.Surface1)) {
-        Box(Modifier.fillMaxWidth(share).height(5.dp).background(TvColors.Mauve))
-      }
-      Text("${clock(player.position)} / ${clock(player.duration)}", fontSize = 13.sp, color = TvColors.Subtext)
-      Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        TvControl(TvText.previous, TvIconPaths.SkipBack, Modifier) { TvPlayer.previous() }
-        TvControl(if (player.playing) TvText.pause else TvText.resume, if (player.playing) TvIconPaths.Pause else TvIconPaths.Play, Modifier.focusRequester(toggleFocus), filled = true) { TvPlayer.toggle() }
-        TvControl(TvText.next, TvIconPaths.SkipForward, Modifier) { TvPlayer.next() }
-      }
-    }
-  }
-}
-
 // Now playing only (Frank's draft C, 03.12.2026): the cover stands at a slant in space, like a
 // sleeve leaned against a shelf. A new album: the old sleeve swings away, the new one (already
 // loaded) swings in. A new track of the same album: a short nod. Never in the grids.
@@ -534,7 +516,7 @@ private const val TILT_X = 3f
 private const val COVER_PX = 600
 
 @Composable
-private fun TvTiltedCover(server: TvServer, song: TvSong?) {
+fun TvTiltedCover(server: TvServer, song: TvSong?, coverSize: Dp = 260.dp) {
   val context = LocalContext.current
   var shownArt by remember { mutableStateOf<String?>(null) }
   var shown by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -581,7 +563,7 @@ private fun TvTiltedCover(server: TvServer, song: TvSong?) {
   ) {
     Box(
       Modifier
-        .size(260.dp)
+        .size(coverSize)
         .graphicsLayer {
           val t = enter.value
           val u = leave.value
@@ -604,24 +586,6 @@ private fun TvTiltedCover(server: TvServer, song: TvSong?) {
 }
 
 private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
-
-@Composable
-private fun TvControl(label: String, icon: String, modifier: Modifier, filled: Boolean = false, onClick: () -> Unit) {
-  val shape = RoundedCornerShape(22.dp)
-  Surface(
-    onClick = onClick,
-    modifier = modifier.height(44.dp).semantics { contentDescription = label },
-    shape = ClickableShape(22),
-    colors = TvFocus.colors(container = TvColors.Surface0),
-    border = TvFocus.border(shape),
-    scale = TvFocus.scale(),
-  ) {
-    Row(Modifier.padding(horizontal = 18.dp).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      TvIcon(icon, tint = LocalContentColor.current, size = 18.dp, filled = filled)
-      Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-    }
-  }
-}
 
 @Composable
 private fun TvNotBuilt(page: TvPage) {

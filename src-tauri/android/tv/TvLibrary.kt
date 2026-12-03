@@ -114,6 +114,7 @@ fun tvSongOf(o: JSONObject) = TvSong(
   duration = o.optDouble("duration", 0.0),
   suffix = o.optString("suffix").ifEmpty { null }.takeIf { !o.isNull("suffix") },
   track = if (o.isNull("track")) null else o.optInt("track").takeIf { it > 0 },
+  starred = o.optBoolean("starred"),
 )
 
 private fun <T> JSONArray?.mapObjects(f: (JSONObject) -> T): List<T> =
@@ -546,7 +547,7 @@ private fun TvSectionTitle(text: String) {
 }
 
 @Composable
-private fun TvTrackRow(number: String, title: String, duration: Double, playing: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun TvTrackRow(number: String, title: String, duration: Double, playing: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
   val shape = RoundedCornerShape(8.dp)
   Surface(
     onClick = onClick,

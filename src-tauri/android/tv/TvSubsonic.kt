@@ -31,6 +31,7 @@ data class TvSong(
   val duration: Double,
   val suffix: String?,
   val track: Int? = null,
+  val starred: Boolean = false,
 )
 
 /**
@@ -103,6 +104,7 @@ object TvSubsonic {
         duration = s.optDouble("duration", 0.0),
         suffix = s.optString("suffix").ifEmpty { null },
         track = s.optInt("track").takeIf { it > 0 },
+        starred = s.has("starred"),
       )
     }
 

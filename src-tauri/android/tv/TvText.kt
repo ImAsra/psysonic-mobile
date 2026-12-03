@@ -62,4 +62,18 @@ object TvText {
   const val playAll = "Alle abspielen"
   const val similar = "Ähnliche"
   const val popular = "Beliebte Titel"
+
+  const val showQueue = "Titelliste einblenden"
+  const val hideQueue = "Titelliste ausblenden"
+  const val showLyrics = "Lyrics zeigen"
+  const val hideLyrics = "Lyrics schließen"
+  const val upNext = "Warteschlange"
+  const val lyrics = "Lyrics"
+  const val lyricsLoading = "Text wird geladen …"
+  const val noLyrics = "Für diesen Titel gibt es keinen Text."
+  const val lyricsOff = "Lyrics sind ausgeschaltet. Einschalten geht bald in den Einstellungen."
+  const val seekBar = "Fortschritt"
+  const val seekHint = "links und rechts springen 10 s"
+  const val on = "an"
+  const val off = "aus"
 }
