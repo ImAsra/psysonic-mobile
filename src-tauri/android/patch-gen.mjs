@@ -287,7 +287,7 @@ gradle = gradle.replace(depsOpen, match => `${tagged(`repositories {
 }
 `)}${match}${tagged(`    implementation("rustls:rustls-platform-verifier:${verifier.version}")
     implementation("${ANDROIDX_MEDIA}")
-    implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
+    implementation("com.google.android.gms:play-services-cast-framework:22.0.0")
     implementation("${MEDIA3_EXOPLAYER}")`)}`);
 
 // The car player streams through Android's own HTTP stack, which refuses plain http in a

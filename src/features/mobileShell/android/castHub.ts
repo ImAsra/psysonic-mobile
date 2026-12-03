@@ -1,17 +1,31 @@
 import { isInOrbitSession } from '@/store/orbitRuntime';
-import { useCastQueueView } from './castQueueView';
+import { useCastModes, useCastQueueView } from './castQueueView';
 import { savePlayQueue } from '@/lib/api/subsonicPlayQueue';
 import { createCastPresence } from './castPresence';
 import { findServerByIdOrIndexKey } from '@/lib/server/serverLookup';
 import { useAuthStore } from '@/store/authStore';
-import { useCastCover } from './castCover';
+import { receiverCoverUrl, useCastCover } from './castCover';
 import type { Track } from '@/lib/media/trackTypes';
-import { pausePhoneForCast, hubArtwork, hubBrowse, hubPlayableTracks, hubQueueWindow, resolveQueueMove, resolveQueuePlayIndex, toHubWsUrl, useHubStore } from '@/features/hub';
+import { currentServerKeys, pausePhoneForCast, hubArtwork, hubBrowse, hubPlayableTracks, hubQueueWindow, resolveQueueMove, resolveQueuePlayIndex, toHubWsUrl, useHubStore } from '@/features/hub';
 import { buildInfiniteQueueCandidates, queueTrackIdentityKey, applyMappedQueue, registerCastQueueAdd, registerCastTrackSelection, resolveQueueTrack, usePlayerStore } from '@/features/playback';
 import { buildStreamUrl, buildStreamUrlForServer } from '@/lib/api/subsonicStreamUrl';
 import { googleCast } from './googleCast';
 
 const key = 'psysonic.castHub';
+
+/**
+ * The hub's `castId` for a receiver: the first 32 hex digits of the SHA-256 of its Cast device
+ * ID, the same on every phone, so the hub lists a receiver once (hub docs/PROTOCOL.md).
+ */
+export async function castIdOf(deviceId: string | undefined): Promise<string | undefined> {
+  if (!deviceId) return undefined;
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(deviceId));
+    return Array.from(new Uint8Array(digest).slice(0, 16), byte => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return undefined;
+  }
+}
 export function startCastHub() {
   const native = window.PsysonicGoogleCast;
   if (!native) return;
@@ -36,8 +50,7 @@ export function startCastHub() {
   let endingRoute = '';
   let deadline = 0;
   let queueIndex = -1;
-  let shuffle = false;
-  let repeat = 0;
+  let { shuffle, repeat } = useCastModes.getState();
   let pausePhone = true;
   let castQueue: Track[] = [];
   let queueSent = '';
@@ -71,18 +84,7 @@ export function startCastHub() {
       if (song !== current || mediaUrl !== url || googleCast.getState().routeId !== route) return;
       native!.load(url, current.title ?? '', position, current.artist ?? '', current.album ?? '', artworkUrl, current.durationSec ?? 0);
     };
-    const coverArt = current.coverArt || castQueue[queueIndex]?.coverArt;
-    if (!coverArt || streamServer !== useAuthStore.getState().activeServerId) {
-      load('');
-      return;
-    }
-    let completed = false;
-    const timer = setTimeout(() => { completed = true; load(''); }, 900);
-    void hubArtwork(coverArt, 160).then(art => {
-      if (completed) return;
-      clearTimeout(timer);
-      load(art && art.data.length <= 32000 ? `data:${art.mime};base64,${art.data}` : '');
-    });
+    load(receiverCoverUrl(streamServer, current.coverArt || castQueue[queueIndex]?.coverArt));
   }
   function loadIndex(index: number) {
     const track = castQueue[index];
@@ -169,8 +171,8 @@ export function startCastHub() {
   }
   function command(action: string, value: number) {
     if (action === 'next' || action === 'prev') step(action === 'next' ? 1 : -1);
-    else if (action === 'shuffle') shuffle = !!value;
-    else if (action === 'repeat') repeat = value;
+    else if (action === 'shuffle') { shuffle = !!value; useCastModes.setState({ shuffle }); }
+    else if (action === 'repeat') { repeat = value === 1 || value === 2 ? value : 0; useCastModes.setState({ repeat }); }
     else native!.control(action, value);
   }
   const onCommand = (event: Event) => {
@@ -182,7 +184,7 @@ export function startCastHub() {
     const t = p.currentTrack;
     return t && { albumId: t.albumId, coverArt: t.coverArt, album: t.album, trackId: t.id, title: t.title, artist: t.artist, durationSec: t.duration, positionSec: p.currentTime } || undefined;
   }
-  function connect(route: string, name: string) {
+  function connect(route: string, name: string, castDeviceId?: string) {
     const config = useHubStore.getState();
     if (!config.enabled || !config.joined || config.status !== 'connected' || !config.url || !config.token) return;
     let ws: WebSocket;
@@ -195,13 +197,21 @@ export function startCastHub() {
     const idKey = key + '.route.' + route;
     const id = localStorage.getItem(idKey) || crypto.randomUUID();
     localStorage.setItem(idKey, id);
-    ws.onopen = () => send(route, { t: 'hello', v: 1, deviceId: id, kind: 'phone', name, groupCapable: false,
-      castFrom: config.deviceName || 'Psysonic Android', token: config.token });
+    // Same server keys as this phone, so the hub only offers the receiver to devices
+    // that use the same music server and account.
+    ws.onopen = () => void Promise.all([currentServerKeys().catch(() => [] as string[]), castIdOf(castDeviceId)])
+      .then(([server, castId]) => {
+        if (peers.get(route) !== ws) return;
+        console.info(`[cast] announcing ${name} to the hub, castId ${castId ?? 'none'}`);
+        send(route, { t: 'hello', v: 1, deviceId: id, kind: 'phone', name, groupCapable: false,
+          castFrom: config.deviceName || 'Psysonic Android', castId, token: config.token, server });
+      });
     ws.onclose = () => { if (peers.get(route) === ws) peers.delete(route); };
     let edits = Promise.resolve();
     ws.onmessage = async event => {
       if (peers.get(route) !== ws) return;
-      const msg = JSON.parse(event.data);
+      let msg;
+      try { msg = JSON.parse(event.data); } catch { return; }
       if (msg.t === 'browse') {
         try { send(route, { t: 'browse-result', rid: msg.rid, result: await hubBrowse(msg.req) }); }
         catch { send(route, { t: 'browse-result', rid: msg.rid, error: 'lookup_failed' }); }
@@ -288,7 +298,7 @@ export function startCastHub() {
     const state = googleCast.getState();
     const routes = state.routes ?? [];
     for (const [route, ws] of peers) if (!routes.some(r => r.id === route)) { peers.delete(route); ws.close(); }
-    for (const r of routes) if (!peers.has(r.id)) connect(r.id, r.name);
+    for (const r of routes) if (!peers.has(r.id)) connect(r.id, r.name, r.deviceId);
     if (selecting && Date.now() > deadline) {
       send(target, { t: 'takeover-failed', reason: 'cast_timeout' });
       selecting = false; target = ''; song = undefined; mediaUrl = '';
@@ -301,6 +311,11 @@ export function startCastHub() {
       endingRoute = '';
       presence.stop();
       send(previous, { t: 'cast-ended' });
+      // Leave the hub with this receiver and let the next tick announce it again as a fresh,
+      // inactive device. A hub without `cast-ended` would otherwise keep it active and playing,
+      // and this phone would stay its remote control.
+      const ended = peers.get(previous);
+      if (ended) { peers.delete(previous); ended.close(); }
       if (!route && state.status !== 'connecting' && !handedOff && !yielding && !selecting && song && streamServer) {
         const current = castQueue[queueIndex];
         if (current?.id === song.trackId) {
@@ -357,10 +372,20 @@ export function startCastHub() {
     onFinished(state);
   };
   window.addEventListener('psysonic:cast-command', onCommand);
-  const timer = setInterval(() => { native.refresh(); tick(); }, 1500);
+  // Positions only change during a session; route changes arrive as events anyway.
+  const timer = setInterval(() => { if (googleCast.getState().status !== 'disconnected') native.refresh(); tick(); }, 1500);
+  // The receiver list is only needed to offer receivers in the hub's Play On list.
+  const hubWantsReceivers = () => {
+    const hub = useHubStore.getState();
+    return hub.enabled && hub.joined && hub.status === 'connected';
+  };
+  native.discover?.(hubWantsReceivers());
   const unsubscribe = useHubStore.subscribe((state, last) => {
     if (state.enabled !== last.enabled || state.joined !== last.joined || state.status !== last.status ||
-        state.url !== last.url || state.token !== last.token || state.deviceName !== last.deviceName) reset();
+        state.url !== last.url || state.token !== last.token || state.deviceName !== last.deviceName) {
+      reset();
+      native.discover?.(hubWantsReceivers());
+    }
   });
-  return () => { useCastQueueView.setState({ queue: null }); presence.stop(); stopMediaUpdates(); song = undefined; useCastCover.setState({ contentId: undefined, url: undefined }); unregisterSelection(); unregisterQueueAdd(); window.removeEventListener('psysonic:cast-command', onCommand); clearInterval(timer); unsubscribe(); reset(); };
+  return () => { useCastQueueView.setState({ queue: null }); presence.stop(); stopMediaUpdates(); song = undefined; useCastCover.setState({ contentId: undefined, url: undefined }); unregisterSelection(); unregisterQueueAdd(); window.removeEventListener('psysonic:cast-command', onCommand); clearInterval(timer); unsubscribe(); native.discover?.(false); reset(); };
 }

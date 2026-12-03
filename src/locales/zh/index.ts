@@ -55,6 +55,7 @@ import { discordBanner } from './discordBanner';
 import { privateMode } from './privateMode';
 import { resume } from './resume';
 import { visualizer } from './visualizer';
+import { cast } from './cast';
 
 export const zhTranslation = {
   sidebar,
@@ -114,4 +115,5 @@ export const zhTranslation = {
   privateMode,
   resume,
   visualizer,
+  cast,
 };

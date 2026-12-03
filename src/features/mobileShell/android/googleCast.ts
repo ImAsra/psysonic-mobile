@@ -10,7 +10,7 @@ export interface GoogleCastState {
   deviceName?: string;
   deviceModel?: string;
   routeId?: string;
-  routes?: { id: string; name: string }[];
+  routes?: { id: string; name: string; deviceId?: string }[];
   playing?: boolean;
   position?: number;
   volume?: number;
@@ -30,6 +30,7 @@ declare global {
       control(action: string, value: number): void;
       refresh(): void;
       scan(enabled: boolean): void;
+      discover?(enabled: boolean): void;
       getState(): string;
       endSession(): void;
     };
@@ -72,15 +73,23 @@ export const googleCast = {
   subscribe(
     listener: (state: GoogleCastState) => void,
   ): () => void {
+    // The bridge republishes on every poll; only pass on real changes, so screens that
+    // show the Cast state do not re-render while nothing is casting.
+    let last = '';
+    const deliver = (state: GoogleCastState) => {
+      const serialized = JSON.stringify(state);
+      if (serialized === last) return;
+      last = serialized;
+      listener(state);
+    };
     const handler = (event: Event) => {
-      const customEvent = event as CustomEvent<GoogleCastState>;
-      listener(customEvent.detail);
+      deliver((event as CustomEvent<GoogleCastState>).detail);
     };
 
     window.addEventListener(EVENT_NAME, handler);
 
     // Immediately provide the current state.
-    listener(readState());
+    deliver(readState());
 
     return () => {
       window.removeEventListener(EVENT_NAME, handler);

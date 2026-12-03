@@ -2898,7 +2898,7 @@ html[data-mobile-app] ::-webkit-scrollbar {
 }
 
 .mobile-player__seek-slot {
-  height: 44px;
+  height: 32px;
   display: flex;
   align-items: center;
 }

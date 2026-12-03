@@ -2,7 +2,7 @@ import { useCastCover } from '../android/castCover';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { useCastQueueView } from '../android/castQueueView';
+import { useCastModes, useCastQueueView } from '../android/castQueueView';
 import { castCommand, googleCast, useCastState, type GoogleCastState } from '@/features/mobileShell/android/googleCast';
 import {
   Cast, ChevronDown, ChevronUp, Heart, ListMusic, MicVocal, Moon, MoreHorizontal, Music, Pause, Play, Radio, SlidersHorizontal,
@@ -174,6 +174,49 @@ function Scrubber({ duration, formatLabel, cast }: { cast?: GoogleCastState; dur
 }
 
 /** Full-screen player for `/now-playing` in the touch shell. */
+/**
+ * Receiver volume. While the thumb moves (and briefly after), the slider shows its own value:
+ * the receiver reports back with a delay, and following those reports made the thumb jump.
+ * Changes go out at most every 150 ms, the last one always.
+ */
+function CastVolume({ volume, label }: { volume: number; label: string }) {
+  const [local, setLocal] = useState<number | null>(null);
+  const sendTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const lastSent = useRef(0);
+  const pending = useRef<number | null>(null);
+  const holdUntil = useRef(0);
+  useEffect(() => () => clearTimeout(sendTimer.current), []);
+  useEffect(() => {
+    if (local === null) return;
+    if (Math.abs(volume - local) < 0.02 || Date.now() > holdUntil.current) { setLocal(null); return; }
+    const release = setTimeout(() => setLocal(null), holdUntil.current - Date.now());
+    return () => clearTimeout(release);
+  }, [volume, local]);
+  const flush = () => {
+    sendTimer.current = undefined;
+    if (pending.current === null) return;
+    castCommand('volume', pending.current);
+    pending.current = null;
+    lastSent.current = Date.now();
+  };
+  const change = (value: number) => {
+    setLocal(value);
+    holdUntil.current = Date.now() + 2000;
+    pending.current = value;
+    if (sendTimer.current) return;
+    const wait = Math.max(0, 150 - (Date.now() - lastSent.current));
+    if (wait === 0) flush();
+    else sendTimer.current = setTimeout(flush, wait);
+  };
+  return (
+    <label className="mobile-cast-volume">
+      {label}
+      <input aria-label={label} type="range" min="0" max="1" step="0.01"
+        value={local ?? volume} onChange={event => change(Number(event.target.value))} />
+    </label>
+  );
+}
+
 export default function MobilePlayer() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -203,11 +246,11 @@ export default function MobilePlayer() {
   const localprevious = usePlayerStore(s => s.previous);
   const previous = () => casting ? castCommand('prev') : localprevious();
   const localRepeat = useViewRepeat();
-  const [castRepeat, setCastRepeat] = useState(0);
+  const castRepeat = useCastModes(s => s.repeat);
   const repeatMode = casting ? (['off', 'all', 'one'] as const)[castRepeat] : localRepeat;
   const toggleRepeat = usePlayerStore(s => s.toggleRepeat);
   const localShuffle = useViewShuffle();
-  const [castShuffle, setCastShuffle] = useState(false);
+  const castShuffle = useCastModes(s => s.shuffle);
   const shuffleMode = casting ? castShuffle : localShuffle;
   const toggleShuffleMode = usePlayerStore(s => s.toggleShuffleMode);
   const starredOverrides = usePlayerStore(s => s.starredOverrides);
@@ -372,16 +415,12 @@ export default function MobilePlayer() {
 
             {!currentRadio && <Scrubber cast={casting || castLoading ? castState : undefined} duration={casting ? castState.duration || castDuration || 0 : currentTrack?.duration || 0} formatLabel={formatLabel} />}
 
-            {casting && <label className="mobile-cast-volume">
-              {t('player.volume')}
-              <input aria-label={t('player.volume')} type="range" min="0" max="1" step="0.01"
-                value={castState.volume ?? 1} onChange={event => castCommand('volume', Number(event.target.value))} />
-            </label>}
+            {casting && <CastVolume volume={castState.volume ?? 1} label={t('player.volume')} />}
             <div className="mobile-player__transport" ref={transportRef}>
               <button
                 type="button"
                 className={`mobile-icon-btn mobile-icon-btn--small${shuffleMode ? ' is-active' : ''}`}
-                onClick={() => { if (!casting) return toggleShuffleMode(); setCastShuffle(!castShuffle); castCommand('shuffle', Number(!castShuffle)); }}
+                onClick={() => { if (!casting) return toggleShuffleMode(); castCommand('shuffle', Number(!castShuffle)); }}
                 aria-pressed={shuffleMode}
                 aria-label={t('player.shuffle')}
                 disabled={!!currentRadio}
@@ -431,7 +470,7 @@ export default function MobilePlayer() {
               <button
                 type="button"
                 className={`mobile-icon-btn mobile-icon-btn--small${repeatMode !== 'off' ? ' is-active' : ''}`}
-                onClick={() => { if (!casting) return toggleRepeat(); const mode = (castRepeat + 1) % 3; setCastRepeat(mode); castCommand('repeat', mode); }}
+                onClick={() => { if (!casting) return toggleRepeat(); castCommand('repeat', (castRepeat + 1) % 3); }}
                 aria-pressed={repeatMode !== 'off'}
                 aria-label={t('player.repeat')}
                 disabled={!!currentRadio}
@@ -497,7 +536,7 @@ export default function MobilePlayer() {
                   className={`mobile-footer-btn${casting ? ' is-casting' : ''}`}
                   onClick={() => setSheet('cast')}
                   aria-haspopup="dialog"
-                  aria-label="Google Cast"
+                  aria-label={t('cast.title')}
                 >
                   <Cast size={22} aria-hidden="true" />
                 </button>
@@ -528,9 +567,11 @@ export default function MobilePlayer() {
       )}
 
       {sheet === 'cast' && (
-        <MobileSheet title="Google Cast" onClose={() => setSheet(null)}>
-          {castState.status === 'error' && <p role="alert">{castState.message || 'Cast unavailable'}</p>}
-          {castState.status !== 'error' && !castState.routes?.length && <p>Looking for Cast devices on this Wi-Fi network…</p>}
+        <MobileSheet title={t('cast.title')} onClose={() => setSheet(null)}>
+          {castState.status === 'error' && <p role="alert">{t(
+            castState.message === 'connect_failed' ? 'cast.connectFailed'
+              : castState.message === 'receiver_gone' ? 'cast.receiverGone' : 'cast.unavailable')}</p>}
+          {castState.status !== 'error' && !castState.routes?.length && <p>{t('cast.searching')}</p>}
           {castState.routes?.map(route => (
             <button type="button" className={`hub-device-row mobile-cast-row${casting && route.id === castState.routeId ? ' is-selected' : ''}`}
               aria-pressed={casting && route.id === castState.routeId} key={route.id}
@@ -538,7 +579,7 @@ export default function MobilePlayer() {
               <Cast size={18} /> {route.name}
             </button>
           ))}
-          {castState.status === 'connected' && <button type="button" onClick={() => googleCast.endSession()}>Disconnect</button>}
+          {castState.status === 'connected' && <button type="button" onClick={() => googleCast.endSession()}>{t('cast.disconnect')}</button>}
         </MobileSheet>
       )}
       {sheet === 'queue' && <MobileQueueSheet onClose={() => setSheet(null)} />}

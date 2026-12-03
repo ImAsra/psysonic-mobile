@@ -20,6 +20,7 @@ import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.MediaSeekOptions
 import com.google.android.gms.common.images.WebImage
+import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -33,6 +34,9 @@ object PsysonicGoogleCast {
     private var castContext: CastContext? = null
     private var sessionManager: SessionManager? = null
     private var scanning = false
+    private var discovering = false
+    private val castExecutor by lazy { Executors.newSingleThreadExecutor() }
+    /** Error code for the UI: connect_failed, receiver_gone or unavailable. */
     private var failure: String? = null
 
     private var router: MediaRouter? = null
@@ -187,7 +191,7 @@ object PsysonicGoogleCast {
                 putString(MediaMetadata.KEY_TITLE, title)
                 if (artist.isNotBlank()) putString(MediaMetadata.KEY_ARTIST, artist)
                 if (album.isNotBlank()) putString(MediaMetadata.KEY_ALBUM_TITLE, album)
-                if (artworkUrl.startsWith("data:image/")) addImage(WebImage(Uri.parse(artworkUrl)))
+                if (artworkUrl.startsWith("https://") || artworkUrl.startsWith("http://")) addImage(WebImage(Uri.parse(artworkUrl)))
             }
             val media = MediaInfo.Builder(url).setContentType("audio/mpeg")
                 .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED).setMetadata(metadata)
@@ -253,7 +257,8 @@ object PsysonicGoogleCast {
 
         override fun onSessionStartFailed(session: CastSession, error: Int) {
             nextRouteId = null
-            failure = "Could not connect to the Cast receiver (code $error)."
+            Log.w(TAG, "Cast session start failed: $error")
+            failure = "connect_failed"
             publishState()
         }
 
@@ -269,7 +274,7 @@ object PsysonicGoogleCast {
                     if (route != null) route.select()
                     else {
                         nextRouteId = null
-                        failure = "The selected Cast receiver is no longer available."
+                        failure = "receiver_gone"
                     }
                 }
                 publishState()
@@ -300,28 +305,38 @@ object PsysonicGoogleCast {
         this.webView = webView
 
         webView.addJavascriptInterface(this, JS_INTERFACE)
+        // Load the Cast module off the main thread, so app start is not held up by it
+        // (and devices without Google Play services just report an error state).
         try {
-            val context = CastContext.getSharedInstance(activity)
-            castContext = context
-            sessionManager = context.sessionManager
-
-            sessionManager?.addSessionManagerListener(
-                sessionListener,
-                CastSession::class.java
-            )
-
-            router = MediaRouter.getInstance(activity)
-            updateDiscovery()
-            publishState()
+            CastContext.getSharedInstance(activity, castExecutor)
+                .addOnSuccessListener(activity) { context ->
+                    if (this.activity !== activity) return@addOnSuccessListener
+                    castContext = context
+                    sessionManager = context.sessionManager
+                    sessionManager?.addSessionManagerListener(
+                        sessionListener,
+                        CastSession::class.java
+                    )
+                    router = MediaRouter.getInstance(activity)
+                    updateDiscovery()
+                    publishState()
+                }
+                .addOnFailureListener(activity) { error ->
+                    if (this.activity === activity) fail(error)
+                }
         } catch (error: Exception) {
-            Log.e(TAG, "Failed to initialize Google Cast", error)
-            failure = error.message ?: "Cast initialization failed"
-            stateJson = JSONObject()
-                .put("status", "error")
-                .put("message", error.message ?: "Cast initialization failed")
-                .toString()
-            dispatchState()
+            fail(error)
         }
+    }
+
+    private fun fail(error: Exception) {
+        Log.e(TAG, "Failed to initialize Google Cast", error)
+        failure = "unavailable"
+        stateJson = JSONObject()
+            .put("status", "error")
+            .put("message", failure)
+            .toString()
+        dispatchState()
     }
 
     fun detach() {
@@ -337,6 +352,7 @@ object PsysonicGoogleCast {
         webView?.removeJavascriptInterface(JS_INTERFACE)
 
         scanning = false
+        discovering = false
         failure = null
         sessionManager = null
         castContext = null
@@ -353,9 +369,23 @@ object PsysonicGoogleCast {
         }
     }
 
+    /** Passive discovery, only while the hub needs the receiver list (see castHub.ts). */
+    @JavascriptInterface
+    fun discover(enabled: Boolean) {
+        activity?.runOnUiThread {
+            if (discovering == enabled) return@runOnUiThread
+            discovering = enabled
+            updateDiscovery()
+            publishState()
+        }
+    }
+
+    // No discovery at all unless the Cast sheet is open or the hub asks for receivers,
+    // so phones that never cast do not search the network.
     private fun updateDiscovery() {
         val selector = castContext?.mergedSelector ?: return
         router?.removeCallback(discovery)
+        if (!scanning && !discovering) return
         val flag = if (scanning) MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN
             else MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY
         router?.addCallback(selector, discovery, flag)
@@ -397,7 +427,9 @@ object PsysonicGoogleCast {
 
         failure?.let { state.put("message", it) }
         state.put("routes", JSONArray().apply {
-            for (route in routes()) put(JSONObject().put("id", receiverId(route)).put("name", route.name.toString()))
+            for (route in routes()) put(JSONObject().put("id", receiverId(route)).put("name", route.name.toString())
+                // Stable Cast device ID; castHub.ts sends only its hash to the hub.
+                .put("deviceId", CastDevice.getFromBundle(route.extras)?.deviceId))
         })
         if (session?.isConnected == true && nextRouteId == null) {
             state.put("routeId", session.castDevice?.let(::receiverKey))
