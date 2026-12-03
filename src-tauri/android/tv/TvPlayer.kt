@@ -30,14 +30,37 @@ object TvPlayer {
 
   /**
    * The playback settings the queue needs per song (from the web side's `settings`).
-   * [transition]: off, gapless or crossfade. [levelling]: off, track, album or auto (ReplayGain).
+   * [transition]: off, gapless, crossfade or autodj. [levelling]: off, track, album or auto (ReplayGain).
    */
   data class Audio(
     val transition: String = "off",
+    val crossfadeSecs: Double = 3.0,
     val levelling: String = "off",
     val preGainDb: Double = 0.0,
     val fallbackDb: Double = 0.0,
   )
+
+  /**
+   * AutoDJ's plan for the song at [index] (web side `tvAutodjPlan`). [drive]: the TV starts the
+   * next song at [triggerAt] with [overlap] / [outgoingFade]; otherwise the engine crossfades.
+   * [startSecs]: where the next song starts, past its quiet head.
+   */
+  private data class Plan(
+    val index: Int,
+    val drive: Boolean,
+    val triggerAt: Double,
+    val overlap: Double,
+    val outgoingFade: Double,
+    val startSecs: Double,
+  )
+
+  /** Asks the web side for AutoDJ's plan; set by the home screen, which has the web side. */
+  @Volatile var planner: (suspend (JSONObject) -> JSONObject?)? = null
+  @Volatile private var plan: Plan? = null
+  @Volatile private var planAsked = -1
+  @Volatile private var preloaded = -1
+  @Volatile private var triggered = -1
+  @Volatile private var suppressSent = false
 
   @Volatile var audio = Audio()
     private set
@@ -47,6 +70,7 @@ object TvPlayer {
     if (o == null || !o.has("transition")) return
     audio = Audio(
       transition = o.optString("transition", "off"),
+      crossfadeSecs = o.optDouble("crossfadeSecs", 3.0),
       levelling = o.optString("levelling", "off"),
       preGainDb = o.optDouble("replayGainPreGainDb", 0.0),
       fallbackDb = o.optDouble("replayGainFallbackDb", 0.0),
@@ -91,13 +115,15 @@ object TvPlayer {
           )
         }
         maybeChainNext()
+        maybeBlendNext()
       }
       "audio:ended" -> {
         val s = _state.value
         android.util.Log.i("PsysonicTv", "track ended at ${s.index + 1}/${s.queue.size}")
         // The queue's own next song: with crossfade on, the engine ends the song early and
-        // fades the next one in.
-        if (s.index + 1 < s.queue.size) playAt(s.index + 1, manual = false)
+        // fades the next one in. AutoDJ without its own handoff still skips the quiet head.
+        val head = plan?.takeIf { it.index == s.index && audio.transition == "autodj" }?.copy(drive = false)
+        if (s.index + 1 < s.queue.size) playAt(s.index + 1, manual = false, blend = head)
         else _state.update { it.copy(playing = false, position = it.duration) }
       }
       "audio:track_switched" -> {
@@ -121,24 +147,118 @@ object TvPlayer {
     playAt(_state.value.index)
   }
 
-  /** [manual]: a pick, which starts at once; the queue running on passes false. */
-  private fun playAt(index: Int, manual: Boolean = true) {
+  /**
+   * [manual]: a pick, which starts at once; the queue running on passes false.
+   * [blend]: AutoDJ's plan for the song before: where this one starts and, when AutoDJ
+   * drives the handoff, how long the fade over is.
+   */
+  private fun playAt(index: Int, manual: Boolean = true, blend: Plan? = null) {
     val server = server ?: return
     val song = _state.value.queue.getOrNull(index) ?: return
     chained = -1
+    plan = null
+    planAsked = -1
+    triggered = -1
+    preloaded = -1
+    setSuppress(false)
     _state.update { it.copy(index = index, position = 0.0, duration = song.duration, buffering = true) }
-    scope.launch {
-      runCatching {
-        TvCore.call(
-          "play",
-          withGain(JSONObject(), index)
-            .put("url", TvSubsonic.streamUrl(server, song))
-            .put("duration", song.duration)
-            .put("suffix", song.suffix ?: JSONObject.NULL)
-            .put("manual", manual),
-        )
-      }.onFailure { err -> _state.update { it.copy(playing = false, error = err.message) } }
+    val args = withAnalysis(withGain(JSONObject(), index), index)
+      .put("url", TvSubsonic.streamUrl(server, song))
+      .put("duration", song.duration)
+      .put("suffix", song.suffix ?: JSONObject.NULL)
+      .put("manual", manual)
+    if (blend != null) {
+      if (blend.startSecs > 0.05) args.put("startSecs", blend.startSecs)
+      if (blend.drive) args.put("overlapSecs", blend.overlap).put("outgoingFadeSecs", blend.outgoingFade)
     }
+    scope.launch {
+      runCatching { TvCore.call("play", args) }
+        .onFailure { err -> _state.update { it.copy(playing = false, error = err.message) } }
+    }
+  }
+
+  /**
+   * Crossfade and AutoDJ, on every progress tick: the next song's bytes into the engine ahead
+   * of the fade; AutoDJ also asks for its plan in the last 45 s and, when it drives the
+   * handoff, starts the next song at the planned moment (as `audioEventHandlers` does).
+   */
+  private fun maybeBlendNext() {
+    val a = audio
+    if (a.transition != "crossfade" && a.transition != "autodj") return
+    val s = _state.value
+    val next = s.index + 1
+    val remaining = s.duration - s.position
+    if (next >= s.queue.size || s.buffering || !s.playing || remaining <= 0) return
+    val server = server ?: return
+    val nextSong = s.queue[next]
+    // AutoDJ fetches earlier: the next song's analysis (a few seconds) must be done before
+    // the plan is asked at 45 s, so its quiet head counts.
+    val preloadAt = if (a.transition == "autodj") 75.0 else a.crossfadeSecs + 35
+    if (preloaded != next && remaining < preloadAt) {
+      preloaded = next
+      val args = withAnalysis(JSONObject(), next)
+        .put("url", TvSubsonic.streamUrl(server, nextSong))
+        .put("duration", nextSong.duration)
+      scope.launch { runCatching { TvCore.call("preload", args) } }
+    }
+    if (a.transition != "autodj") return
+    val ask = planner
+    if (ask != null && planAsked != s.index && remaining < 45) {
+      planAsked = s.index
+      val index = s.index
+      val song = s.queue[index]
+      val args = JSONObject()
+        .put("serverKey", server.indexKey)
+        .put("trackId", song.id)
+        .put("duration", s.duration)
+        .put("nextTrackId", nextSong.id)
+        .put("nextDuration", nextSong.duration)
+      android.util.Log.i("PsysonicTv", "autodj asks for ${index + 1} with ${"%.1f".format(remaining)} s left")
+      scope.launch {
+        val asked = System.currentTimeMillis()
+        val answer = runCatching { ask(args) }
+        val o = answer.getOrNull()
+        if (o == null) {
+          android.util.Log.w("PsysonicTv", "autodj plan for ${index + 1}: no answer (${answer.exceptionOrNull()?.message}) after ${System.currentTimeMillis() - asked} ms")
+          return@launch
+        }
+        if (_state.value.index != index) {
+          android.util.Log.w("PsysonicTv", "autodj plan for ${index + 1} came after the song (${System.currentTimeMillis() - asked} ms)")
+          return@launch
+        }
+        val p = Plan(
+          index = index,
+          drive = o.optBoolean("drive"),
+          triggerAt = o.optDouble("triggerAt", 0.0),
+          overlap = o.optDouble("overlapSecs", 0.0),
+          outgoingFade = o.optDouble("outgoingFadeSecs", 0.0),
+          startSecs = o.optDouble("startSecs", 0.0),
+        )
+        plan = p
+        android.util.Log.i("PsysonicTv", "autodj plan for ${index + 1}: drive=${p.drive} at=${"%.1f".format(p.triggerAt)} overlap=${"%.1f".format(p.overlap)} head=${"%.1f".format(p.startSecs)}")
+        setSuppress(p.drive)
+      }
+    }
+    val p = plan ?: return
+    if (p.index == s.index && p.drive && triggered != s.index && s.position >= p.triggerAt) {
+      triggered = s.index
+      android.util.Log.i("PsysonicTv", "autodj handoff to ${next + 1} at ${"%.1f".format(s.position)}")
+      playAt(next, manual = false, blend = p)
+    }
+  }
+
+  /** AutoDJ drives the handoff: the engine's own early crossfade stays off meanwhile. */
+  private fun setSuppress(enabled: Boolean) {
+    if (suppressSent == enabled) return
+    suppressSent = enabled
+    scope.launch { runCatching { TvCore.call("autodjSuppress", JSONObject().put("enabled", enabled)) } }
+  }
+
+  /** The song's id and its server, under which the engine analyses it (AutoDJ's waveforms). */
+  private fun withAnalysis(o: JSONObject, index: Int): JSONObject {
+    val song = _state.value.queue.getOrNull(index) ?: return o
+    val key = server?.indexKey?.ifEmpty { null } ?: return o.put("trackId", song.id)
+    return o.put("trackId", song.id).put("serverKey", key)
   }
 
   /** Gapless: in the last 30 s, hands the next song to the engine once. */
@@ -155,7 +275,7 @@ object TvPlayer {
       runCatching {
         TvCore.call(
           "chain",
-          withGain(JSONObject(), next)
+          withAnalysis(withGain(JSONObject(), next), next)
             .put("url", TvSubsonic.streamUrl(server, song))
             .put("duration", song.duration),
         )

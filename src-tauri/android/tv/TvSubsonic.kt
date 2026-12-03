@@ -123,6 +123,7 @@ object TvSubsonic {
   fun coverUrl(server: TvServer, coverArt: String, size: Int): String =
     "${base(server)}/rest/getCoverArt?id=${enc(coverArt)}&size=$size&${auth(server)}"
 
+  /** `stream.view` like the app: the engine's analysis checks the original by this path. */
   fun streamUrl(server: TvServer, song: TvSong): String =
-    "${base(server)}/rest/stream?id=${enc(song.id)}&${auth(server)}"
+    "${base(server)}/rest/stream.view?id=${enc(song.id)}&${auth(server)}"
 }

@@ -112,6 +112,7 @@ fun TvHome(web: TvWeb, server: TvServer) {
 
   // The queue picks transition and ReplayGain per song from these; the settings page keeps them current.
   LaunchedEffect(Unit) {
+    TvPlayer.planner = { args -> web.call("autodjPlan", args) as? JSONObject }
     runCatching { TvPlayer.applySettings(web.call("settings") as? JSONObject) }
   }
 

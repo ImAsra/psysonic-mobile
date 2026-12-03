@@ -14,7 +14,7 @@ use jni::EnvUnowned;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Listener, Manager};
 
-use crate::audio::{commands, transport_commands, AudioEngine};
+use crate::audio::{commands, mix_commands, preload_commands, transport_commands, AudioEngine};
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static EVENTS: Mutex<VecDeque<Value>> = Mutex::new(VecDeque::new());
@@ -67,6 +67,19 @@ fn gain_of(args: &Value) -> Gain {
     }
 }
 
+/// The song's id and its server's index key: the engine analyses the song under them
+/// (waveform, loudness), which is what AutoDJ plans its transitions from.
+fn analysis_of(args: &Value) -> (Option<String>, Option<String>) {
+    let s = |key: &str| {
+        args[key]
+            .as_str()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+    };
+    (s("trackId"), s("serverKey"))
+}
+
 fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
     let app = APP.get().ok_or("core not ready")?.clone();
     match name {
@@ -78,6 +91,11 @@ fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
             // when crossfade is on.
             let manual = args["manual"].as_bool().unwrap_or(true);
             let gain = gain_of(args);
+            let (track_id, server_key) = analysis_of(args);
+            // AutoDJ: start past the song's quiet head and fade over the planned overlap.
+            let start_secs = args["startSecs"].as_f64().filter(|s| *s > 0.05);
+            let overlap = args["overlapSecs"].as_f64().map(|v| v as f32);
+            let outgoing_fade = args["outgoingFadeSecs"].as_f64().map(|v| v as f32);
             tauri::async_runtime::block_on(commands::audio_play(
                 url,
                 1.0,              // volume
@@ -88,18 +106,18 @@ fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
                 gain.pre_db,      // pre_gain_db
                 gain.fallback_db, // fallback_db
                 manual,
-                false,  // hi_res_enabled
-                None,   // hi_res_crossfade_resample_hz
-                None,   // analysis_track_id
-                None,   // server_id
-                None,   // local_original_verified
-                suffix, // stream_format_suffix
-                None,   // start_paused
-                None,   // start_secs
-                None,   // require_start_seek
-                None,   // crossfade_secs_override
-                None,   // outgoing_fade_secs_override
-                None,   // manual_autodj_blend
+                false,         // hi_res_enabled
+                None,          // hi_res_crossfade_resample_hz
+                track_id,      // analysis_track_id
+                server_key,    // server_id
+                None,          // local_original_verified
+                suffix,        // stream_format_suffix
+                None,          // start_paused
+                start_secs,    // start_secs
+                None,          // require_start_seek
+                overlap,       // crossfade_secs_override
+                outgoing_fade, // outgoing_fade_secs_override
+                None,          // manual_autodj_blend
                 app.clone(),
                 app.state::<AudioEngine>(),
             ))?;
@@ -111,6 +129,7 @@ fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
             let url = args["url"].as_str().ok_or("url missing")?.to_string();
             let duration = args["duration"].as_f64().unwrap_or(0.0);
             let gain = gain_of(args);
+            let (track_id, server_key) = analysis_of(args);
             tauri::async_runtime::block_on(commands::audio_chain_preload(
                 url,
                 1.0,              // volume
@@ -122,12 +141,37 @@ fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
                 gain.fallback_db, // fallback_db
                 false,            // hi_res_enabled
                 None,             // hi_res_crossfade_resample_hz
-                None,             // analysis_track_id
-                None,             // server_id
+                track_id,         // analysis_track_id
+                server_key,       // server_id
                 None,             // local_original_verified
                 app.clone(),
                 app.state::<AudioEngine>(),
             ))?;
+            Ok(Value::Null)
+        }
+        // Crossfade and AutoDJ: the next song's bytes into the engine's RAM slot ahead of
+        // the fade, so it does not start on a cold stream.
+        "preload" => {
+            let url = args["url"].as_str().ok_or("url missing")?.to_string();
+            let duration = args["duration"].as_f64().unwrap_or(0.0);
+            let (track_id, server_key) = analysis_of(args);
+            tauri::async_runtime::block_on(preload_commands::audio_preload(
+                url,
+                duration,
+                track_id,
+                server_key,
+                None,       // local_original_verified
+                Some(true), // eager
+                app.clone(),
+                app.state::<AudioEngine>(),
+            ))?;
+            Ok(Value::Null)
+        }
+        // AutoDJ: while the TV drives a planned transition, the engine's own early crossfade
+        // stays off (it would start the next song too soon).
+        "autodjSuppress" => {
+            let enabled = args["enabled"].as_bool().unwrap_or(false);
+            mix_commands::audio_set_autodj_suppress(enabled, app.state::<AudioEngine>());
             Ok(Value::Null)
         }
         "pause" => {

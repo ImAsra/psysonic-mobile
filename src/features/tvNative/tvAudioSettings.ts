@@ -1,27 +1,28 @@
 import { audioSetCrossfade, audioSetGapless, audioSetNormalization } from '@/lib/api/audio';
 import { useAuthStore } from '@/store/authStore';
 import { BUILTIN_PRESETS, useEqStore } from '@/store/eqStore';
+import { getTransitionMode, setTransitionMode } from '@/features/playback/utils/playback/playbackTransition';
 
 /**
  * Android TV build only: the playback settings the TV screens show (transitions, volume
  * levelling, equalizer) and their way into the Rust engine. The TV keeps no web player,
  * so the player's own engine sync never runs there; this is the part of it the TV needs.
  *
- * Transitions are one choice on the TV (off, gapless or crossfade), levelling is ReplayGain
- * or off: the measured loudness of the desktop needs the web player's analysis.
+ * Transitions are one choice on the TV (off, gapless, crossfade or AutoDJ; AutoDJ's plan
+ * comes from `tvAutodj`), levelling is ReplayGain or off: the measured loudness of the
+ * desktop needs the web player's analysis.
  */
 
-export type TvTransition = 'off' | 'gapless' | 'crossfade';
+export type TvTransition = 'off' | 'gapless' | 'crossfade' | 'autodj';
 export type TvLevelling = 'off' | 'track' | 'album' | 'auto';
 
 const CROSSFADE_MIN = 1;
 const CROSSFADE_MAX = 12;
 
+/** The phone's one transition mode (`playbackTransition`), with "none" called "off". */
 export function tvTransition(): TvTransition {
-  const { crossfadeEnabled, gaplessEnabled } = useAuthStore.getState();
-  if (crossfadeEnabled) return 'crossfade';
-  if (gaplessEnabled) return 'gapless';
-  return 'off';
+  const mode = getTransitionMode(useAuthStore.getState());
+  return mode === 'none' ? 'off' : mode;
 }
 
 export function tvLevelling(): TvLevelling {
@@ -47,10 +48,8 @@ export function tvAudioSettings() {
 export function setTvTransition(args: { mode?: unknown; secs?: unknown }) {
   const auth = useAuthStore.getState();
   const mode = String(args.mode ?? tvTransition());
-  if (mode === 'off' || mode === 'gapless' || mode === 'crossfade') {
-    auth.setCrossfadeEnabled(mode === 'crossfade');
-    auth.setGaplessEnabled(mode === 'gapless');
-  }
+  if (mode === 'off') setTransitionMode('none');
+  else if (mode === 'gapless' || mode === 'crossfade' || mode === 'autodj') setTransitionMode(mode);
   const secs = Number(args.secs);
   if (Number.isFinite(secs)) {
     auth.setCrossfadeSecs(Math.min(CROSSFADE_MAX, Math.max(CROSSFADE_MIN, Math.round(secs))));

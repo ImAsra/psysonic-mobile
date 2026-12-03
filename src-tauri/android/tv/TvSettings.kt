@@ -76,6 +76,8 @@ private sealed class TvSheet {
   class Toggles(val title: String, val note: String) : TvSheet()
   /** Transitions: the choice stays open, crossfade adds its length below. */
   object Transition : TvSheet()
+  /** The player's "Mehr": the sound settings with their values, each opening its choice. */
+  class More(val rows: List<TvChoice>, val onOpen: (String) -> Unit) : TvSheet()
   class Confirm(val title: String, val text: String, val action: String, val onConfirm: () -> Unit) : TvSheet()
 }
 
@@ -121,6 +123,7 @@ private val transitionChoices = listOf(
   TvChoice("off", TvText.transitionOff, TvText.transitionOffNote),
   TvChoice("gapless", TvText.transitionGapless, TvText.transitionGaplessNote),
   TvChoice("crossfade", TvText.transitionCrossfade, TvText.transitionCrossfadeNote),
+  TvChoice("autodj", TvText.transitionAutodj, TvText.transitionAutodjNote),
 )
 
 private val levellingChoices = listOf(
@@ -132,6 +135,7 @@ private val levellingChoices = listOf(
 
 private fun transitionValue(p: TvPlaybackSettings) = when (p.transition) {
   "gapless" -> TvText.transitionGapless
+  "autodj" -> TvText.transitionAutodj
   "crossfade" -> "${TvText.transitionCrossfade} · ${p.crossfadeSecs} ${TvText.seconds}"
   else -> TvText.transitionOff
 }
@@ -341,6 +345,79 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
   }
 }
 
+/**
+ * The player's "Mehr" (draft B, 03.12.2026): transitions, equalizer and levelling over the
+ * player, the same choices as on the settings page. Back goes from a choice to the list,
+ * from the list to the player ([onClose]).
+ */
+@Composable
+fun TvSoundSheet(web: TvWeb, onClose: () -> Unit) {
+  val scope = rememberCoroutineScope()
+  var playback by remember { mutableStateOf<TvPlaybackSettings?>(null) }
+
+  fun take(answer: JSONObject?) {
+    if (answer == null) return
+    playbackSettingsOf(answer)?.let { playback = it }
+    TvPlayer.applySettings(answer)
+  }
+
+  fun change(call: String, args: JSONObject, optimistic: (TvPlaybackSettings) -> TvPlaybackSettings) {
+    playback = playback?.let(optimistic)
+    scope.launch { take(runCatching { web.call(call, args) as? JSONObject }.getOrNull()) }
+  }
+
+  LaunchedEffect(Unit) { take(runCatching { web.call("settings") as? JSONObject }.getOrNull()) }
+
+  var open by remember { mutableStateOf<String?>(null) }
+  BackHandler { if (open != null) open = null else onClose() }
+
+  val p = playback
+  // Kept while nothing changes, so the focus does not jump back to the first row.
+  val sheet: TvSheet? = remember(open, p) { when {
+    p == null -> null
+    open == "transition" -> TvSheet.Transition
+    open == "levelling" -> TvSheet.Choice(TvText.levellingRow, levellingChoices, p.levelling) { id ->
+      change("setLevelling", JSONObject().put("mode", id)) { it.copy(levelling = id) }
+      open = null
+    }
+    open == "eq" -> {
+      val choices = listOf(TvChoice("", TvText.eqOff, TvText.eqOffNote)) + p.eqPresets.map { TvChoice(it, it, "") }
+      TvSheet.Choice(TvText.eqRow, choices, if (p.eqEnabled) p.eqPreset.orEmpty() else "") { id ->
+        if (id.isEmpty()) change("setEq", JSONObject().put("enabled", false)) { it.copy(eqEnabled = false) }
+        else change("setEq", JSONObject().put("preset", id).put("enabled", true)) { it.copy(eqEnabled = true, eqPreset = id) }
+        open = null
+      }
+    }
+    else -> TvSheet.More(
+      listOf(
+        TvChoice("transition", TvText.transitionRow, transitionValue(p)),
+        TvChoice("eq", TvText.eqRow, eqValue(p)),
+        TvChoice("levelling", TvText.levellingRow, levellingValue(p)),
+      ),
+    ) { open = it }
+  } }
+
+  Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(TvColors.Crust.copy(alpha = 0.6f)))
+    if (sheet != null) {
+      Box(Modifier.align(Alignment.CenterEnd)) {
+        TvSheetPanel(
+          sheet,
+          lyricsSources = emptyList(),
+          playback = p,
+          onTransition = { mode, secs ->
+            change("setTransition", JSONObject().put("mode", mode).put("secs", secs)) {
+              it.copy(transition = mode, crossfadeSecs = secs)
+            }
+          },
+          onToggleLyrics = { _, _ -> },
+          onCancel = { open = null },
+        )
+      }
+    }
+  }
+}
+
 @Composable
 private fun TvGroupItem(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
   val shape = RoundedCornerShape(10.dp)
@@ -454,6 +531,17 @@ private fun TvSheetPanel(
             checked = choice.id == sheet.current,
             modifier = if (i == startAt) Modifier.focusRequester(first) else Modifier,
           ) { sheet.onPick(choice.id) }
+        }
+      }
+      is TvSheet.More -> {
+        Text(TvText.more, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
+        sheet.rows.forEachIndexed { i, row ->
+          TvSheetOption(
+            label = row.label,
+            note = row.note,
+            checked = false,
+            modifier = if (i == 0) Modifier.focusRequester(first) else Modifier,
+          ) { sheet.onOpen(row.id) }
         }
       }
       is TvSheet.Transition -> {

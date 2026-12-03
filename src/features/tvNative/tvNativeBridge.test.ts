@@ -168,8 +168,13 @@ describe('settings calls', () => {
     expect(answer.value).toMatchObject({ transition: 'crossfade', crossfadeSecs: 12 });
     expect(useAuthStore.getState()).toMatchObject({ gaplessEnabled: false, crossfadeEnabled: true });
 
+    answer = await ask('setTransition', { mode: 'autodj' });
+    expect(answer.value).toMatchObject({ transition: 'autodj' });
+    expect(useAuthStore.getState()).toMatchObject({ gaplessEnabled: false, crossfadeEnabled: true, crossfadeTrimSilence: true });
+
     answer = await ask('setTransition', { mode: 'off' });
     expect(answer.value).toMatchObject({ transition: 'off', crossfadeSecs: 12 });
+    expect(useAuthStore.getState()).toMatchObject({ crossfadeEnabled: false, crossfadeTrimSilence: false });
   });
 
   it('levelling: ReplayGain per track, album or automatic, or off', async () => {

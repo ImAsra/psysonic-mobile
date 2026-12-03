@@ -14,6 +14,7 @@ import { useLibraryIndexStore } from '@/store/libraryIndexStore';
 import { star, unstar } from '@/lib/api/subsonicStarRating';
 import { requestTvLyrics } from './tvLyricsRequest';
 import { setTvEq, setTvLevelling, setTvTransition, tvAudioSettings } from './tvAudioSettings';
+import { tvAutodjPlan, tvWaveform } from './tvAutodj';
 import type { SubsonicAlbum, SubsonicArtist, SubsonicSong } from '@/lib/api/subsonicTypes';
 
 /**
@@ -283,6 +284,8 @@ const handlers: Record<string, (args: Args) => unknown> = {
     setTvEq(args);
     return settings();
   },
+  autodjPlan: (args: Args) => tvAutodjPlan(args),
+  waveform: (args: Args) => tvWaveform(args),
   logout,
 };
 

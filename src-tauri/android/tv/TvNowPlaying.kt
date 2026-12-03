@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -52,6 +53,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -83,6 +85,16 @@ fun TvNowPlaying(web: TvWeb, server: TvServer, player: TvPlayer.State) {
   val scope = rememberCoroutineScope()
   val toggleFocus = remember { FocusRequester() }
   val lyricsFocus = remember { FocusRequester() }
+  val moreFocus = remember { FocusRequester() }
+  // "Mehr": the sound settings over the player; closing returns the focus to its button.
+  var more by remember { mutableStateOf(false) }
+
+  // While the player is open the screen stays on: no screensaver over the cover and the lyrics.
+  val hostView = LocalView.current
+  DisposableEffect(hostView) {
+    hostView.keepScreenOn = true
+    onDispose { hostView.keepScreenOn = false }
+  }
   // Switching to or from the stage builds a new screen: the focus goes to the lyrics button there.
   var focusAfterSwitch by remember { mutableStateOf<FocusRequester?>(null) }
   LaunchedEffect(view) {
@@ -121,7 +133,9 @@ fun TvNowPlaying(web: TvWeb, server: TvServer, player: TvPlayer.State) {
       view = view,
       toggleFocus = toggleFocus,
       lyricsFocus = lyricsFocus,
+      moreFocus = moreFocus,
       modifier = mod,
+      onMore = { more = true },
       onStar = ::toggleStar,
       onQueue = { view = if (view == TvNowView.Queue) TvNowView.Plain else TvNowView.Queue },
       onLyrics = {
@@ -131,13 +145,36 @@ fun TvNowPlaying(web: TvWeb, server: TvServer, player: TvPlayer.State) {
     )
   }
 
+  Box(Modifier.fillMaxSize()) {
+    TvNowPlayingBody(server, player, view, current, lyrics, toggleFocus, controls, rememberTvWaveform(web, server, current))
+    if (more) {
+      TvSoundSheet(web) {
+        more = false
+        scope.launch { focusWhenReady(moreFocus) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun TvNowPlayingBody(
+  server: TvServer,
+  player: TvPlayer.State,
+  view: TvNowView,
+  current: TvSong?,
+  lyrics: Map<String, TvLyrics>,
+  toggleFocus: FocusRequester,
+  controls: @Composable (Modifier) -> Unit,
+  wave: List<Float>?,
+) {
   if (view == TvNowView.Lyrics) {
     TvLyricsStage(server, player, current?.let { lyrics[it.id] }, controls)
   } else {
     // With the queue in, cover and song move closer together to give the list room (draft A).
+    // The info column keeps the width of the seven buttons.
     val queue = view == TvNowView.Queue
-    val coverSize by animateDpAsState(if (queue) 200.dp else 260.dp, label = "cover")
-    val infoWidth by animateDpAsState(if (queue) 332.dp else 380.dp, label = "info")
+    val coverSize by animateDpAsState(if (queue) 170.dp else 260.dp, label = "cover")
+    val infoWidth by animateDpAsState(if (queue) 384.dp else 392.dp, label = "info")
     Row(
       Modifier.fillMaxSize().padding(start = 40.dp, end = 24.dp, top = 27.dp, bottom = 27.dp),
       horizontalArrangement = Arrangement.spacedBy(if (queue) 24.dp else 32.dp),
@@ -146,7 +183,8 @@ fun TvNowPlaying(web: TvWeb, server: TvServer, player: TvPlayer.State) {
       TvTiltedCover(server, current, coverSize)
       Column(Modifier.width(infoWidth), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         TvSongTitle(current, big = true)
-        TvSeekBar(player, Modifier.padding(top = 8.dp).fillMaxWidth())
+        // The waveform (draft B) gets more air above and below than the plain line.
+        TvSeekBar(player, Modifier.padding(top = if (wave != null) 18.dp else 8.dp).fillMaxWidth(), wave = wave)
         controls(Modifier.padding(top = 8.dp))
       }
       AnimatedVisibility(
@@ -185,7 +223,7 @@ private fun TvSongTitle(song: TvSong?, big: Boolean) {
 
 /** The progress line. With the focus on it, left and right jump ten seconds. */
 @Composable
-private fun TvSeekBar(player: TvPlayer.State, modifier: Modifier = Modifier, seekable: Boolean = true) {
+private fun TvSeekBar(player: TvPlayer.State, modifier: Modifier = Modifier, seekable: Boolean = true, wave: List<Float>? = null) {
   var focused by remember { mutableStateOf(false) }
   val share = if (player.duration > 0) (player.position / player.duration).toFloat().coerceIn(0f, 1f) else 0f
   Column(
@@ -204,10 +242,12 @@ private fun TvSeekBar(player: TvPlayer.State, modifier: Modifier = Modifier, see
         stateDescription = "${clock(player.position)} / ${clock(player.duration)}"
       }
       .focusable(seekable),
-    verticalArrangement = Arrangement.spacedBy(6.dp),
+    verticalArrangement = Arrangement.spacedBy(if (wave != null) 14.dp else 6.dp),
   ) {
     val height = if (focused) 9.dp else 5.dp
-    Box(
+    if (wave != null) {
+      TvWaveformBar(wave, share, focused)
+    } else Box(
       Modifier
         .fillMaxWidth()
         .height(height)
@@ -232,7 +272,9 @@ private fun TvTransport(
   view: TvNowView,
   toggleFocus: FocusRequester,
   lyricsFocus: FocusRequester,
+  moreFocus: FocusRequester,
   modifier: Modifier,
+  onMore: () -> Unit,
   onStar: () -> Unit,
   onQueue: () -> Unit,
   onLyrics: () -> Unit,
@@ -261,6 +303,7 @@ private fun TvTransport(
       TvPlayerButton(queueLabel, TvIconPaths.Queue, Modifier.named(queueLabel), on = view == TvNowView.Queue, onClick = onQueue)
       val lyricsLabel = if (view == TvNowView.Lyrics) TvText.hideLyrics else TvText.showLyrics
       TvPlayerButton(lyricsLabel, TvIconPaths.Lyrics, Modifier.focusRequester(lyricsFocus).named(lyricsLabel), on = view == TvNowView.Lyrics, onClick = onLyrics)
+      TvPlayerButton(TvText.more, TvIconPaths.More, Modifier.focusRequester(moreFocus).named(TvText.more), onClick = onMore)
     }
     Text(labels.getOrElse(focusedSlot) { "" }, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 4.dp))
   }
@@ -441,6 +484,53 @@ private fun TvPlainLyrics(plain: String) {
         color = if (focused) TvColors.Text else TvColors.Subtext,
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth(0.86f).onFocusChanged { focused = it.isFocused }.focusable(),
+      )
+    }
+  }
+}
+
+/**
+ * The playing song's waveform for the seek bar, or null until the engine has analysed it (a few
+ * seconds after a song starts for the first time). Asks again every few seconds meanwhile.
+ */
+@Composable
+private fun rememberTvWaveform(web: TvWeb, server: TvServer, song: TvSong?): List<Float>? {
+  var wave by remember(song?.id) { mutableStateOf<List<Float>?>(null) }
+  LaunchedEffect(song?.id) {
+    val id = song?.id ?: return@LaunchedEffect
+    val key = server.indexKey.ifEmpty { return@LaunchedEffect }
+    repeat(20) {
+      val args = org.json.JSONObject().put("trackId", id).put("serverKey", key).put("bars", 110)
+      val list = runCatching { web.call("waveform", args) as? org.json.JSONArray }.getOrNull()
+      if (list != null && list.length() > 0) {
+        wave = List(list.length()) { i -> list.optDouble(i, 0.0).toFloat().coerceIn(0f, 1f) }
+        return@LaunchedEffect
+      }
+      kotlinx.coroutines.delay(3_000)
+    }
+  }
+  return wave
+}
+
+/** Draft B: bars mirrored around a middle line, played part in Mauve, the rest grey. */
+@Composable
+private fun TvWaveformBar(wave: List<Float>, share: Float, focused: Boolean) {
+  val played = TvColors.Mauve
+  val rest = if (focused) TvColors.Overlay2 else TvColors.Surface1
+  androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(if (focused) 22.dp else 18.dp)) {
+    val n = wave.size
+    if (n == 0) return@Canvas
+    val step = size.width / n
+    val bar = (step * 0.62f).coerceAtLeast(1f)
+    val mid = size.height / 2
+    for (i in 0 until n) {
+      val h = (wave[i].coerceAtLeast(0.08f) * size.height).coerceAtLeast(2f)
+      val x = i * step + (step - bar) / 2
+      drawRoundRect(
+        color = if ((i + 0.5f) / n <= share) played else rest,
+        topLeft = androidx.compose.ui.geometry.Offset(x, mid - h / 2),
+        size = androidx.compose.ui.geometry.Size(bar, h),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(bar / 2, bar / 2),
       )
     }
   }
