@@ -193,6 +193,7 @@ export const BACKUP_REGISTRY: readonly BackupEntry[] = [
   { key: 'psysonic_mini_expanded_h', tier: 'added', storage: 'json' },
   { key: 'psysonic_mini_queue_open', tier: 'added', storage: 'json' },
   { key: 'psysonic_network_loved_cache', tier: 'added', storage: 'json' },
+  { key: 'psysonic_artist_info_fill', tier: 'added', storage: 'json' },
   {
     key: 'psysonic_device_sync',
     tier: 'added',
@@ -238,6 +239,7 @@ export const BACKUP_EXCLUSIONS: Readonly<Record<string, string>> = {
   'psysonic_theme_registry_cache': 'store listing, refetched',
   'psysonic-img-cache': 'cache, refetched',
   'psysonic-lyrics-cache': 'cache, refetched',
+  'psysonic_artist_info_fill_cache': 'cache, refetched',
   'psysonic_because_anchor:': 'derived recommendation state',
   'psysonic_because_anchor_history:': 'derived recommendation state',
   'psysonic_because_picks:': 'derived recommendation state',
@@ -270,6 +272,12 @@ export const BACKUP_EXCLUSIONS: Readonly<Record<string, string>> = {
   'psysonic_psylab_debug_traces_v1': 'diagnostics',
   // Not a storage key.
   'psysonic-toast': 'component id, not stored',
+  'psysonic-toast-action': 'component id, not stored',
+  // The hub's QR link scheme (hubConnectLink.ts), not a storage key.
+  'psysonic-hub:': 'URL scheme, not stored',
+  'psysonic-hub-server-key:': 'salt prefix of the hub server keys, not stored',
+  // Hub settings are intentionally excluded pending the planned backup redesign stuff.
+  'psysonic_hub_settings': 'Hub settings intentionally excluded pending redesign',
 };
 
 export const BACKUP_KEYS = BACKUP_REGISTRY.map(entry => entry.key);

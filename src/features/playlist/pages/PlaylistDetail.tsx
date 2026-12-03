@@ -56,6 +56,7 @@ import { IS_MOBILE_SHELL } from '@/lib/util/platform';
 import PlaylistSongSearchSheet from '@/features/playlist/components/PlaylistSongSearchSheet';
 import { moveBlockToGap } from '@/lib/util/listReorder';
 import { useShowStarRatings, withoutRatingColumn } from '@/store/starRatings';
+import { benchmarkDetailAttrs } from '@/lib/perf/benchmarkDetail';
 
 // ── Column configuration ──────────────────────────────────────────────────────
 const PL_COLUMNS: readonly ColDef[] = [
@@ -413,11 +414,11 @@ export default function PlaylistDetail() {
   }
 
   if (!playlist) {
-    return <div className="content-body"><div className="empty-state">{t('playlists.notFound')}</div></div>;
+    return <div className="content-body" {...benchmarkDetailAttrs('playlist', id, true)}><div className="empty-state">{t('playlists.notFound')}</div></div>;
   }
 
   return (
-    <div className="album-detail animate-fade-in">
+    <div className="album-detail animate-fade-in" {...benchmarkDetailAttrs('playlist', id, true)}>
 
       {/* ── Hero ── */}
       <PlaylistHero

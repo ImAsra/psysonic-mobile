@@ -30,7 +30,6 @@ import {
 } from '../constants/appScroll';
 import ConnectionIndicator from '@/app/ConnectionIndicator';
 import { HistoryNavButtons } from '@/app/HistoryNavButtons';
-import { MusicNetworkIndicator } from '@/music-network/ui';
 import AppUpdater from '@/features/updater/components/AppUpdater';
 import TitleBar from '@/app/TitleBar';
 import { OrbitExitModal, OrbitSessionBar, OrbitStartTrigger } from '@/features/orbit';
@@ -74,12 +73,13 @@ import {
   MobileSwipeNavigation,
   MobileSelectionBar,
   MobileTouchContextMenu,
+  preventShellContextMenu,
 } from '@/features/mobileShell/shell';
 import { useConnectionStatus } from '@/lib/hooks/useConnectionStatus';
 import { useIdlePlayQueuePull } from '@/app/hooks/useIdlePlayQueuePull';
+import { useHubConnection } from '@/features/hub';
 import { useShareBootstrap } from '@/features/share';
 import { DiscordBanner, useAccumulatedUsage } from '@/features/discordBanner';
-import { PrivateModeToggle } from '@/features/privateMode/ui';
 import { useAuthStore } from '../store/authStore';
 import { usePlayerStore } from '@/features/playback/store/playerStore';
 import '@/features/playback/store/previewPlayerVolumeSync';
@@ -133,6 +133,7 @@ export function AppShell() {
   const isPlaying = usePlayerStore(s => s.isPlaying);
   const { status: connStatus, isRetrying: connRetrying, retry: connRetry, isLan, serverName } = useConnectionStatus();
   useIdlePlayQueuePull(connStatus);
+  useHubConnection();
   const navigate = useNavigate();
   const location = useLocation();
   const prevPathnameRef = useRef(location.pathname);
@@ -302,7 +303,10 @@ export function AppShell() {
           ? <FullscreenPlayerImmersive onClose={toggleFullscreen} />
           : fullscreenPlayerStyle === 'prism'
             ? <FullscreenPlayerPrism onClose={toggleFullscreen} />
-            : <FullscreenPlayer onClose={toggleFullscreen} />
+            : <FullscreenPlayer
+                onClose={toggleFullscreen}
+                layout={fullscreenPlayerStyle === 'minimalEnhanced' ? 'band' : 'classic'}
+              />
       )}
       <ContextMenu />
       {IS_MOBILE_SHELL ? <MobileSongInfoSheet /> : <SongInfoModal />}
@@ -328,7 +332,7 @@ export function AppShell() {
         data-mobile
         data-mobile-app
         data-mobile-player={isMobilePlayer || undefined}
-        onContextMenu={e => e.preventDefault()}
+        onContextMenu={preventShellContextMenu}
       >
         <main className="main-content">
           <div className="main-content-zoom">
@@ -404,9 +408,7 @@ export function AppShell() {
           <LiveSearch />
           {import.meta.env.DEV && <DevNetworkModeToggle />}
           <div className="spacer" />
-          <PrivateModeToggle />
           <ConnectionIndicator status={connStatus} isLan={isLan} serverName={serverName} />
-          <MusicNetworkIndicator />
           <NowPlayingDropdown />
           <OrbitStartTrigger />
           {!isMobile && !isQueueVisible && (

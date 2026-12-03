@@ -26,14 +26,17 @@ import { scheduleStartupSplashDismiss } from '@/app/startupSplash';
 import { admitSuccessfulPingForProfile } from '@/lib/server/serverEndpoint';
 import { useTouchKeyboardAvoidance } from '@/lib/hooks/useTouchKeyboardAvoidance';
 import { IS_MOBILE_SHELL } from '@/lib/util/platform';
+import PsysonicLogo from '@/ui/PsysonicLogo';
+import { PSYSONIC_SLOGAN } from '@/config/brand';
+import { LoginRestoreBackup } from '../components/LoginRestoreBackup';
 
 /** Touch keyboards: no capital letter or correction in addresses and user names. */
 const TOUCH_PLAIN_FIELD = IS_MOBILE_SHELL
   ? { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } as const
   : {};
 
-const PsysonicLogo = () => (
-  <img src="/logo-psysonic.png" width="64" height="64" alt="Psysonic" draggable={false} style={{ borderRadius: 18 }} />
+const LoginAppIcon = () => (
+  <img src="/psysonic-logo-isolated.png" width="104" height="104" alt="" draggable={false} />
 );
 
 export default function Login() {
@@ -349,10 +352,13 @@ export default function Login() {
           />
         </div>
         <div className="login-logo">
-          <PsysonicLogo />
+          <LoginAppIcon />
         </div>
-        <h1 className="login-title">Psysonic</h1>
-        <p className="login-subtitle">{t(IS_MOBILE_SHELL ? 'login.subtitleTouch' : 'login.subtitle')}</p>
+        <h1 className="login-title">
+          <span className="visually-hidden">Psysonic</span>
+          <PsysonicLogo className="login-wordmark" gradientIdSuffix="login" />
+        </h1>
+        <p className="login-subtitle">{PSYSONIC_SLOGAN}</p>
 
         {/* Saved servers quick-connect */}
         {servers.length > 0 && (
@@ -506,6 +512,8 @@ export default function Login() {
             {status === 'testing' ? t('login.connecting') : t('login.connect')}
           </button>
         </form>
+
+        <LoginRestoreBackup hasExistingData={servers.length > 0} disabled={status === 'testing'} />
       </div>
     </div>
   );
