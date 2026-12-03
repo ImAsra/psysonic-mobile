@@ -82,6 +82,7 @@ async fn client_id_query_param_carries_crate_version() {
         .find(|(k, _)| k == "c")
         .map(|(_, v)| v.into_owned())
         .expect("`c` param present");
-    assert!(c.starts_with("psysonic/"), "got `{c}`");
+    assert!(c.starts_with("psysonic"), "got `{c}`");
+    assert!(!c.contains('/'), "no version in `c`: `{c}`");
     assert_eq!(c, SUBSONIC_CLIENT_ID);
 }

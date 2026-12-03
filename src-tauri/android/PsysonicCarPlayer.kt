@@ -13,12 +13,16 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.webkit.WebSettings
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,6 +49,16 @@ object PsysonicCarPlayer {
   private var appContext: Context? = null
 
   private fun ensurePlayer(ctx: Context): ExoPlayer = player ?: ExoPlayer.Builder(ctx.applicationContext.also { appContext = it })
+    // The web view's User-Agent, not Android's default `Dalvik/…`: Navidrome keys its players on
+    // user + client + User-Agent, so the default would list the car as a player of its own.
+    .setMediaSourceFactory(
+      DefaultMediaSourceFactory(ctx.applicationContext).setDataSourceFactory(
+        DefaultDataSource.Factory(
+          ctx.applicationContext,
+          DefaultHttpDataSource.Factory().setUserAgent(WebSettings.getDefaultUserAgent(ctx.applicationContext)),
+        ),
+      ),
+    )
     // PsysonicMedia asks for audio focus and answers its loss, as for the web view's player.
     .setAudioAttributes(
       AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
