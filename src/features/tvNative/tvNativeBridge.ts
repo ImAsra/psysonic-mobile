@@ -227,6 +227,29 @@ function lyrics(args: Args) {
   });
 }
 
+/**
+ * The TV's lyrics sources: the shared list, each source on or off. The loader asks them in
+ * this order and takes the first that has text (server, then LRCLIB, then Netease).
+ */
+function settings() {
+  return { lyricsSources: useAuthStore.getState().lyricsSources.map(({ id, enabled }) => ({ id, enabled })) };
+}
+
+function setLyricsSource(args: Args) {
+  const id = String(args.id ?? '');
+  const enabled = !!args.enabled;
+  const sources = useAuthStore.getState().lyricsSources;
+  if (sources.some(source => source.id === id)) {
+    useAuthStore.getState().setLyricsSources(sources.map(source => (source.id === id ? { ...source, enabled } : source)));
+  }
+  return settings();
+}
+
+function logout() {
+  useAuthStore.getState().logout();
+  return { ok: true };
+}
+
 const handlers: Record<string, (args: Args) => unknown> = {
   state: () => snapshot(),
   login,
@@ -238,6 +261,9 @@ const handlers: Record<string, (args: Args) => unknown> = {
   setAlbumStarred,
   setSongStarred,
   lyrics,
+  settings,
+  setLyricsSource,
+  logout,
 };
 
 export function installTvNativeBridge(): () => void {

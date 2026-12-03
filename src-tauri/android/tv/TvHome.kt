@@ -148,6 +148,7 @@ fun TvHome(web: TvWeb, server: TvServer) {
           )
           TvPage.NowPlaying -> TvNowPlaying(web, server, player)
           TvPage.Albums -> TvAlbumsPage(web, server, albumsMemory, onOpen = { details.add(TvDetail.Album(it.id)) })
+          TvPage.Settings -> TvSettingsPage(web, server)
           TvPage.Artists -> TvArtistsPage(web, server, artistsMemory, onOpen = { details.add(TvDetail.Artist(it.id)) })
           else -> TvNotBuilt(page)
         }

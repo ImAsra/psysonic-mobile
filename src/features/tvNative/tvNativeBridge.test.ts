@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useAuthStore } from '@/store/authStore';
 import { installTvNativeBridge } from './tvNativeBridge';
 
 const mocks = vi.hoisted(() => ({
@@ -127,5 +128,26 @@ describe('library calls', () => {
     expect(mocks.star).toHaveBeenCalledWith('al-9', 'album', { serverId: 's1' });
     await ask('setAlbumStarred', { serverId: 's1', albumId: 'al-9', starred: false });
     expect(mocks.unstar).toHaveBeenCalledWith('al-9', 'album', { serverId: 's1' });
+  });
+});
+
+describe('settings calls', () => {
+  const off = [{ id: 'server', enabled: false }, { id: 'lrclib', enabled: false }, { id: 'netease', enabled: false }] as const;
+
+  it('lyrics: each source on or off, the order kept', async () => {
+    useAuthStore.getState().setLyricsSources(off.map(source => ({ ...source })));
+    expect((await ask('settings', {})).value).toEqual({ lyricsSources: off });
+
+    await ask('setLyricsSource', { id: 'server', enabled: true });
+    const answer = await ask('setLyricsSource', { id: 'netease', enabled: true });
+    const expected = [{ id: 'server', enabled: true }, { id: 'lrclib', enabled: false }, { id: 'netease', enabled: true }];
+    expect(answer.value).toEqual({ lyricsSources: expected });
+    expect(useAuthStore.getState().lyricsSources).toEqual(expected);
+  });
+
+  it('lyrics: an unknown source changes nothing', async () => {
+    useAuthStore.getState().setLyricsSources(off.map(source => ({ ...source })));
+    await ask('setLyricsSource', { id: 'elsewhere', enabled: true });
+    expect(useAuthStore.getState().lyricsSources).toEqual(off);
   });
 });
