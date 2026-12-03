@@ -13,6 +13,8 @@ import { getWindowKind } from './app/windowKind';
 import { showToast } from '@/lib/dom/toast';
 import MiniPlayerApp from './app/MiniPlayerApp';
 import MainApp from './app/MainApp';
+import TvNativeApp from '@/features/tvNative/TvNativeApp';
+import { IS_TV_NATIVE } from '@/lib/util/platform';
 
 export default function App() {
   const theme = useThemeStore(s => s.theme);
@@ -220,5 +222,6 @@ export default function App() {
     );
   }, [trackPreviewDurationSec]);
 
+  if (IS_TV_NATIVE) return <TvNativeApp />;
   return getWindowKind() === 'mini' ? <MiniPlayerApp /> : <MainApp />;
 }

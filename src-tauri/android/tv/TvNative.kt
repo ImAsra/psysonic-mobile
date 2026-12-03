@@ -1,0 +1,124 @@
+package dev.psysonic.player
+
+import android.app.Activity
+import android.app.UiModeManager
+import android.content.res.Configuration
+import android.view.ViewGroup
+import android.webkit.WebView
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.focusGroup
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+
+/**
+ * Android TV build only (`PSYSONIC_ANDROID_TV=1`, Cargo feature `tv`), and there only on a
+ * TV: the native TV screens over the web view. The web side then runs without a page
+ * (`features/tvNative`); sign-in and library come from it through `TvWeb`, playback is
+ * `TvPlayer` over the Rust core. A phone build has none of these files.
+ */
+object TvNative {
+  fun isTv(activity: Activity): Boolean =
+    activity.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+
+  fun attach(activity: Activity, webView: WebView) {
+    if (!isTv(activity)) return
+    val host = activity as? ComponentActivity ?: return
+    // Before the page loads, so the web side starts in its TV mode (`IS_TV_NATIVE`).
+    val web = TvWeb(webView).also { it.install() }
+    TvPlayer.start()
+    val view = ComposeView(host).apply {
+      setContent { TvTheme { TvApp(host, web) } }
+    }
+    // wry sets the web view as the content view right after `onWebViewCreate`, which would
+    // throw this view out again: add it once that has happened.
+    host.window.decorView.post {
+      host.addContentView(
+        view,
+        ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+      )
+      // The web view has no page here: the remote's keys must never land in it.
+      webView.isFocusable = false
+      webView.isFocusableInTouchMode = false
+      webView.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+      view.isFocusable = true
+      view.requestFocus()
+      // Back from the screen saver or the background: the keys must reach the TV screens.
+      view.viewTreeObserver.addOnWindowFocusChangeListener { hasFocus ->
+        if (hasFocus && !view.hasFocus()) view.requestFocus()
+      }
+      android.util.Log.i("PsysonicTv", "native TV screens attached")
+    }
+  }
+}
+
+@Composable
+private fun TvApp(activity: ComponentActivity, web: TvWeb) {
+  val state by web.state.collectAsState()
+  // The outermost Back: to the background, as a TV app does; playback goes on.
+  BackHandler { activity.moveTaskToBack(true) }
+
+  // Fixed rule: whenever the window has the focus and nothing on the screen does (the app
+  // started under the screen saver, came back to the front, a focused button went away),
+  // the focus goes to the first element of the page. Otherwise the remote does nothing.
+  val rootFocus = remember { FocusRequester() }
+  var anyFocused by remember { mutableStateOf(false) }
+  val windowFocused = LocalWindowInfo.current.isWindowFocused
+  LaunchedEffect(windowFocused, anyFocused, state?.loggedIn) {
+    if (!windowFocused || anyFocused) return@LaunchedEffect
+    delay(300) // let a page's own first-focus request go first
+    if (!anyFocused) focusWhenReady(rootFocus)
+  }
+
+  Box(
+    Modifier
+      .fillMaxSize()
+      .background(TvColors.Base)
+      .focusRequester(rootFocus)
+      .onFocusChanged { anyFocused = it.hasFocus }
+      .focusGroup(),
+  ) {
+    val s = state
+    val server = s?.activeServer
+    when {
+      s == null -> TvSplash()
+      !s.loggedIn || server == null -> TvLogin(web)
+      else -> TvHome(web, server)
+    }
+  }
+}
+
+@Composable
+private fun TvSplash() {
+  Column(
+    Modifier.fillMaxSize(),
+    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Image(TvWordmark, contentDescription = "Psysonic", modifier = Modifier.width(260.dp))
+    Text(TvText.starting, fontSize = 14.sp, color = TvColors.Subtext)
+  }
+}

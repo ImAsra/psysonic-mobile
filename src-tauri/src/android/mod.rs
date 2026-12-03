@@ -3,3 +3,5 @@
 //! lives outside this folder, iOS's counterpart is `../ios/`. See `MOBILE.md`.
 
 pub mod context;
+#[cfg(feature = "tv")]
+pub mod tv_bridge;

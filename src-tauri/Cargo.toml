@@ -30,6 +30,11 @@ rust-version.workspace = true
 name = "psysonic_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Android TV: the native TV screens' bridge to the core (src/android/tv_bridge.rs).
+# Off in every other build; the phone app never compiles it.
+tv = []
+
 [[bin]]
 name = "psysonic"
 path = "src/main.rs"

@@ -30,6 +30,16 @@ const packageDir = join(appDir, 'src', 'main', 'java', 'dev', 'psysonic', 'playe
 
 const ANDROIDX_MEDIA = 'androidx.media:media:1.7.0';
 const MEDIA3_EXOPLAYER = 'androidx.media3:media3-exoplayer:1.11.1';
+// Android TV build only (see TV_BUILD). The template's Kotlin (1.9.25) is too old for current
+// Compose; the TV build raises it to the last line that still takes the Tauri plugins'
+// `kotlinOptions` blocks (2.2 makes them an error). The phone build keeps the template's.
+// Compose stays at 1.11 (BOM 2026.06): 1.12 needs Android Gradle plugin 9.1 and compileSdk 37.
+const TEMPLATE_KOTLIN = '1.9.25';
+const TV_KOTLIN = '2.1.21';
+const TV_COMPOSE_BOM = 'androidx.compose:compose-bom:2026.06.01';
+const TV_MATERIAL = 'androidx.tv:tv-material:1.1.0';
+const TV_ACTIVITY_COMPOSE = 'androidx.activity:activity-compose:1.13.0';
+const TV_COROUTINES = 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2';
 
 /** Ends every line this script adds to build.gradle.kts (see the Gradle step). */
 const GRADLE_TAG = '// psysonic-gen';
@@ -46,6 +56,29 @@ const REGENERATE = 'delete src-tauri/gen/android, then run `npx tauri android in
 const kotlinSources = readdirSync(here).filter(f => f.endsWith('.kt'));
 for (const file of kotlinSources) {
   copyFileSync(join(here, file), join(packageDir, file));
+}
+// Android TV build only (`PSYSONIC_ANDROID_TV=1`, with Cargo's `tv` feature): the native TV
+// screens from ./tv and the hook that shows them. A phone build has none of it; what a TV
+// build left in a long-lived generated project is removed by the loop below.
+const TV_BUILD = process.env.PSYSONIC_ANDROID_TV === '1';
+const tvSources = TV_BUILD ? readdirSync(join(here, 'tv')).filter(f => f.endsWith('.kt')) : [];
+for (const file of tvSources) {
+  copyFileSync(join(here, 'tv', file), join(packageDir, file));
+  kotlinSources.push(file);
+}
+if (TV_BUILD) {
+  const activityFile = join(packageDir, 'MainActivity.kt');
+  const hookAt = /^( *)override fun onWebViewCreate\(webView: WebView\) \{\r?\n/m;
+  const activity = readFileSync(activityFile, 'utf8');
+  if (!hookAt.test(activity)) throw new Error('MainActivity.kt: no onWebViewCreate for the TV hook');
+  const nl = activity.includes('\r\n') ? '\r\n' : '\n';
+  // The phone's portrait lock (`allowLandscape`) must not reach a TV: it would turn the
+  // picture on its side.
+  const lockAt = /^(  )fun allowLandscape\(allowed: Boolean\) \{\r?\n/m;
+  if (!lockAt.test(activity)) throw new Error('MainActivity.kt: no allowLandscape for the TV hook');
+  writeFileSync(activityFile, activity
+    .replace(hookAt, (match, indent) => `${match}${indent}  TvNative.attach(this, webView)${nl}`)
+    .replace(lockAt, (match, indent) => `${match}${indent}  if (TvNative.isTv(this)) return${nl}`));
 }
 for (const entry of readdirSync(packageDir, { withFileTypes: true })) {
   if (entry.isFile() && entry.name.endsWith('.kt') && !kotlinSources.includes(entry.name)) {
@@ -353,5 +386,38 @@ gradle = gradle.trimEnd() + gradleEol + tagged(`afterEvaluate {
         }
     }
 }`);
+if (TV_BUILD) {
+  const kotlinPlugin = /^( *)id\("org\.jetbrains\.kotlin\.android"\)\r?\n/m;
+  if (!kotlinPlugin.test(gradle)) throw new Error('app/build.gradle.kts: no kotlin.android plugin for the TV build');
+  gradle = gradle.replace(kotlinPlugin, (match, indent) => `${match}${tagged(`${indent}id("org.jetbrains.kotlin.plugin.compose")`)}`);
+  gradle = gradle.trimEnd() + gradleEol + tagged(`android {
+    buildFeatures {
+        compose = true
+    }
+}
+dependencies {
+    implementation(platform("${TV_COMPOSE_BOM}"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("${TV_MATERIAL}")
+    implementation("${TV_ACTIVITY_COMPOSE}")
+    implementation("${TV_COROUTINES}")
+}`);
+}
 writeFileSync(gradleFile, gradle);
-console.log(`[patch-gen] gradle: dependencies (verifier ${verifier.version}), signing, lint baseline, beta build, optional features check`);
+
+// ── Root build script: the Kotlin line (template's for a phone, TV_KOTLIN plus the Compose
+// compiler plugin for a TV build).
+{
+  const rootGradleFile = join(srcTauri, 'gen', 'android', 'build.gradle.kts');
+  let root = readFileSync(rootGradleFile, 'utf8');
+  const eol = root.includes('\r\n') ? '\r\n' : '\n';
+  root = root.split(/\r?\n/).filter(line => !line.trimEnd().endsWith(GRADLE_TAG)).join(eol);
+  const kotlinLine = /^( *)classpath\("org\.jetbrains\.kotlin:kotlin-gradle-plugin:[^"]+"\)/m;
+  if (!kotlinLine.test(root)) throw new Error('build.gradle.kts: no kotlin-gradle-plugin classpath');
+  const version = TV_BUILD ? TV_KOTLIN : TEMPLATE_KOTLIN;
+  root = root.replace(kotlinLine, (match, indent) => `${indent}classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:${version}")`
+    + (TV_BUILD ? `${eol}${indent}classpath("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${TV_KOTLIN}") ${GRADLE_TAG}` : ''));
+  writeFileSync(rootGradleFile, root);
+}
+console.log(`[patch-gen] gradle: dependencies (verifier ${verifier.version}), signing, lint baseline, beta build, optional features check${TV_BUILD ? ', TV screens' : ''}`);

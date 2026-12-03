@@ -561,6 +561,10 @@ pub fn run() {
 
             startup::services::initialize(app)?;
 
+            // Android TV build only: the native TV screens reach the core through this.
+            #[cfg(all(target_os = "android", feature = "tv"))]
+            android::tv_bridge::install(app.handle().clone());
+
             // iOS: pause / resume around calls and lost headphones, and the
             // player-only landscape lock, and the screen kept on for library downloads.
             #[cfg(target_os = "ios")]
