@@ -140,6 +140,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * An address typed without `http://` or `https://` connects encrypted unless it is on your local network, and the settings warn when a connection is unencrypted. Your music server's credentials never leave the device.
 * The hub never sees your music server's address or user name, only a key derived from them and the hub token. Update the hub and the app on all devices together: until then, devices on different versions count as using different music servers.
 
+### Copy the update command with one click
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1914](https://github.com/Psysonic/psysonic/pull/1914)**
+
+* The update window shows the command to run for Flatpak, the AUR and WinGet. Each command now has a copy button at the end of its line; a check mark confirms the copy.
+
+### A new login screen, with restore from backup
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), suggested by [@ImAsra](https://github.com/ImAsra), PR [#1917](https://github.com/Psysonic/psysonic/pull/1917)**
+
+* The login screen shows the current app icon, the Psysonic wordmark and the slogan **Unleash Your Music**.
+* **Restore from backup** below the form brings your settings, servers and library over from another computer before you log in. If servers are already saved, Psysonic asks before replacing them.
+
 ## Fixed
 
 ### Smart playlists keep Navidrome 0.64 rules when edited
