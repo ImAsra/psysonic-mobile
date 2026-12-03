@@ -19,6 +19,11 @@ describe('hub device kind', () => {
     expect(hubDeviceKind(WINDOWS)).toBe('desktop');
   });
 
+  it('the Android app on a TV joins as a TV', () => {
+    expect(hubDeviceKind(ANDROID, true)).toBe('tv');
+    expect(hubDeviceKind(ANDROID, false)).toBe('phone');
+  });
+
   it('a new install is named after its system', () => {
     expect(defaultHubDeviceName(ANDROID)).toBe('Psysonic Android');
     expect(defaultHubDeviceName(IPHONE)).toBe('Psysonic iPhone');

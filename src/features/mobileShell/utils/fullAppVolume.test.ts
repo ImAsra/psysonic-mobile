@@ -19,9 +19,10 @@ describe('pinFullAppVolume', () => {
     expect(audioSetVolume).toHaveBeenCalledWith({ volume: 1 });
   });
 
-  it('leaves a full level alone', () => {
+  it('resets the audio core even when the stored level is already full', () => {
+    // A hub remote could leave the core quieter than the stored level says.
     usePlayerStore.setState({ volume: 1 });
     pinFullAppVolume();
-    expect(audioSetVolume).not.toHaveBeenCalled();
+    expect(audioSetVolume).toHaveBeenCalledWith({ volume: 1 });
   });
 });
