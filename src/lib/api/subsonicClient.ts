@@ -13,7 +13,7 @@ import { nativeTransportRequiredFor } from '@/lib/server/nativeTransportFallback
 
 /**
  * The `c` param: servers show it as the player (Navidrome's players, who is listening). The
- * phone apps name their platform (`psysonic-android`, `psysonic-ios`) so they can be told
+ * phone apps add their platform (psysonic-android, psysonic-ios) so they can be told
  * apart from the desktop app there. No version: Navidrome would make a new player for every
  * release. The Rust side (`SUBSONIC_CLIENT_ID` in `subsonic/client.rs`) sends the same name.
  */
