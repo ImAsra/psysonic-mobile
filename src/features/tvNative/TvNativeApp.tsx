@@ -9,6 +9,7 @@ import { useLibraryCoverBackfill } from '@/cover/useLibraryCoverBackfill';
 import { dismissStartupSplash } from '@/app/startupSplash';
 import { installTvNativeBridge } from './tvNativeBridge';
 import { TvLyricsHost } from './TvLyricsHost';
+import { installTvAudioSync } from './tvAudioSettings';
 
 /**
  * The web side of the Android TV build: no page, no player. The native TV screens own
@@ -25,7 +26,13 @@ export default function TvNativeApp() {
   useMigrationOrchestrator();
   useEffect(() => {
     dismissStartupSplash();
-    return installTvNativeBridge();
+    const stopBridge = installTvNativeBridge();
+    // The engine takes the playback settings from here: the TV has no web player to do it.
+    const stopAudioSync = installTvAudioSync();
+    return () => {
+      stopBridge();
+      stopAudioSync();
+    };
   }, []);
 
   useEffect(() => {

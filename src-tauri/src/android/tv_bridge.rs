@@ -48,6 +48,25 @@ pub fn install(app: AppHandle) {
     let _ = APP.set(app);
 }
 
+/// The ReplayGain part of a play or chain call: `gainDb`/`gainPeak` of the song (absent
+/// when levelling is off or the song has none), `preGainDb` and `fallbackDb` from the settings.
+struct Gain {
+    db: Option<f32>,
+    peak: Option<f32>,
+    pre_db: f32,
+    fallback_db: f32,
+}
+
+fn gain_of(args: &Value) -> Gain {
+    let f = |key: &str| args[key].as_f64().map(|v| v as f32);
+    Gain {
+        db: f("gainDb"),
+        peak: f("gainPeak"),
+        pre_db: f("preGainDb").unwrap_or(0.0),
+        fallback_db: f("fallbackDb").unwrap_or(0.0),
+    }
+}
+
 fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
     let app = APP.get().ok_or("core not ready")?.clone();
     match name {
@@ -55,28 +74,57 @@ fn dispatch(name: &str, args: &Value) -> Result<Value, String> {
             let url = args["url"].as_str().ok_or("url missing")?.to_string();
             let duration = args["duration"].as_f64().unwrap_or(0.0);
             let suffix = args["suffix"].as_str().map(str::to_string);
+            // A pick starts at once; the queue's own next song (`manual: false`) fades in
+            // when crossfade is on.
+            let manual = args["manual"].as_bool().unwrap_or(true);
+            let gain = gain_of(args);
             tauri::async_runtime::block_on(commands::audio_play(
                 url,
-                1.0,      // volume
-                duration, // duration_hint
-                None,     // replay_gain_db
-                None,     // replay_gain_peak
-                None,     // loudness_gain_db
-                0.0,      // pre_gain_db
-                0.0,      // fallback_db
-                true,     // manual: start now, no crossfade
-                false,    // hi_res_enabled
-                None,     // hi_res_crossfade_resample_hz
-                None,     // analysis_track_id
-                None,     // server_id
-                None,     // local_original_verified
-                suffix,   // stream_format_suffix
-                None,     // start_paused
-                None,     // start_secs
-                None,     // require_start_seek
-                None,     // crossfade_secs_override
-                None,     // outgoing_fade_secs_override
-                None,     // manual_autodj_blend
+                1.0,              // volume
+                duration,         // duration_hint
+                gain.db,          // replay_gain_db
+                gain.peak,        // replay_gain_peak
+                None,             // loudness_gain_db
+                gain.pre_db,      // pre_gain_db
+                gain.fallback_db, // fallback_db
+                manual,
+                false,  // hi_res_enabled
+                None,   // hi_res_crossfade_resample_hz
+                None,   // analysis_track_id
+                None,   // server_id
+                None,   // local_original_verified
+                suffix, // stream_format_suffix
+                None,   // start_paused
+                None,   // start_secs
+                None,   // require_start_seek
+                None,   // crossfade_secs_override
+                None,   // outgoing_fade_secs_override
+                None,   // manual_autodj_blend
+                app.clone(),
+                app.state::<AudioEngine>(),
+            ))?;
+            Ok(Value::Null)
+        }
+        // Gapless: the next song queued behind the playing one; the engine switches at the
+        // boundary and reports it as `audio:track_switched`. Does nothing when gapless is off.
+        "chain" => {
+            let url = args["url"].as_str().ok_or("url missing")?.to_string();
+            let duration = args["duration"].as_f64().unwrap_or(0.0);
+            let gain = gain_of(args);
+            tauri::async_runtime::block_on(commands::audio_chain_preload(
+                url,
+                1.0,              // volume
+                duration,         // duration_hint
+                gain.db,          // replay_gain_db
+                gain.peak,        // replay_gain_peak
+                None,             // loudness_gain_db
+                gain.pre_db,      // pre_gain_db
+                gain.fallback_db, // fallback_db
+                false,            // hi_res_enabled
+                None,             // hi_res_crossfade_resample_hz
+                None,             // analysis_track_id
+                None,             // server_id
+                None,             // local_original_verified
                 app.clone(),
                 app.state::<AudioEngine>(),
             ))?;

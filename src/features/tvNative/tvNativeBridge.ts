@@ -13,6 +13,7 @@ import { getLibraryBrowseScope } from '@/lib/library/libraryBrowseScope';
 import { useLibraryIndexStore } from '@/store/libraryIndexStore';
 import { star, unstar } from '@/lib/api/subsonicStarRating';
 import { requestTvLyrics } from './tvLyricsRequest';
+import { setTvEq, setTvLevelling, setTvTransition, tvAudioSettings } from './tvAudioSettings';
 import type { SubsonicAlbum, SubsonicArtist, SubsonicSong } from '@/lib/api/subsonicTypes';
 
 /**
@@ -112,6 +113,9 @@ function toTvSong(song: SubsonicSong) {
     suffix: song.suffix ?? null,
     track: song.track ?? null,
     starred: !!song.starred,
+    gainTrack: song.replayGain?.trackGain ?? null,
+    gainAlbum: song.replayGain?.albumGain ?? null,
+    gainPeak: song.replayGain?.trackPeak ?? null,
   };
 }
 
@@ -228,11 +232,15 @@ function lyrics(args: Args) {
 }
 
 /**
- * The TV's lyrics sources: the shared list, each source on or off. The loader asks them in
- * this order and takes the first that has text (server, then LRCLIB, then Netease).
+ * The TV's settings. Lyrics sources: the shared list, each source on or off; the loader asks
+ * them in this order and takes the first that has text (server, then LRCLIB, then Netease).
+ * Playback: transitions, levelling and the equalizer (`tvAudioSettings`).
  */
 function settings() {
-  return { lyricsSources: useAuthStore.getState().lyricsSources.map(({ id, enabled }) => ({ id, enabled })) };
+  return {
+    lyricsSources: useAuthStore.getState().lyricsSources.map(({ id, enabled }) => ({ id, enabled })),
+    ...tvAudioSettings(),
+  };
 }
 
 function setLyricsSource(args: Args) {
@@ -263,6 +271,18 @@ const handlers: Record<string, (args: Args) => unknown> = {
   lyrics,
   settings,
   setLyricsSource,
+  setTransition: (args: Args) => {
+    setTvTransition(args);
+    return settings();
+  },
+  setLevelling: (args: Args) => {
+    setTvLevelling(args);
+    return settings();
+  },
+  setEq: (args: Args) => {
+    setTvEq(args);
+    return settings();
+  },
   logout,
 };
 

@@ -115,7 +115,13 @@ fun tvSongOf(o: JSONObject) = TvSong(
   suffix = o.optString("suffix").ifEmpty { null }.takeIf { !o.isNull("suffix") },
   track = if (o.isNull("track")) null else o.optInt("track").takeIf { it > 0 },
   starred = o.optBoolean("starred"),
+  gainTrack = o.optNumber("gainTrack"),
+  gainAlbum = o.optNumber("gainAlbum"),
+  gainPeak = o.optNumber("gainPeak"),
 )
+
+private fun JSONObject.optNumber(key: String): Double? =
+  if (!has(key) || isNull(key)) null else optDouble(key).takeIf { !it.isNaN() }
 
 private fun <T> JSONArray?.mapObjects(f: (JSONObject) -> T): List<T> =
   if (this == null) emptyList() else List(length()) { f(getJSONObject(it)) }

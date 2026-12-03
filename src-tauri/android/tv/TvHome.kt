@@ -110,6 +110,11 @@ fun TvHome(web: TvWeb, server: TvServer) {
   val albumsMemory = remember { TvGridMemory<TvAlbum>() }
   val artistsMemory = remember { TvGridMemory<TvArtist>() }
 
+  // The queue picks transition and ReplayGain per song from these; the settings page keeps them current.
+  LaunchedEffect(Unit) {
+    runCatching { TvPlayer.applySettings(web.call("settings") as? JSONObject) }
+  }
+
   // Back on a page goes to the start page; on the start page the activity's own Back
   // (TvNative) sends the app to the background, playback goes on.
   BackHandler(enabled = page != TvPage.Start && details.isEmpty()) { page = TvPage.Start }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/store/authStore';
+import { useEqStore } from '@/store/eqStore';
 import { installTvNativeBridge } from './tvNativeBridge';
 
 const mocks = vi.hoisted(() => ({
@@ -17,6 +18,13 @@ vi.mock('@/lib/library/browseTextSearch', () => ({ fetchLocalArtistCatalogChunk:
 vi.mock('@/features/offline/utils/offlineLibraryIndexLoad', () => ({ loadArtistFromLibraryIndex: mocks.loadArtistFromLibraryIndex }));
 vi.mock('@/features/offline/utils/offlineMediaResolve', () => ({ resolveAlbum: mocks.resolveAlbum, resolveArtist: mocks.resolveArtist }));
 vi.mock('@/lib/api/subsonicStarRating', () => ({ star: mocks.star, unstar: mocks.unstar }));
+vi.mock('@/lib/api/audio', () => ({
+  audioSetEq: vi.fn(() => Promise.resolve()),
+  audioSetCrossfade: vi.fn(() => Promise.resolve()),
+  audioSetGapless: vi.fn(() => Promise.resolve()),
+  audioSetNormalization: vi.fn(() => Promise.resolve()),
+  audioUpdateReplayGain: vi.fn(() => Promise.resolve()),
+}));
 
 const album = (id: string, extra: Record<string, unknown> = {}) => ({
   id, name: `Album ${id}`, artist: 'Band', artistId: 'ar-1', coverArt: `al-${id}`, songCount: 9, duration: 2400, year: 2019, ...extra,
@@ -136,12 +144,12 @@ describe('settings calls', () => {
 
   it('lyrics: each source on or off, the order kept', async () => {
     useAuthStore.getState().setLyricsSources(off.map(source => ({ ...source })));
-    expect((await ask('settings', {})).value).toEqual({ lyricsSources: off });
+    expect((await ask('settings', {})).value.lyricsSources).toEqual(off);
 
     await ask('setLyricsSource', { id: 'server', enabled: true });
     const answer = await ask('setLyricsSource', { id: 'netease', enabled: true });
     const expected = [{ id: 'server', enabled: true }, { id: 'lrclib', enabled: false }, { id: 'netease', enabled: true }];
-    expect(answer.value).toEqual({ lyricsSources: expected });
+    expect(answer.value.lyricsSources).toEqual(expected);
     expect(useAuthStore.getState().lyricsSources).toEqual(expected);
   });
 
@@ -149,5 +157,38 @@ describe('settings calls', () => {
     useAuthStore.getState().setLyricsSources(off.map(source => ({ ...source })));
     await ask('setLyricsSource', { id: 'elsewhere', enabled: true });
     expect(useAuthStore.getState().lyricsSources).toEqual(off);
+  });
+
+  it('transitions: one choice, crossfade length kept within 1–12 s', async () => {
+    let answer = await ask('setTransition', { mode: 'gapless' });
+    expect(answer.value).toMatchObject({ transition: 'gapless' });
+    expect(useAuthStore.getState()).toMatchObject({ gaplessEnabled: true, crossfadeEnabled: false });
+
+    answer = await ask('setTransition', { mode: 'crossfade', secs: 40 });
+    expect(answer.value).toMatchObject({ transition: 'crossfade', crossfadeSecs: 12 });
+    expect(useAuthStore.getState()).toMatchObject({ gaplessEnabled: false, crossfadeEnabled: true });
+
+    answer = await ask('setTransition', { mode: 'off' });
+    expect(answer.value).toMatchObject({ transition: 'off', crossfadeSecs: 12 });
+  });
+
+  it('levelling: ReplayGain per track, album or automatic, or off', async () => {
+    let answer = await ask('setLevelling', { mode: 'album' });
+    expect(answer.value).toMatchObject({ levelling: 'album' });
+    expect(useAuthStore.getState()).toMatchObject({ normalizationEngine: 'replaygain', replayGainEnabled: true, replayGainMode: 'album' });
+
+    answer = await ask('setLevelling', { mode: 'off' });
+    expect(answer.value).toMatchObject({ levelling: 'off' });
+    expect(useAuthStore.getState()).toMatchObject({ normalizationEngine: 'off', replayGainEnabled: false });
+  });
+
+  it('equalizer: a preset and the switch', async () => {
+    let answer = await ask('setEq', { preset: 'Rock', enabled: true });
+    expect(answer.value).toMatchObject({ eqEnabled: true, eqPreset: 'Rock' });
+    expect(answer.value.eqPresets).toContain('Flat');
+    expect(useEqStore.getState().gains).toEqual([4, 3, 1, 0, -1, -1, 1, 3, 4, 4]);
+
+    answer = await ask('setEq', { enabled: false });
+    expect(answer.value).toMatchObject({ eqEnabled: false, eqPreset: 'Rock' });
   });
 });

@@ -32,6 +32,10 @@ data class TvSong(
   val suffix: String?,
   val track: Int? = null,
   val starred: Boolean = false,
+  /** ReplayGain in dB from the tags, when the server knows them. */
+  val gainTrack: Double? = null,
+  val gainAlbum: Double? = null,
+  val gainPeak: Double? = null,
 )
 
 /**
