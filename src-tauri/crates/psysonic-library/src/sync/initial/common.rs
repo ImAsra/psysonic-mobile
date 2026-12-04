@@ -191,10 +191,7 @@ impl InitialSyncRunner<'_> {
         if !is_resync {
             return Ok(());
         }
-        let gen = TrackRepository::new(self.store)
-            .next_resync_gen(&self.server_id, &self.library_scope)
-            .map_err(SyncError::Storage)?;
-        cursor.resync_gen = Some(gen);
+        cursor.resync_gen = Some(TrackRepository::next_resync_gen());
         self.persist_cursor(sync_state, cursor)?;
         Ok(())
     }
