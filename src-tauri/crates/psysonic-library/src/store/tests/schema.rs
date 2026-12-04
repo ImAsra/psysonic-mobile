@@ -145,6 +145,100 @@ fn reopen_repairs_bulk_indexes_and_missing_fts_triggers() {
         .expect("reopened database satisfies backup-import health checks");
 }
 
+/// What `BulkIngestGuard::begin` leaves on disk when the process dies during
+/// the first full ingest of a server.
+fn interrupt_first_ingest(db: &TestDatabase) {
+    let store = LibraryStore::open_path_for_test(&db.path).expect("initial open");
+    store
+        .with_conn_mut("test.interrupt_first_ingest", |conn| {
+            crate::track_fts::suspend_track_fts_triggers(conn)?;
+            crate::bulk_ingest::suspend_track_secondary_indexes(conn)?;
+            conn.execute(
+                "INSERT INTO track (server_id, id, title, album, album_id, artist_id, \
+                 duration_sec, deleted, synced_at, raw_json) \
+                 VALUES ('s1', 't1', 'Interrupted Ingest', 'Album', 'al1', 'ar1', \
+                 1, 0, 1, '{}')",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+}
+
+fn suspended_bulk_objects(store: &LibraryStore) -> (Vec<&'static str>, Vec<&'static str>) {
+    store
+        .with_conn("test.suspended_bulk_objects", |conn| {
+            Ok((
+                crate::bulk_ingest::missing_track_secondary_indexes(conn)?,
+                crate::track_fts::missing_track_fts_triggers(conn)?,
+            ))
+        })
+        .unwrap()
+}
+
+#[test]
+fn app_start_open_defers_interrupted_first_ingest_repair() {
+    let db = TestDatabase::new("interrupted-first-ingest");
+    interrupt_first_ingest(&db);
+
+    let reopened =
+        LibraryStore::open_path_deferring_repair_for_test(&db.path).expect("app-start open");
+    let (missing_indexes, missing_triggers) = suspended_bulk_objects(&reopened);
+    assert!(
+        !missing_indexes.is_empty() && !missing_triggers.is_empty(),
+        "the app-start open must return before the rebuild"
+    );
+    let readable: i64 = reopened
+        .with_read_conn(|conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM track WHERE server_id = 's1' AND album_id = 'al1'",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(readable, 1, "browse reads work while the repair is pending");
+
+    reopened
+        .repair_suspended_bulk_schema()
+        .expect("deferred repair");
+    let (missing_indexes, missing_triggers) = suspended_bulk_objects(&reopened);
+    assert!(missing_indexes.is_empty(), "missing: {missing_indexes:?}");
+    assert!(missing_triggers.is_empty(), "missing: {missing_triggers:?}");
+    let fts_matches: i64 = reopened
+        .with_conn("test.fts_after_deferred_repair", |conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM track_fts WHERE track_fts MATCH 'Interrupted'",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(fts_matches, 1, "deferred repair rebuilds the search index");
+    reopened
+        .verify_operational_schema()
+        .expect("repaired database satisfies backup-import health checks");
+}
+
+#[test]
+fn deferred_open_repair_yields_to_a_new_bulk_ingest() {
+    let db = TestDatabase::new("interrupted-first-ingest-resumed");
+    interrupt_first_ingest(&db);
+
+    let reopened =
+        LibraryStore::open_path_deferring_repair_for_test(&db.path).expect("app-start open");
+    let before = suspended_bulk_objects(&reopened);
+    reopened.set_bulk_ingest_active(true);
+    reopened
+        .repair_suspended_bulk_schema()
+        .expect("deferred repair");
+    assert_eq!(
+        suspended_bulk_objects(&reopened),
+        before,
+        "an ingest that resumed owns the rebuild in its finalize"
+    );
+}
+
 #[test]
 fn operational_schema_verification_rejects_suspended_objects() {
     let store = LibraryStore::open_in_memory();
