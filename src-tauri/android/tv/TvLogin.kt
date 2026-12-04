@@ -98,13 +98,6 @@ fun TvLogin(web: TvWeb, onAdded: (() -> Unit)? = null) {
     Column(Modifier.width(310.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Image(TvWordmark, contentDescription = "Psysonic", modifier = Modifier.width(240.dp))
       Text(if (adding) TvText.addServerTitle else TvText.loginTitle, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
-      Text(if (adding) TvText.addServerLead else TvText.loginLead, fontSize = 14.sp, lineHeight = 20.sp, color = TvColors.Subtext)
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(
-          Modifier.border(1.dp, TvColors.Overlay2, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-        ) { Text("OK", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text) }
-        Text(TvText.loginKeyboardHint, fontSize = 12.sp, color = TvColors.Subtext)
-      }
     }
 
     Column(Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -114,7 +107,7 @@ fun TvLogin(web: TvWeb, onAdded: (() -> Unit)? = null) {
       )
       TvField(
         label = TvText.user, icon = TvIconPaths.User, value = user, onChange = { user = it },
-        placeholder = TvText.userPlaceholder, keyboard = KeyboardType.Text, focus = userFocus, next = passwordFocus,
+        placeholder = "", keyboard = KeyboardType.Text, focus = userFocus, next = passwordFocus,
       )
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
         TvField(

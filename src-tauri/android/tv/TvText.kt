@@ -1,214 +1,251 @@
 package dev.psysonic.player
 
+import android.icu.text.PluralRules
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.util.Locale
+import org.json.JSONObject
+
 /**
- * The TV screens' texts. German for the first stages; the plan's script will generate them
- * from the app's 16 locales (`src/locales`), keeping one source.
+ * The TV screens' texts in the app's language. The web side sends them with its state
+ * (`src/features/tvNative/tvTexts`, one file per language); reading one in a composable
+ * redraws it when the language changes.
  */
 object TvText {
-  const val starting = "Psysonic startet …"
-  const val loginTitle = "Mit deinem Server verbinden"
-  const val loginLead = "Adresse, Benutzer und Passwort reichen. Alles Weitere richtet die App selbst ein."
-  const val loginKeyboardHint = "öffnet die Tastatur im Feld"
-  const val address = "Server-Adresse"
-  const val user = "Benutzer"
-  const val userPlaceholder = "Name"
-  const val password = "Passwort"
-  const val showPassword = "Passwort zeigen"
-  const val hidePassword = "Passwort verbergen"
-  const val signIn = "Anmelden"
-  const val addServer = "Server hinzufügen"
-  const val addServerTitle = "Weiteren Server verbinden"
-  const val addServerLead = "Der TV zeigt danach die Musik beider Server. Zurück bricht ab."
-  const val connecting = "Verbinde …"
-  const val loginFailed = "Anmeldung fehlgeschlagen. Adresse und Zugangsdaten prüfen."
+  private var lang by mutableStateOf("")
+  private var texts by mutableStateOf<Map<String, String>>(emptyMap())
 
-  const val library = "Bibliothek"
-  const val start = "Start"
-  const val search = "Suche"
-  const val nowPlaying = "Jetzt läuft"
-  const val randomMix = "Zufallsmix"
-  const val luckyMix = "Lucky Mix"
-  const val newReleases = "Neu"
-  const val favorites = "Favoriten"
-  const val albums = "Alben"
-  const val artists = "Künstler"
-  const val genres = "Genres"
-  const val playlists = "Playlists"
-  const val radio = "Radio"
-  const val settings = "Einstellungen"
-
-  const val continueListening = "Weiterhören"
-  const val recentlyPlayed = "Zuletzt gespielt"
-  const val kindAlbum = "Album"
-  const val kindPlaylist = "Playlist"
-  fun trackOf(i: Int, n: Int) = "Titel $i von $n"
-  const val random = "Zufällig"
-  const val loading = "Lädt …"
-  const val nothingYet = "Noch nichts da"
-  const val notBuilt = "Diese Seite kommt in einer späteren Etappe."
-  const val playing = "läuft"
-  const val paused = "pausiert"
-  const val play = "Abspielen"
-  const val pause = "Pause"
-  const val resume = "Weiter"
-  const val next = "Nächster"
-  const val previous = "Vorheriger"
-  fun tracks(n: Int) = if (n == 1) "1 Titel" else "$n Titel"
-  fun albumCount(n: Int) = if (n == 1) "1 Album" else "$n Alben"
-  fun minutes(seconds: Double) = "${(seconds / 60).toInt().coerceAtLeast(1)} min"
-
-  const val sortAz = "A–Z"
-  const val sortNew = "Neu"
-  const val sortRecent = "Zuletzt gehört"
-  const val sortRandom = "Zufall"
-  const val reshuffle = "Neu mischen"
-  const val allGenres = "Alle Genres"
-  const val source = "Quelle"
-  const val libraries = "Bibliotheken"
-  const val servers = "Server"
-  const val openPlayer = "Player öffnen"
-  const val allLibraries = "Alle Bibliotheken"
-  fun libraryCount(n: Int) = if (n == 1) "1 Bibliothek" else "$n Bibliotheken"
-  const val allLetters = "Alle"
-  const val otherLetters = "Andere"
-  const val noArtists = "keine Künstler"
-  fun artistCount(n: Int) = "$n Künstler"
-  const val noStations = "Auf dem Server sind keine Radiosender eingetragen."
-  const val stop = "Stoppen"
-  const val luckyMixBuilding = "Lucky Mix wird zusammengestellt …"
-  const val luckyMixFailed = "Der Lucky Mix ließ sich nicht zusammenstellen."
-  const val shuffle = "Zufall"
-  const val favorite = "Zu Favoriten"
-  const val unfavorite = "Aus Favoriten entfernen"
-  const val toArtist = "Zum Künstler"
-  const val playAll = "Alle abspielen"
-  const val similar = "Ähnliche"
-  const val popular = "Beliebte Titel"
-
-  const val searchField = "Suchen"
-  const val searchPlaceholder = "Künstler, Album oder Titel"
-  const val searchHint = "OK öffnet die Tastatur, auch mit Spracheingabe"
-  const val searchNothing = "Nichts gefunden."
-  const val songs = "Titel"
-  const val noFavorites = "Noch keine Favoriten. Herz im Player oder auf einer Albumseite."
-  const val noPlaylists = "Auf dem Server gibt es noch keine Playlists."
-  const val showQueue = "Titelliste einblenden"
-  const val hideQueue = "Titelliste ausblenden"
-  const val showLyrics = "Lyrics zeigen"
-  const val hideLyrics = "Lyrics schließen"
-  const val more = "Mehr"
-  const val playOn = "Wiedergeben auf"
-  const val playOnDevices = "Geräte im Hub"
-  const val playOnThisTv = "Dieser TV"
-  const val playOnHere = "Spielt hier"
-  const val playOnPlaying = "Spielt"
-  const val playOnReady = "Bereit"
-  const val playOnSwitching = "Wechselt …"
-  const val playOnOtherServer = "Anderer Musikserver"
-  const val playOnNone = "Keine anderen Geräte im Hub"
-  fun playOnPlayingOn(name: String) = "Spielt auf $name"
-  fun playOnCast(from: String) = "Cast über $from"
-  fun playOnFailed(reason: String) = when (reason) {
-    "server_mismatch" -> "Nicht gewechselt: anderer Musikserver"
-    "timeout" -> "Nicht gewechselt: keine Antwort"
-    "device_cannot_play" -> "Nicht gewechselt: Gerät spielt nichts ab"
-    else -> "Nicht gewechselt"
+  /** `{ lang, texts }` from the web side; unchanged texts keep the screens as they are. */
+  fun load(json: JSONObject?) {
+    json ?: return
+    val next = json.optString("lang")
+    val obj = json.optJSONObject("texts") ?: return
+    if (next == lang && obj.length() == texts.size) return
+    texts = obj.keys().asSequence().associateWith { obj.optString(it) }
+    lang = next
   }
-  const val upNext = "Warteschlange"
-  const val lyrics = "Lyrics"
-  const val lyricsLoading = "Text wird geladen …"
-  const val noLyrics = "Für diesen Titel gibt es keinen Text."
-  const val lyricsOff = "Lyrics sind ausgeschaltet. Einschalten unter Einstellungen, Wiedergabe, Lyrics."
-  const val seekBar = "Fortschritt"
-  const val seekHint = "links und rechts springen 10 s"
-  const val groupServer = "Server"
-  const val groupPlayback = "Wiedergabe"
-  const val groupGeneral = "Allgemein"
-  const val serverRow = "Server"
-  const val serverRowNote = "Mit diesem Server verbunden"
-  const val userRow = "Benutzer"
-  const val userRowNote = "Mit diesem Konto angemeldet"
-  const val syncRow = "Bibliothek abgleichen"
-  const val syncRowNote = "Index des TV mit dem Server abgleichen"
-  const val syncDelta = "Abgleichen"
-  const val syncDeltaNote = "Änderungen seit dem letzten Abgleich"
-  const val syncFull = "Komplett neu einlesen"
-  const val syncFullNote = "Index neu aufbauen, Gelöschtes wird entfernt"
-  const val syncRunning = "läuft …"
-  const val syncTracks = "Titel"
-  const val syncNever = "noch nie"
-  const val syncError = "Fehler"
-  const val syncJustNow = "gerade eben"
-  const val groupHub = "Hub"
-  const val hubOff = "nicht verbunden"
-  const val hubOn = "verbunden"
-  const val hubConnect = "Mit dem Hub verbinden"
-  const val hubConnectNote = "Anmeldung per Code"
-  const val hubRow = "Hub"
-  const val hubOnline = "Verbunden"
-  const val hubSignedIn = "Angemeldet"
-  const val hubOffline = "Nicht erreichbar"
-  fun hubDevices(n: Int) = if (n == 1) "1 Gerät" else "$n Geräte"
-  const val hubDeviceName = "Gerätename"
-  const val hubSignOut = "Vom Hub trennen"
-  const val hubSignOutQuestion = "Zum erneuten Verbinden braucht der TV einen neuen Code."
-  const val hubSearching = "Hub wird gesucht …"
-  const val hubAddressTitle = "Hub-Adresse"
-  const val hubAddress = "Hub-Adresse"
-  const val hubNext = "Weiter"
-  const val hubBadAddress = "Keine gültige Adresse"
-  const val hubUnreachable = "Unter dieser Adresse antwortet kein Hub"
-  const val hubTooMany = "Zu viele offene Codes, gleich noch einmal versuchen"
-  const val hubCodeLabel = "Code für den Hub"
-  const val hubWaiting = "Wartet auf Bestätigung"
-  fun hubRemaining(seconds: Long) = "noch ${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
-  const val hubWhereApps = "Desktop oder Handy"
-  const val hubWhereAppsPath = "Einstellungen › Hub › Fernseher anmelden"
-  const val hubWhereWeb = "Hub-Web"
-  const val hubWhereWebPath = "Einstellungen › Fernseher anmelden"
-  const val hubConnectedTitle = "Verbunden"
-  const val logoutRow = "Abmelden"
-  const val logoutRowNote = "Vom Server abmelden, danach neu anmelden"
-  const val logoutQuestion = "Die Wiedergabe läuft weiter, bis du dich neu anmeldest."
-  const val cancel = "Abbrechen"
-  const val chosen = "gewählt"
-  const val lyricsRowNote = "Woher die Liedtexte im Player kommen"
-  const val lyricsOffValue = "Aus"
-  const val lyricsSourcesTitle = "Lyrics-Quellen"
-  const val lyricsSourcesNote = "Gefragt wird der Reihe nach, die erste Quelle mit Text gewinnt."
-  const val lyricsSourceServer = "Server"
-  const val lyricsSourceServerNote = "Dein Server, bleibt im eigenen Netz"
-  const val lyricsSourceWebNote = "Internet-Dienst, bekommt Titel und Künstler"
-  const val playbackLater = "Gemessene Lautheit folgt."
-  const val transitionRow = "Übergänge"
-  const val transitionRowNote = "Wie ein Titel in den nächsten geht"
-  const val transitionOff = "Aus"
-  const val transitionOffNote = "Jeder Titel startet für sich"
-  const val transitionGapless = "Lückenlos"
-  const val transitionGaplessNote = "Ohne Pause, für Live-Alben und Mixe"
-  const val transitionCrossfade = "Überblenden"
-  const val transitionCrossfadeNote = "Der nächste Titel blendet ein"
-  const val transitionAutodj = "AutoDJ"
-  const val transitionAutodjNote = "Blendet dort über, wo die Musik endet"
-  const val crossfadeLength = "Dauer"
-  const val seconds = "s"
-  const val levellingRow = "Lautstärke angleichen"
-  const val levellingRowNote = "Alle Titel gleich laut (ReplayGain)"
-  const val levellingOff = "Aus"
-  const val levellingOffNote = "Titel so laut, wie sie sind"
-  const val levellingTrack = "Pro Titel"
-  const val levellingTrackNote = "Jeder Titel gleich laut"
-  const val levellingAlbum = "Pro Album"
-  const val levellingAlbumNote = "Leise und laute Stücke eines Albums bleiben"
-  const val levellingAuto = "Automatisch"
-  const val levellingAutoNote = "Pro Album, wenn ein Album am Stück läuft"
-  const val eqRow = "Equalizer"
-  const val eqRowNote = "Klang anpassen"
-  const val eqOff = "Aus"
-  const val eqOffNote = "Klang unverändert"
-  const val eqCustom = "Eigene Einstellung"
-  const val versionRow = "Version"
-  const val versionRowNote = "Psysonic für Android TV"
-  const val on = "an"
-  const val off = "aus"
+
+  private fun s(key: String) = texts[key] ?: ""
+
+  private fun fill(text: String, vararg values: Pair<String, Any>) =
+    values.fold(text) { acc, (name, value) ->
+      // Counts in the language's own digit grouping (160.412 / 160,412).
+      val shown = if (value is Int) java.text.NumberFormat.getIntegerInstance(Locale.forLanguageTag(lang)).format(value) else value.toString()
+      acc.replace("{{$name}}", shown)
+    }
+
+  /** i18next plural keys (`_one`, `_few`, `_many`, `_other`) by the language's own rules. */
+  private fun plural(key: String, n: Int): String {
+    val category = runCatching { PluralRules.forLocale(Locale.forLanguageTag(lang)).select(n.toDouble()) }.getOrDefault("other")
+    val text = texts["${key}_$category"] ?: texts["${key}_other"] ?: ""
+    return fill(text, "n" to n)
+  }
+
+  /** Shown before the web side has sent anything: the device language decides. */
+  val starting: String
+    get() = s("starting").ifEmpty { if (Locale.getDefault().language == "de") "Psysonic startet …" else "Psysonic is starting …" }
+
+  val loginTitle: String get() = s("loginTitle")
+  val address: String get() = s("address")
+  val user: String get() = s("user")
+  val password: String get() = s("password")
+  val showPassword: String get() = s("showPassword")
+  val hidePassword: String get() = s("hidePassword")
+  val signIn: String get() = s("signIn")
+  val addServer: String get() = s("addServer")
+  val addServerTitle: String get() = s("addServerTitle")
+  val connecting: String get() = s("connecting")
+  val loginFailed: String get() = s("loginFailed")
+  val library: String get() = s("library")
+  val start: String get() = s("start")
+  val search: String get() = s("search")
+  val nowPlaying: String get() = s("nowPlaying")
+  val randomMix: String get() = s("randomMix")
+  val luckyMix: String get() = s("luckyMix")
+  val newReleases: String get() = s("newReleases")
+  val favorites: String get() = s("favorites")
+  val albums: String get() = s("albums")
+  val artists: String get() = s("artists")
+  val genres: String get() = s("genres")
+  val playlists: String get() = s("playlists")
+  val radio: String get() = s("radio")
+  val settings: String get() = s("settings")
+  val continueListening: String get() = s("continueListening")
+  val recentlyPlayed: String get() = s("recentlyPlayed")
+  val kindAlbum: String get() = s("kindAlbum")
+  val kindPlaylist: String get() = s("kindPlaylist")
+  val random: String get() = s("random")
+  val loading: String get() = s("loading")
+  val nothingYet: String get() = s("nothingYet")
+  val notBuilt: String get() = s("notBuilt")
+  val playing: String get() = s("playing")
+  val paused: String get() = s("paused")
+  val play: String get() = s("play")
+  val pause: String get() = s("pause")
+  val resume: String get() = s("resume")
+  val next: String get() = s("next")
+  val previous: String get() = s("previous")
+  val sortAz: String get() = s("sortAz")
+  val sortNew: String get() = s("sortNew")
+  val sortRecent: String get() = s("sortRecent")
+  val sortRandom: String get() = s("sortRandom")
+  val reshuffle: String get() = s("reshuffle")
+  val allGenres: String get() = s("allGenres")
+  val source: String get() = s("source")
+  val libraries: String get() = s("libraries")
+  val servers: String get() = s("servers")
+  val openPlayer: String get() = s("openPlayer")
+  val allLibraries: String get() = s("allLibraries")
+  val allLetters: String get() = s("allLetters")
+  val otherLetters: String get() = s("otherLetters")
+  val noArtists: String get() = s("noArtists")
+  val noStations: String get() = s("noStations")
+  val stop: String get() = s("stop")
+  val luckyMixBuilding: String get() = s("luckyMixBuilding")
+  val luckyMixFailed: String get() = s("luckyMixFailed")
+  val shuffle: String get() = s("shuffle")
+  val favorite: String get() = s("favorite")
+  val unfavorite: String get() = s("unfavorite")
+  val toArtist: String get() = s("toArtist")
+  val playAll: String get() = s("playAll")
+  val similar: String get() = s("similar")
+  val popular: String get() = s("popular")
+  val searchField: String get() = s("searchField")
+  val searchPlaceholder: String get() = s("searchPlaceholder")
+  val searchNothing: String get() = s("searchNothing")
+  val songs: String get() = s("songs")
+  val noFavorites: String get() = s("noFavorites")
+  val noPlaylists: String get() = s("noPlaylists")
+  val showQueue: String get() = s("showQueue")
+  val hideQueue: String get() = s("hideQueue")
+  val showLyrics: String get() = s("showLyrics")
+  val hideLyrics: String get() = s("hideLyrics")
+  val more: String get() = s("more")
+  val playOn: String get() = s("playOn")
+  val playOnDevices: String get() = s("playOnDevices")
+  val playOnThisTv: String get() = s("playOnThisTv")
+  val playOnHere: String get() = s("playOnHere")
+  val playOnPlaying: String get() = s("playOnPlaying")
+  val playOnReady: String get() = s("playOnReady")
+  val playOnSwitching: String get() = s("playOnSwitching")
+  val playOnOtherServer: String get() = s("playOnOtherServer")
+  val playOnNone: String get() = s("playOnNone")
+  val upNext: String get() = s("upNext")
+  val lyrics: String get() = s("lyrics")
+  val lyricsLoading: String get() = s("lyricsLoading")
+  val noLyrics: String get() = s("noLyrics")
+  val lyricsOff: String get() = s("lyricsOff")
+  val seekBar: String get() = s("seekBar")
+  val seekHint: String get() = s("seekHint")
+  val groupServer: String get() = s("groupServer")
+  val groupPlayback: String get() = s("groupPlayback")
+  val groupGeneral: String get() = s("groupGeneral")
+  val serverRow: String get() = s("serverRow")
+  val userRow: String get() = s("userRow")
+  val syncRow: String get() = s("syncRow")
+  val syncDelta: String get() = s("syncDelta")
+  val syncDeltaNote: String get() = s("syncDeltaNote")
+  val syncFull: String get() = s("syncFull")
+  val syncFullNote: String get() = s("syncFullNote")
+  val syncRunning: String get() = s("syncRunning")
+  val syncTracks: String get() = s("syncTracks")
+  val syncNever: String get() = s("syncNever")
+  val syncError: String get() = s("syncError")
+  val syncJustNow: String get() = s("syncJustNow")
+  val groupHub: String get() = s("groupHub")
+  val hubOff: String get() = s("hubOff")
+  val hubOn: String get() = s("hubOn")
+  val hubConnect: String get() = s("hubConnect")
+  val hubConnectNote: String get() = s("hubConnectNote")
+  val hubRow: String get() = s("hubRow")
+  val hubOnline: String get() = s("hubOnline")
+  val hubSignedIn: String get() = s("hubSignedIn")
+  val hubOffline: String get() = s("hubOffline")
+  val hubDeviceName: String get() = s("hubDeviceName")
+  val hubSignOut: String get() = s("hubSignOut")
+  val hubSignOutQuestion: String get() = s("hubSignOutQuestion")
+  val hubSearching: String get() = s("hubSearching")
+  val hubAddressTitle: String get() = s("hubAddressTitle")
+  val hubAddress: String get() = s("hubAddress")
+  val hubNext: String get() = s("hubNext")
+  val hubBadAddress: String get() = s("hubBadAddress")
+  val hubUnreachable: String get() = s("hubUnreachable")
+  val hubTooMany: String get() = s("hubTooMany")
+  val hubCodeLabel: String get() = s("hubCodeLabel")
+  val hubWaiting: String get() = s("hubWaiting")
+  val hubWhereApps: String get() = s("hubWhereApps")
+  val hubWhereAppsPath: String get() = s("hubWhereAppsPath")
+  val hubWhereWeb: String get() = s("hubWhereWeb")
+  val hubWhereWebPath: String get() = s("hubWhereWebPath")
+  val hubConnectedTitle: String get() = s("hubConnectedTitle")
+  val logoutRow: String get() = s("logoutRow")
+  val logoutQuestion: String get() = s("logoutQuestion")
+  val cancel: String get() = s("cancel")
+  val chosen: String get() = s("chosen")
+  val lyricsOffValue: String get() = s("lyricsOffValue")
+  val lyricsSourcesTitle: String get() = s("lyricsSourcesTitle")
+  val lyricsSourcesNote: String get() = s("lyricsSourcesNote")
+  val lyricsSourceServer: String get() = s("lyricsSourceServer")
+  val lyricsSourceWebNote: String get() = s("lyricsSourceWebNote")
+  val transitionRow: String get() = s("transitionRow")
+  val transitionOff: String get() = s("transitionOff")
+  val transitionGapless: String get() = s("transitionGapless")
+  val transitionCrossfade: String get() = s("transitionCrossfade")
+  val transitionAutodj: String get() = s("transitionAutodj")
+  val transitionAutodjNote: String get() = s("transitionAutodjNote")
+  val crossfadeLength: String get() = s("crossfadeLength")
+  val seconds: String get() = s("seconds")
+  val levellingRow: String get() = s("levellingRow")
+  val levellingRowNote: String get() = s("levellingRowNote")
+  val levellingOff: String get() = s("levellingOff")
+  val levellingTrack: String get() = s("levellingTrack")
+  val levellingAlbum: String get() = s("levellingAlbum")
+  val levellingAlbumNote: String get() = s("levellingAlbumNote")
+  val levellingAuto: String get() = s("levellingAuto")
+  val levellingAutoNote: String get() = s("levellingAutoNote")
+  val eqRow: String get() = s("eqRow")
+  val eqOff: String get() = s("eqOff")
+  val eqCustom: String get() = s("eqCustom")
+  val versionRow: String get() = s("versionRow")
+  val on: String get() = s("on")
+  val off: String get() = s("off")
+  val lyricsRow: String get() = s("lyricsRow")
+
+  fun trackOf(i: Int, n: Int) = fill(s("trackOf"), "i" to i, "n" to n)
+  fun tracks(n: Int) = plural("tracks", n)
+  fun albumCount(n: Int) = plural("albumCount", n)
+  fun minutes(seconds: Double) = fill(s("minutes"), "n" to (seconds / 60).toInt().coerceAtLeast(1))
+  fun libraryCount(n: Int) = plural("libraryCount", n)
+  fun artistCount(n: Int) = plural("artistCount", n)
+  fun playOnPlayingOn(name: String) = fill(s("playOnPlayingOn"), "name" to name)
+  fun playOnCast(from: String) = fill(s("playOnCast"), "from" to from)
+  fun playOnFailed(reason: String) = when (reason) {
+    "server_mismatch" -> s("playOnFailedServer")
+    "timeout" -> s("playOnFailedTimeout")
+    "device_cannot_play" -> s("playOnFailedDevice")
+    else -> s("playOnFailed")
+  }
+  fun hubDevices(n: Int) = plural("hubDevices", n)
+  fun hubRemaining(seconds: Long) = fill(s("hubRemaining"), "time" to "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}")
+  val serverActive: String get() = s("serverActive")
+  val serverOthers: String get() = s("serverOthers")
+  val serverSwitch: String get() = s("serverSwitch")
+  val serverEdit: String get() = s("serverEdit")
+  val serverEditNote: String get() = s("serverEditNote")
+  val serverRemove: String get() = s("serverRemove")
+  val serverRemoveWhat: String get() = s("serverRemoveWhat")
+  val serverRemoveKeeps: String get() = s("serverRemoveKeeps")
+  val serverRemoveLast: String get() = s("serverRemoveLast")
+  val serverRemoveAction: String get() = s("serverRemoveAction")
+  val serverName: String get() = s("serverName")
+  val passwordKeep: String get() = s("passwordKeep")
+  val save: String get() = s("save")
+  val saving: String get() = s("saving")
+  val serverEditFailed: String get() = s("serverEditFailed")
+
+  fun serverRemoveQuestion(name: String) = fill(s("serverRemoveQuestion"), "name" to name)
+  fun serverRemoveIndex(n: Int) = fill(s("serverRemoveIndex"), "tracks" to tracks(n))
+  fun serverRemoveActive(name: String) = fill(s("serverRemoveActive"), "name" to name)
+  fun serverEditTitle(name: String) = fill(s("serverEditTitle"), "name" to name)
 }

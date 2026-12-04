@@ -133,7 +133,6 @@ fun TvSearchPage(
     item {
       Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         TvSearchField(memory.query, { memory.query = it }, fieldFocus, Modifier.width(480.dp))
-        Text(TvText.searchHint, fontSize = 13.sp, color = TvColors.Subtext)
       }
     }
     when {

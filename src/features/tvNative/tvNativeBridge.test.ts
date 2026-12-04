@@ -114,21 +114,18 @@ describe('library calls', () => {
     expect(answer).toEqual({ ok: true, value: { artists: [], hasMore: false } });
   });
 
-  it('artist: the index first, own and appears-on albums together', async () => {
-    mocks.loadArtistFromLibraryIndex.mockResolvedValue({
-      artist: { id: 'ar-1', name: 'Band' }, albums: [album('1')], appearsOnAlbums: [album('2')],
-    });
+  it('artist: the server first (resolver), never the index on its own', async () => {
+    mocks.resolveArtist.mockResolvedValue({ artist: { id: 'ar-1', name: 'Band' }, albums: [album('1'), album('2')] });
     const answer = await ask('artist', { serverId: 's1', artistId: 'ar-1' });
-    expect(mocks.resolveArtist).not.toHaveBeenCalled();
+    expect(mocks.resolveArtist).toHaveBeenCalledWith('s1', 'ar-1');
+    expect(mocks.loadArtistFromLibraryIndex).not.toHaveBeenCalled();
     expect(answer.value.name).toBe('Band');
     expect(answer.value.albums.map((a: { id: string }) => a.id)).toEqual(['1', '2']);
   });
 
-  it('artist: falls back to the resolver when the index has no albums', async () => {
-    mocks.loadArtistFromLibraryIndex.mockResolvedValue({ artist: { id: 'ar-1', name: 'Band' }, albums: [], appearsOnAlbums: [] });
-    mocks.resolveArtist.mockResolvedValue({ artist: { id: 'ar-1', name: 'Band' }, albums: [album('3')] });
-    const answer = await ask('artist', { serverId: 's1', artistId: 'ar-1' });
-    expect(answer.value.albums.map((a: { id: string }) => a.id)).toEqual(['3']);
+  it('artist: none when the resolver finds nothing', async () => {
+    mocks.resolveArtist.mockResolvedValue(null);
+    expect((await ask('artist', { serverId: 's1', artistId: 'ar-x' })).value).toBeNull();
   });
 
   it('setAlbumStarred: goes through star / unstar with the server', async () => {

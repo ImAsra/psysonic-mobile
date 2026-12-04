@@ -38,6 +38,9 @@ data class TvWebState(
  * a page and keeps sign-in, migrations and the library sync. Calls go out through
  * `window.__psysonicTv.call`, answers and changes come back through this JavaScript interface.
  */
+/** Web answers slower than this land in the log. */
+private const val SLOW_CALL_MS = 500L
+
 class TvWeb(private val webView: WebView) {
   private val main = Handler(Looper.getMainLooper())
   private val nextId = AtomicLong()
@@ -56,6 +59,12 @@ class TvWeb(private val webView: WebView) {
     pending.remove(id)?.complete(JSONObject(json))
   }
 
+  /** A line for the log from the web side (no names or addresses). */
+  @JavascriptInterface
+  fun log(message: String) {
+    android.util.Log.i("PsysonicTv", message.take(300))
+  }
+
   /** A command from the hub for the native player (`tvHubLink.ts`). */
   @JavascriptInterface
   fun hub(json: String) {
@@ -64,7 +73,9 @@ class TvWeb(private val webView: WebView) {
 
   @JavascriptInterface
   fun changed(json: String) {
-    val next = parseState(JSONObject(json))
+    val o = JSONObject(json)
+    TvText.load(o.optJSONObject("i18n"))
+    val next = parseState(o)
     TvServers.byId = next.servers.associateBy { it.id }
     _state.value = next
   }
@@ -76,13 +87,23 @@ class TvWeb(private val webView: WebView) {
     pending[id] = answer
     val script = "window.__psysonicTv && window.__psysonicTv.call(" +
       "${JSONObject.quote(id)}, ${JSONObject.quote(name)}, ${JSONObject.quote(args.toString())})"
+    val asked = System.currentTimeMillis()
     main.post { webView.evaluateJavascript(script, null) }
     val result = try {
       withTimeout(timeoutMs) { answer.await() }
+    } catch (e: Exception) {
+      android.util.Log.w("PsysonicTv", "call $name failed after ${System.currentTimeMillis() - asked} ms: ${if (e is kotlinx.coroutines.TimeoutCancellationException) "no answer" else e.message?.take(120)}")
+      throw e
     } finally {
       pending.remove(id)
     }
-    if (!result.optBoolean("ok")) throw IllegalStateException(result.optString("error", "failed"))
+    // Slow answers in the log: which screen waits on the web side, and how long.
+    val took = System.currentTimeMillis() - asked
+    if (took >= SLOW_CALL_MS) android.util.Log.i("PsysonicTv", "call $name took $took ms")
+    if (!result.optBoolean("ok")) {
+      android.util.Log.w("PsysonicTv", "call $name answered an error after $took ms: ${result.optString("error").take(120)}")
+      throw IllegalStateException(result.optString("error", "failed"))
+    }
     return result.opt("value")
   }
 

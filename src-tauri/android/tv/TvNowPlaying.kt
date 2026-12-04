@@ -265,7 +265,7 @@ private fun TvSeekBar(player: TvPlayer.State, modifier: Modifier = Modifier, see
         }
       }
       .semantics {
-        contentDescription = TvText.seekBar
+        contentDescription = "${TvText.seekBar}. ${TvText.seekHint}"
         stateDescription = "${clock(player.position)} / ${clock(player.duration)}"
       }
       .focusable(seekable),
@@ -284,7 +284,7 @@ private fun TvSeekBar(player: TvPlayer.State, modifier: Modifier = Modifier, see
       Box(Modifier.fillMaxWidth(share).height(height).background(TvColors.Mauve))
     }
     Text(
-      if (focused) "${clock(player.position)} / ${clock(player.duration)} · ${TvText.seekHint}" else "${clock(player.position)} / ${clock(player.duration)}",
+      "${clock(player.position)} / ${clock(player.duration)}",
       fontSize = 13.sp,
       color = if (focused) TvColors.Text else TvColors.Subtext,
     )

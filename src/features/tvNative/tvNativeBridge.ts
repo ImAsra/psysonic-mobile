@@ -6,7 +6,6 @@ import { syncServerHttpContextForProfile } from '@/lib/server/syncServerHttpCont
 import { serverIndexKeyForProfile } from '@/lib/server/serverBaseUrl';
 import { shortHostFromServerUrl } from '@/lib/server/serverDisplayName';
 import { resolveAlbum, resolveArtist } from '@/features/offline/utils/offlineMediaResolve';
-import { loadArtistFromLibraryIndex } from '@/features/offline/utils/offlineLibraryIndexLoad';
 import { fetchAlbumBrowsePage } from '@/lib/library/albumBrowseLoad';
 import { fetchLocalArtistCatalogChunk } from '@/lib/library/browseTextSearch';
 import { getLibraryBrowseScope } from '@/lib/library/libraryBrowseScope';
@@ -26,6 +25,9 @@ import { runLocalLiveSearch, runNetworkLiveSearch } from '@/lib/library/liveSear
 import { loadStarredFromAllLibraryIndexes, loadStarredFromAllServersOnline } from '@/features/offline';
 import { getPlaylistForServer, getPlaylistsForServer } from '@/lib/api/subsonicPlaylists';
 import type { SubsonicAlbum, SubsonicArtist, SubsonicSong } from '@/lib/api/subsonicTypes';
+import i18n from '@/lib/i18n';
+import { applyTvLanguage, tvTexts } from './tvTexts';
+import { tvServerList, tvServerRemove, tvServerSwitch, tvServerUpdate } from './tvServers';
 
 /**
  * Android TV build only: the native TV screens' way into the web side, which there runs
@@ -40,6 +42,8 @@ interface NativeHost {
   changed(json: string): void;
   /** A hub command for the native player (`tvHubLink.ts`). */
   hub?(json: string): void;
+  /** A line for the TV log (`tvServers.ts`). */
+  log?(message: string): void;
 }
 
 declare global {
@@ -51,12 +55,16 @@ declare global {
 
 type Args = Record<string, unknown>;
 
+/** Bridge answers slower than this land in the TV log. */
+const SLOW_ANSWER_MS = 300;
+
 function snapshot() {
   const auth = useAuthStore.getState();
   return {
     loggedIn: auth.isLoggedIn,
     activeServerId: auth.activeServerId,
     migration: useMigrationStore.getState().phase,
+    i18n: tvTexts(i18n.language),
     servers: auth.servers.map(server => ({
       id: server.id,
       name: server.name,
@@ -197,20 +205,13 @@ async function artists(args: Args) {
   };
 }
 
-/** An artist with their own albums, local index first (`loadArtistFromLibraryIndex`). */
+/**
+ * An artist with their albums: the server first, the local index only when it does not
+ * answer (`resolveArtist`). On the beamer the index took 1–12 s per artist, the server
+ * 0.04–0.17 s (measured 04.12.2026).
+ */
 async function artist(args: Args) {
-  const serverId = serverOf(args);
-  const artistId = String(args.artistId ?? '');
-  let loaded: { artist: SubsonicArtist; albums: SubsonicAlbum[] } | null = null;
-  try {
-    const local = await loadArtistFromLibraryIndex(serverId, artistId);
-    if (local && local.albums.length + local.appearsOnAlbums.length > 0) {
-      loaded = { artist: local.artist, albums: [...local.albums, ...local.appearsOnAlbums] };
-    }
-  } catch {
-    /* not in the index yet: the facade below */
-  }
-  loaded ??= await resolveArtist(serverId, artistId);
+  const loaded = await resolveArtist(serverOf(args), String(args.artistId ?? ''));
   if (!loaded) return null;
   return {
     id: loaded.artist.id,
@@ -431,6 +432,10 @@ const handlers: Record<string, (args: Args) => unknown> = {
   sourceToggle: (args: Args) => tvSourceToggle(args),
   sourceAll: (args: Args) => tvSourceAll(args),
   sourceServer: (args: Args) => tvSourceServer(args),
+  serverList: () => tvServerList(),
+  serverSwitch: (args: Args) => tvServerSwitch(args),
+  serverRemove: (args: Args) => tvServerRemove(args),
+  serverUpdate: (args: Args) => tvServerUpdate(args),
   logout,
 };
 
@@ -441,6 +446,7 @@ export function installTvNativeBridge(): () => void {
     call(id, name, argsJson) {
       void (async () => {
         let answer: unknown;
+        const started = Date.now();
         try {
           const handler = handlers[name];
           if (!handler) throw new Error(`unknown call: ${name}`);
@@ -448,18 +454,24 @@ export function installTvNativeBridge(): () => void {
         } catch (error) {
           answer = { ok: false, error: String(error instanceof Error ? error.message : error) };
         }
+        // Slow answers in the TV log, also for calls made from outside the screens.
+        const took = Date.now() - started;
+        if (took >= SLOW_ANSWER_MS) host.log?.(`bridge ${name} ${took} ms`);
         host.reply(id, JSON.stringify(answer));
       })();
     },
   };
   // The TV screens follow sign-in and migration changes without asking.
   const push = () => host.changed(JSON.stringify(snapshot()));
+  applyTvLanguage();
   const stopAuth = useAuthStore.subscribe(push);
   const stopMigration = useMigrationStore.subscribe(push);
+  i18n.on('languageChanged', push);
   push();
   return () => {
     stopAuth();
     stopMigration();
+    i18n.off('languageChanged', push);
     delete window.__psysonicTv;
   };
 }

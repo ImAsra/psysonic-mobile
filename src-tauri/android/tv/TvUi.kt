@@ -60,6 +60,8 @@ object TvColors {
   val Red = Color(0xFFF38BA8)
   /** Mauve dark enough to read on the light focused surface. */
   val MauveDeep = Color(0xFF8839EF)
+  /** Red dark enough to read on the light focused surface (Latte red). */
+  val RedDeep = Color(0xFFD20F39)
 }
 
 @Composable
