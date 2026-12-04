@@ -32,24 +32,23 @@ DROP INDEX IF EXISTS idx_track_remap_hash;
 DROP INDEX IF EXISTS idx_track_title;
 "#;
 
-const RESTORE_TRACK_SECONDARY_INDEXES: &str = r#"
-CREATE INDEX IF NOT EXISTS idx_track_album   ON track(server_id, album_id)               WHERE deleted = 0;
-CREATE INDEX IF NOT EXISTS idx_track_artist  ON track(server_id, artist_id)              WHERE deleted = 0;
-CREATE INDEX IF NOT EXISTS idx_track_updated ON track(server_id, server_updated_at DESC) WHERE deleted = 0;
-CREATE INDEX IF NOT EXISTS idx_track_starred ON track(server_id, starred_at)             WHERE deleted = 0 AND starred_at IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_track_library ON track(server_id, library_id)             WHERE deleted = 0;
-CREATE INDEX IF NOT EXISTS idx_track_bpm     ON track(server_id, bpm)                    WHERE deleted = 0 AND bpm IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_track_isrc    ON track(isrc)                              WHERE deleted = 0 AND isrc IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_track_remap_path
-  ON track(server_id, server_path)
-  WHERE deleted = 0 AND server_path IS NOT NULL AND server_path != '';
-CREATE INDEX IF NOT EXISTS idx_track_remap_hash
-  ON track(server_id, content_hash)
-  WHERE deleted = 0 AND content_hash IS NOT NULL AND content_hash != '';
-CREATE INDEX IF NOT EXISTS idx_track_title
-  ON track(server_id, title COLLATE NOCASE)
-  WHERE deleted = 0;
-"#;
+/// One `CREATE INDEX` per entry so open-time repair can commit each index on
+/// its own instead of holding one write transaction across all of them.
+const RESTORE_TRACK_SECONDARY_INDEXES: [(&str, &str); 10] = [
+    ("idx_track_album",   "CREATE INDEX IF NOT EXISTS idx_track_album   ON track(server_id, album_id)               WHERE deleted = 0"),
+    ("idx_track_artist",  "CREATE INDEX IF NOT EXISTS idx_track_artist  ON track(server_id, artist_id)              WHERE deleted = 0"),
+    ("idx_track_updated", "CREATE INDEX IF NOT EXISTS idx_track_updated ON track(server_id, server_updated_at DESC) WHERE deleted = 0"),
+    ("idx_track_starred", "CREATE INDEX IF NOT EXISTS idx_track_starred ON track(server_id, starred_at)             WHERE deleted = 0 AND starred_at IS NOT NULL"),
+    ("idx_track_library", "CREATE INDEX IF NOT EXISTS idx_track_library ON track(server_id, library_id)             WHERE deleted = 0"),
+    ("idx_track_bpm",     "CREATE INDEX IF NOT EXISTS idx_track_bpm     ON track(server_id, bpm)                    WHERE deleted = 0 AND bpm IS NOT NULL"),
+    ("idx_track_isrc",    "CREATE INDEX IF NOT EXISTS idx_track_isrc    ON track(isrc)                              WHERE deleted = 0 AND isrc IS NOT NULL"),
+    ("idx_track_remap_path",
+     "CREATE INDEX IF NOT EXISTS idx_track_remap_path ON track(server_id, server_path)       WHERE deleted = 0 AND server_path IS NOT NULL AND server_path != ''"),
+    ("idx_track_remap_hash",
+     "CREATE INDEX IF NOT EXISTS idx_track_remap_hash ON track(server_id, content_hash)       WHERE deleted = 0 AND content_hash IS NOT NULL AND content_hash != ''"),
+    ("idx_track_title",
+     "CREATE INDEX IF NOT EXISTS idx_track_title ON track(server_id, title COLLATE NOCASE)       WHERE deleted = 0"),
+];
 
 /// Drop write-heavy secondary indexes on `track`; the album browse index stays.
 pub fn suspend_track_secondary_indexes(conn: &Connection) -> rusqlite::Result<()> {
@@ -59,7 +58,23 @@ pub fn suspend_track_secondary_indexes(conn: &Connection) -> rusqlite::Result<()
 /// Recreate secondary indexes after bulk ingest (may take tens of seconds on
 /// very large libraries — runs once at the end of IS-3, not per batch).
 pub fn restore_track_secondary_indexes(conn: &Connection) -> rusqlite::Result<()> {
-    conn.execute_batch(RESTORE_TRACK_SECONDARY_INDEXES)
+    for (_, sql) in RESTORE_TRACK_SECONDARY_INDEXES {
+        conn.execute_batch(sql)?;
+    }
+    Ok(())
+}
+
+/// Recreate one secondary index in its own transaction.
+pub(crate) fn restore_track_secondary_index(conn: &Connection, name: &str) -> rusqlite::Result<()> {
+    let Some((_, sql)) = RESTORE_TRACK_SECONDARY_INDEXES
+        .iter()
+        .find(|(index, _)| *index == name)
+    else {
+        return Ok(());
+    };
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(sql)?;
+    tx.commit()
 }
 
 pub(crate) fn refresh_track_planner_stats(conn: &Connection) -> rusqlite::Result<()> {
@@ -101,15 +116,21 @@ fn track_planner_stats_need_refresh(conn: &Connection) -> rusqlite::Result<bool>
 /// Idempotent open-time repair for a process that exited while bulk indexes
 /// were suspended. Fresh databases can also retain the empty-catalogue planner
 /// stats written by migration 016 until their first bulk ingest completes.
+///
+/// Every missing index is committed on its own: on a large library one
+/// transaction across all of them held the write lock for minutes, and a
+/// process killed in that window rolled everything back and started over on
+/// the next open.
 pub fn ensure_track_secondary_indexes(conn: &Connection) -> rusqlite::Result<()> {
-    let refresh_stats = !missing_track_secondary_indexes(conn)?.is_empty()
-        || track_planner_stats_need_refresh(conn)?;
-    let tx = conn.unchecked_transaction()?;
-    restore_track_secondary_indexes(&tx)?;
-    if refresh_stats {
-        refresh_track_planner_stats(&tx)?;
+    let missing = missing_track_secondary_indexes(conn)?;
+    let refresh_stats = !missing.is_empty() || track_planner_stats_need_refresh(conn)?;
+    for name in missing {
+        restore_track_secondary_index(conn, name)?;
     }
-    tx.commit()
+    if refresh_stats {
+        refresh_track_planner_stats(conn)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn missing_track_secondary_indexes(
