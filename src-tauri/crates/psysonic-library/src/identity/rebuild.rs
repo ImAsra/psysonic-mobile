@@ -62,6 +62,12 @@ pub(crate) fn prune_cluster_keys_for_scope(
     Ok(())
 }
 
+/// Live tracks of some albums (`?` = server, `{albums}` = the album id placeholders).
+/// Tagging only touches live tracks; `deleted = 0` keeps the lookup on the partial album
+/// index instead of a scan over every track of the server.
+pub(crate) const LIVE_TRACKS_OF_ALBUMS_SQL: &str =
+    "SELECT id FROM track WHERE server_id = ? AND deleted = 0 AND album_id IN ({albums})";
+
 /// Library tagging only changes `track.library_id`; identity keys stay valid.
 /// Refresh existing sidecar rows from the authoritative track rows in one batch.
 pub(crate) fn refresh_library_ids_for_albums(
@@ -83,9 +89,8 @@ pub(crate) fn refresh_library_ids_for_albums(
            WHERE t.server_id = ck.server_id AND t.id = ck.track_id \
          ), '') \
          WHERE ck.server_id = ? \
-           AND ck.track_id IN ( \
-             SELECT id FROM track WHERE server_id = ? AND album_id IN ({placeholders}) \
-           )"
+           AND ck.track_id IN ({live}) ",
+        live = LIVE_TRACKS_OF_ALBUMS_SQL.replace("{albums}", &placeholders)
     );
     let mut values: Vec<rusqlite::types::Value> =
         vec![server_id.to_string().into(), server_id.to_string().into()];
