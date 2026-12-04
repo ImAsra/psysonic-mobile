@@ -881,6 +881,7 @@ export const settings = {
   buttonSize_large: 'Μεγάλα',
   buttonSize_small: 'Μικρά',
   seekbarTruewave: 'Κυματομορφή',
+  seekbarFinewave: 'Λεπτή κυματομορφή',
   seekbarPseudowave: 'Ψευδο-Κυματομορφή',
   seekbarLinedot: 'Γραμμή & Σημείο',
   seekbarBar: 'Μπάρα',

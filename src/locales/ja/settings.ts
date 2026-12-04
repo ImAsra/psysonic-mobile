@@ -875,6 +875,7 @@ export const settings = {
   buttonSize_large: '大',
   buttonSize_small: '小',
   seekbarTruewave: 'Truewave',
+  seekbarFinewave: 'Finewave',
   seekbarPseudowave: 'Pseudowave',
   seekbarLinedot: 'Line & Dot',
   seekbarBar: 'Bar',
