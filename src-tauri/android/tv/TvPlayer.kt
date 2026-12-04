@@ -2,6 +2,7 @@ package dev.psysonic.player
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +55,23 @@ object TvPlayer {
     val startSecs: Double,
   )
 
+  /** The album or playlist the queue was started from, in order (a shuffled start has none). */
+  data class Source(val kind: String, val id: String, val name: String)
+
+  /**
+   * Writes (`resumeSave`) or drops (`resumeRemove`) the "continue listening" point of a list,
+   * on the web side's store as on desktop; set by the home screen, which has the web side.
+   */
+  @Volatile var resumeSink: (suspend (String, JSONObject) -> Unit)? = null
+  @Volatile private var source: Source? = null
+  /** The list has played: leaving it leaves a point. */
+  @Volatile private var qualified = false
+  /** The queue came from the server and the engine has not loaded it yet: Play starts it there. */
+  @Volatile private var prepared = false
+  private var syncJob: Job? = null
+  private var lastResumeWrite = 0L
+  private var lastSync = 0L
+
   /** Asks the web side for AutoDJ's plan; set by the home screen, which has the web side. */
   @Volatile var planner: (suspend (JSONObject) -> JSONObject?)? = null
   @Volatile private var plan: Plan? = null
@@ -94,6 +112,7 @@ object TvPlayer {
     scope.launch {
       while (true) {
         for (e in runCatching { TvCore.events() }.getOrDefault(emptyList())) onEvent(e)
+        everyFewSeconds()
         delay(250)
       }
     }
@@ -123,8 +142,14 @@ object TvPlayer {
         // The queue's own next song: with crossfade on, the engine ends the song early and
         // fades the next one in. AutoDJ without its own handoff still skips the quiet head.
         val head = plan?.takeIf { it.index == s.index && audio.transition == "autodj" }?.copy(drive = false)
-        if (s.index + 1 < s.queue.size) playAt(s.index + 1, manual = false, blend = head)
-        else _state.update { it.copy(playing = false, position = it.duration) }
+        if (s.index + 1 < s.queue.size) {
+          playAt(s.index + 1, manual = false, blend = head)
+        } else {
+          _state.update { it.copy(playing = false, position = it.duration) }
+          // The list ran out: nothing left to continue.
+          dropResumePoint()
+          syncSoon()
+        }
       }
       "audio:track_switched" -> {
         val next = chained
@@ -134,17 +159,117 @@ object TvPlayer {
           val d = e.optDouble("payload", 0.0)
           android.util.Log.i("PsysonicTv", "gapless switch to ${next + 1}/${s.queue.size}")
           _state.update { it.copy(index = next, position = 0.0, duration = if (d > 0) d else it.queue[next].duration) }
+          writeResumePoint()
+          syncSoon()
         }
       }
       "audio:error" -> _state.update { it.copy(playing = false, error = e.opt("payload")?.toString()) }
     }
   }
 
-  fun playQueue(server: TvServer, songs: List<TvSong>, start: Int = 0) {
+  /**
+   * [source]: the album or playlist this plays in order, for "continue listening".
+   * [startSecs]: where the first song starts (a resumed point).
+   */
+  fun playQueue(
+    server: TvServer,
+    songs: List<TvSong>,
+    start: Int = 0,
+    source: Source? = null,
+    startSecs: Double = 0.0,
+  ) {
     if (songs.isEmpty()) return
+    // Leaving a list writes where it stood (as desktop's resume tracker does).
+    writeResumePoint()
     this.server = server
+    this.source = source
+    // A list counts as begun as soon as it plays (Frank, 04.12.2026; desktop waits for a song's end).
+    qualified = source != null
+    prepared = false
     _state.value = State(queue = songs, index = start.coerceIn(0, songs.lastIndex))
-    playAt(_state.value.index)
+    playAt(_state.value.index, startSecs = startSecs)
+  }
+
+  /**
+   * The queue another device left on the server (`getPlayQueue`), loaded paused at its position
+   * when nothing plays here; Play starts it from there. Same queue as here: left alone.
+   */
+  suspend fun adoptServerQueue(server: TvServer) {
+    val s = _state.value
+    if (s.playing) return
+    val (songs, current, positionMs) = runCatching { TvSubsonic.playQueue(server) }.getOrNull() ?: return
+    if (songs.isEmpty()) return
+    val index = songs.indexOfFirst { it.id == current }.coerceAtLeast(0)
+    val position = (positionMs / 1000.0).let { p -> if (songs[index].duration > 0 && p >= songs[index].duration - 2) 0.0 else p }
+    val same = s.queue.map { it.id } == songs.map { it.id } && s.index == index && kotlin.math.abs(s.position - position) < 3
+    if (same || _state.value.playing) return
+    android.util.Log.i("PsysonicTv", "queue from server: ${songs.size} songs, at ${index + 1}")
+    writeResumePoint()
+    this.server = server
+    source = null
+    qualified = false
+    prepared = true
+    _state.value = State(queue = songs, index = index, position = position, duration = songs[index].duration)
+  }
+
+  /** While a list plays: its point every 15 s; the server's queue every 30 s (both on change too). */
+  private fun everyFewSeconds() {
+    val s = _state.value
+    if (!s.playing) return
+    val now = System.currentTimeMillis()
+    if (now - lastResumeWrite > 15_000) writeResumePoint()
+    if (now - lastSync > 30_000) syncSoon(0)
+  }
+
+  /** The queue to the server a moment after a change (desktop waits 5 s as well). */
+  private fun syncSoon(waitMs: Long = 5000) {
+    lastSync = System.currentTimeMillis()
+    syncJob?.cancel()
+    syncJob = scope.launch {
+      delay(waitMs)
+      val server = server ?: return@launch
+      val s = _state.value
+      if (prepared) return@launch
+      lastSync = System.currentTimeMillis()
+      runCatching {
+        TvSubsonic.savePlayQueue(server, s.queue.map { it.id }, s.current?.id, (s.position * 1000).toLong())
+      }.onFailure { android.util.Log.w("PsysonicTv", "queue sync failed: ${it.message}") }
+    }
+  }
+
+  private fun writeResumePoint() {
+    val src = source ?: return
+    if (!qualified) return
+    val server = server ?: return
+    val s = _state.value
+    val song = s.current ?: return
+    if (s.position <= 0 && s.index == 0) return
+    lastResumeWrite = System.currentTimeMillis()
+    android.util.Log.i("PsysonicTv", "resume point ${src.kind} at ${s.index + 1}/${s.queue.size}, ${s.position.toInt()} s")
+    val point = JSONObject()
+      .put("serverId", server.id)
+      .put("kind", src.kind)
+      .put("id", src.id)
+      .put("name", src.name.ifEmpty { song.album })
+      .put("trackId", song.id)
+      .put("trackIndex", s.index)
+      .put("trackCount", s.queue.size)
+      .put("positionSec", s.position)
+      .put("durationSec", if (s.duration > 0) s.duration else song.duration)
+      .put("albumId", song.albumId ?: JSONObject.NULL)
+      .put("coverArt", song.coverArt ?: JSONObject.NULL)
+    val sink = resumeSink ?: return
+    scope.launch { runCatching { sink("resumeSave", point) } }
+  }
+
+  private fun dropResumePoint() {
+    val src = source ?: return
+    val server = server ?: return
+    val sink = resumeSink ?: return
+    source = null
+    qualified = false
+    val point = JSONObject().put("serverId", server.id).put("kind", src.kind).put("id", src.id)
+    scope.launch { runCatching { sink("resumeRemove", point) } }
   }
 
   /**
@@ -152,21 +277,23 @@ object TvPlayer {
    * [blend]: AutoDJ's plan for the song before: where this one starts and, when AutoDJ
    * drives the handoff, how long the fade over is.
    */
-  private fun playAt(index: Int, manual: Boolean = true, blend: Plan? = null) {
+  private fun playAt(index: Int, manual: Boolean = true, blend: Plan? = null, startSecs: Double = 0.0) {
     val server = server ?: return
     val song = _state.value.queue.getOrNull(index) ?: return
+    prepared = false
     chained = -1
     plan = null
     planAsked = -1
     triggered = -1
     preloaded = -1
     setSuppress(false)
-    _state.update { it.copy(index = index, position = 0.0, duration = song.duration, buffering = true) }
+    _state.update { it.copy(index = index, position = startSecs, duration = song.duration, buffering = true) }
     val args = withAnalysis(withGain(JSONObject(), index), index)
       .put("url", TvSubsonic.streamUrl(server, song))
       .put("duration", song.duration)
       .put("suffix", song.suffix ?: JSONObject.NULL)
       .put("manual", manual)
+    if (startSecs > 0.05) args.put("startSecs", startSecs)
     if (blend != null) {
       if (blend.startSecs > 0.05) args.put("startSecs", blend.startSecs)
       if (blend.drive) args.put("overlapSecs", blend.overlap).put("outgoingFadeSecs", blend.outgoingFade)
@@ -175,6 +302,8 @@ object TvPlayer {
       runCatching { TvCore.call("play", args) }
         .onFailure { err -> _state.update { it.copy(playing = false, error = err.message) } }
     }
+    writeResumePoint()
+    syncSoon()
   }
 
   /**
@@ -312,10 +441,17 @@ object TvPlayer {
   fun toggle() {
     val s = _state.value
     if (s.current == null) return
+    // A queue taken from the server: the engine has nothing yet, so start it at its position.
+    if (prepared) {
+      playAt(s.index, startSecs = s.position)
+      return
+    }
     scope.launch {
       runCatching { TvCore.call(if (s.playing) "pause" else "resume", JSONObject()) }
         .onSuccess { _state.update { it.copy(playing = !s.playing) } }
     }
+    if (s.playing) writeResumePoint()
+    syncSoon()
   }
 
   fun play() {
@@ -345,6 +481,11 @@ object TvPlayer {
   }
 
   fun seek(seconds: Double) {
+    if (prepared) {
+      _state.update { it.copy(position = seconds.coerceAtLeast(0.0)) }
+      return
+    }
     scope.launch { runCatching { TvCore.call("seek", JSONObject().put("seconds", seconds.coerceAtLeast(0.0))) } }
+    syncSoon()
   }
 }

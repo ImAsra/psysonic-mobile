@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -101,6 +102,8 @@ private val RailOpen = 210.dp
 fun TvHome(web: TvWeb, server: TvServer) {
   var page by remember { mutableStateOf(TvPage.Start) }
   var railOpen by remember { mutableStateOf(false) }
+  // The player opened from a page (Play on a playlist): Back returns there, not to the start page.
+  var playerFrom by remember { mutableStateOf<TvPage?>(null) }
   val player by TvPlayer.state.collectAsState()
   val scope = rememberCoroutineScope()
 
@@ -109,16 +112,31 @@ fun TvHome(web: TvWeb, server: TvServer) {
   val startMemory = remember { TvStartMemory() }
   val albumsMemory = remember { TvGridMemory<TvAlbum>() }
   val artistsMemory = remember { TvGridMemory<TvArtist>() }
+  val searchMemory = remember { TvSearchMemory() }
+  val favoritesMemory = remember { TvFavoritesMemory() }
+  val playlistsMemory = remember { TvPlaylistsMemory() }
 
   // The queue picks transition and ReplayGain per song from these; the settings page keeps them current.
   LaunchedEffect(Unit) {
     TvPlayer.planner = { args -> web.call("autodjPlan", args) as? JSONObject }
+    TvPlayer.resumeSink = { name, args -> web.call(name, args) }
     runCatching { TvPlayer.applySettings(web.call("settings") as? JSONObject) }
+  }
+  // The queue another device left on the server, whenever nothing plays here (desktop's idle
+  // pull): at start and then every minute, so the TV picks up where the phone stopped.
+  LaunchedEffect(server.id) {
+    while (true) {
+      TvPlayer.adoptServerQueue(server)
+      delay(60_000)
+    }
   }
 
   // Back on a page goes to the start page; on the start page the activity's own Back
   // (TvNative) sends the app to the background, playback goes on.
-  BackHandler(enabled = page != TvPage.Start && details.isEmpty()) { page = TvPage.Start }
+  BackHandler(enabled = page != TvPage.Start && details.isEmpty()) {
+    page = if (page == TvPage.NowPlaying) playerFrom ?: TvPage.Start else TvPage.Start
+    playerFrom = null
+  }
   // Back on an opened album or artist: one level up, the focus back on the card it came from.
   BackHandler(enabled = details.isNotEmpty()) { details.removeAt(details.lastIndex) }
   // Back anywhere in the start page's rows opens the rail at once, instead of scrolling all
@@ -126,9 +144,21 @@ fun TvHome(web: TvWeb, server: TvServer) {
   val railFocus = remember { FocusRequester() }
   BackHandler(enabled = page == TvPage.Start && details.isEmpty() && !railOpen) { railFocus.requestFocus() }
 
-  fun playAlbum(albumId: String) {
+  /** A "continue listening" point: its list again, from the song and second it stood at. */
+  fun resume(point: TvResumePoint) {
     scope.launch {
-      runCatching { tvAlbumTracks(web, server, albumId) }.getOrNull()?.let { if (it.isNotEmpty()) TvPlayer.playQueue(server, it) }
+      val songs = runCatching {
+        if (point.kind == "album") {
+          tvAlbumTracks(web, server, point.id)
+        } else {
+          (web.call("playlist", JSONObject().put("serverId", server.id).put("playlistId", point.id)) as? JSONArray).mapObjects(::tvSongOf)
+        }
+      }.getOrNull().orEmpty()
+      if (songs.isEmpty()) return@launch
+      val byId = songs.indexOfFirst { it.id == point.trackId }
+      val index = if (byId >= 0) byId else point.trackIndex.coerceIn(0, songs.lastIndex)
+      val at = if (byId >= 0 || songs[index].id == point.trackId) point.positionSec else 0.0
+      TvPlayer.playQueue(server, songs, index, source = TvPlayer.Source(point.kind, point.id, point.name), startSecs = at)
     }
   }
 
@@ -148,7 +178,8 @@ fun TvHome(web: TvWeb, server: TvServer) {
             server,
             player,
             startMemory,
-            onPlayAlbum = ::playAlbum,
+            web,
+            onResume = ::resume,
             onOpenAlbum = { details.add(TvDetail.Album(it)) },
             onOpenPlayer = { page = TvPage.NowPlaying },
           )
@@ -156,6 +187,20 @@ fun TvHome(web: TvWeb, server: TvServer) {
           TvPage.Albums -> TvAlbumsPage(web, server, albumsMemory, onOpen = { details.add(TvDetail.Album(it.id)) })
           TvPage.Settings -> TvSettingsPage(web, server)
           TvPage.Artists -> TvArtistsPage(web, server, artistsMemory, onOpen = { details.add(TvDetail.Artist(it.id)) })
+          TvPage.Search -> TvSearchPage(
+            web, server, player, searchMemory,
+            onOpenAlbum = { details.add(TvDetail.Album(it.id)) },
+            onOpenArtist = { details.add(TvDetail.Artist(it.id)) },
+          )
+          TvPage.Favorites -> TvFavoritesPage(
+            web, server, player, favoritesMemory,
+            onOpenAlbum = { details.add(TvDetail.Album(it.id)) },
+            onOpenArtist = { details.add(TvDetail.Artist(it.id)) },
+          )
+          TvPage.Playlists -> TvPlaylistsPage(web, server, player, playlistsMemory, onOpenPlayer = {
+            playerFrom = TvPage.Playlists
+            page = TvPage.NowPlaying
+          })
           else -> TvNotBuilt(page)
         }
       }
@@ -170,6 +215,7 @@ fun TvHome(web: TvWeb, server: TvServer) {
       onOpenChange = { railOpen = it },
       onPick = {
         details.clear()
+        playerFrom = null
         page = it
       },
     )
@@ -247,8 +293,22 @@ private fun TvRail(
  * The start page's rows, scroll positions and last opened card, kept while an album is open:
  * Back lands on the card it came from, and "Random" does not roll again (Frank, 03.12.2026).
  */
+/** A "continue listening" point from the web side's store (`resumePoints`). */
+data class TvResumePoint(
+  val kind: String,
+  val id: String,
+  val name: String,
+  val trackId: String,
+  val trackIndex: Int,
+  val trackCount: Int,
+  val positionSec: Double,
+  val durationSec: Double,
+  val coverArt: String?,
+)
+
 class TvStartMemory {
   var loadedFor: String? = null
+  var points by mutableStateOf<List<TvResumePoint>>(emptyList())
   var recent by mutableStateOf<List<TvAlbum>?>(null)
   var newest by mutableStateOf<List<TvAlbum>?>(null)
   var random by mutableStateOf<List<TvAlbum>?>(null)
@@ -265,10 +325,28 @@ private fun TvStart(
   server: TvServer,
   player: TvPlayer.State,
   memory: TvStartMemory,
-  onPlayAlbum: (String) -> Unit,
+  web: TvWeb,
+  onResume: (TvResumePoint) -> Unit,
   onOpenAlbum: (String) -> Unit,
   onOpenPlayer: () -> Unit,
 ) {
+  // The points change while something plays: read them every time the page shows.
+  LaunchedEffect(server.id, player.current?.id) {
+    val list = runCatching { web.call("resumePoints", JSONObject().put("serverId", server.id)) as? JSONArray }.getOrNull()
+    memory.points = list.mapObjects {
+      TvResumePoint(
+        kind = it.optString("kind"),
+        id = it.optString("id"),
+        name = it.optString("name"),
+        trackId = it.optString("trackId"),
+        trackIndex = it.optInt("trackIndex"),
+        trackCount = it.optInt("trackCount"),
+        positionSec = it.optDouble("positionSec", 0.0),
+        durationSec = it.optDouble("durationSec", 0.0),
+        coverArt = it.optString("coverArt").ifEmpty { null }.takeIf { _ -> !it.isNull("coverArt") },
+      )
+    }
+  }
   LaunchedEffect(server.id) {
     if (memory.loadedFor == server.id) return@LaunchedEffect
     memory.loadedFor = server.id
@@ -280,7 +358,7 @@ private fun TvStart(
   val firstFocus = remember { FocusRequester() }
   val returnFocus = remember { FocusRequester() }
   var focusedOnce by remember { mutableStateOf(false) }
-  val hasFirst = player.current != null || !recent.isNullOrEmpty()
+  val hasFirst = player.current != null || memory.points.isNotEmpty() || !recent.isNullOrEmpty()
   LaunchedEffect(hasFirst) {
     if (hasFirst && !focusedOnce) {
       focusedOnce = true
@@ -303,8 +381,9 @@ private fun TvStart(
   ) {
     item {
       TvRowTitle(TvText.continueListening)
+      // The lists left unfinished (as desktop's "Continue listening"), not the list now playing.
       val playingAlbum = player.current?.albumId
-      val continueAlbums = recent.orEmpty().filter { it.id != playingAlbum }.take(6)
+      val continuePoints = memory.points.filter { !(it.kind == "album" && it.id == playingAlbum) }
       // The "now playing" card joins at the front: show it instead of leaving it cut off
       // at the left edge, where Left would land on it instead of reaching the rail.
       val rowState = rememberLazyListState()
@@ -319,7 +398,7 @@ private fun TvStart(
           focusNowCard = false
         }
       }
-      TvSnapRow(rowState, count = continueAlbums.size + (if (player.current != null) 1 else 0), itemWidth = 270.dp) {
+      TvSnapRow(rowState, count = continuePoints.size + (if (player.current != null) 1 else 0), itemWidth = 270.dp) {
         val current = player.current
         if (current != null) {
           item(key = "now") {
@@ -338,27 +417,28 @@ private fun TvStart(
             )
           }
         }
-        itemsIndexed(continueAlbums, key = { _, a -> "c-${a.id}" }) { index, album ->
+        itemsIndexed(continuePoints, key = { _, p -> "c-${p.kind}-${p.id}" }) { index, point ->
+          val part = if (point.durationSec > 0) (point.positionSec / point.durationSec).coerceIn(0.0, 1.0) else 0.0
           TvContinueCard(
             server = server,
-            coverArt = album.coverArt,
-            title = album.name,
-            subtitle = album.artist,
-            share = null,
-            line = TvText.tracks(album.songCount),
+            coverArt = point.coverArt,
+            title = point.name,
+            subtitle = if (point.kind == "album") TvText.kindAlbum else TvText.kindPlaylist,
+            share = if (point.trackCount > 0) ((point.trackIndex + part) / point.trackCount).toFloat() else null,
+            line = TvText.trackOf(point.trackIndex + 1, point.trackCount),
             modifier = if (current == null && index == 0) Modifier.focusRequester(firstFocus) else Modifier,
             onClick = {
               memory.lastKey = null
               focusNowCard = true
-              onPlayAlbum(album.id)
+              onResume(point)
             },
           )
         }
       }
-      if (recent?.isEmpty() == true && player.current == null) TvEmpty(TvText.nothingYet)
+      if (continuePoints.isEmpty() && player.current == null) TvEmpty(TvText.nothingYet)
     }
     item { TvAlbumRow("new", TvText.newReleases, server, memory.newest, memory, returnFocus, openFromRow) }
-    item { TvAlbumRow("recent", TvText.recentlyPlayed, server, recent?.drop(6), memory, returnFocus, openFromRow) }
+    item { TvAlbumRow("recent", TvText.recentlyPlayed, server, recent, memory, returnFocus, openFromRow) }
     item { TvAlbumRow("random", TvText.random, server, memory.random, memory, returnFocus, openFromRow) }
   }
 }

@@ -78,6 +78,41 @@ object TvSubsonic {
     }
   }
 
+  /**
+   * The queue other devices see and continue (`savePlayQueue`, as desktop and phone keep it).
+   * A form POST, so a long queue does not overflow the address; GET when the server refuses it.
+   * [positionMs]: where the current song stands.
+   */
+  suspend fun savePlayQueue(server: TvServer, ids: List<String>, current: String?, positionMs: Long) = withContext(Dispatchers.IO) {
+    val body = buildString {
+      append(auth(server)).append("&f=json")
+      for (id in ids) append("&id=").append(enc(id))
+      if (current != null) append("&current=").append(enc(current)).append("&position=").append(positionMs)
+    }
+    val conn = URL("${base(server)}/rest/savePlayQueue.view").openConnection() as HttpURLConnection
+    val posted = try {
+      conn.connectTimeout = 8000
+      conn.readTimeout = 15000
+      conn.requestMethod = "POST"
+      conn.doOutput = true
+      conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+      conn.outputStream.use { it.write(body.toByteArray()) }
+      val reply = JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).getJSONObject("subsonic-response")
+      reply.optString("status") == "ok"
+    } catch (_: Exception) {
+      false
+    } finally {
+      conn.disconnect()
+    }
+    if (!posted) get(server, "savePlayQueue.view", body.substringAfter("&f=json").trimStart('&'))
+  }
+
+  /** The queue as another device left it (`getPlayQueue`): songs, current song id, position in ms. */
+  suspend fun playQueue(server: TvServer): Triple<List<TvSong>, String?, Long> {
+    val q = get(server, "getPlayQueue.view", "").optJSONObject("playQueue") ?: return Triple(emptyList(), null, 0L)
+    return Triple(songsOf(q.optJSONArray("entry")), q.optString("current").ifEmpty { null }, q.optLong("position", 0L))
+  }
+
   /** `type`: newest, recent, frequent, random, starred … (`getAlbumList2`). */
   suspend fun albumList(server: TvServer, type: String, size: Int = 20, offset: Int = 0): List<TvAlbum> {
     val reply = get(server, "getAlbumList2", "type=${enc(type)}&size=$size&offset=$offset")
@@ -95,6 +130,27 @@ object TvSubsonic {
     }
   }
 
+  /** All artists A–Z in one answer (`getArtists`, already sorted by the server's index). */
+  suspend fun artists(server: TvServer): List<TvArtist> {
+    val indexes = get(server, "getArtists", "").optJSONObject("artists")?.optJSONArray("index") ?: return emptyList()
+    val out = ArrayList<TvArtist>()
+    for (i in 0 until indexes.length()) {
+      val list = indexes.getJSONObject(i).optJSONArray("artist") ?: continue
+      for (j in 0 until list.length()) {
+        val a = list.getJSONObject(j)
+        out.add(
+          TvArtist(
+            id = a.getString("id"),
+            name = a.optString("name"),
+            coverArt = a.optString("coverArt").ifEmpty { null },
+            albumCount = a.optInt("albumCount"),
+          ),
+        )
+      }
+    }
+    return out
+  }
+
   private fun songsOf(list: org.json.JSONArray?): List<TvSong> =
     if (list == null) emptyList() else List(list.length()) { i ->
       val s = list.getJSONObject(i)
@@ -109,6 +165,9 @@ object TvSubsonic {
         suffix = s.optString("suffix").ifEmpty { null },
         track = s.optInt("track").takeIf { it > 0 },
         starred = s.has("starred"),
+        gainTrack = s.optJSONObject("replayGain")?.takeIf { it.has("trackGain") }?.optDouble("trackGain"),
+        gainAlbum = s.optJSONObject("replayGain")?.takeIf { it.has("albumGain") }?.optDouble("albumGain"),
+        gainPeak = s.optJSONObject("replayGain")?.takeIf { it.has("trackPeak") }?.optDouble("trackPeak"),
       )
     }
 

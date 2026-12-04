@@ -15,6 +15,10 @@ import { star, unstar } from '@/lib/api/subsonicStarRating';
 import { requestTvLyrics } from './tvLyricsRequest';
 import { setTvEq, setTvLevelling, setTvTransition, tvAudioSettings } from './tvAudioSettings';
 import { tvAutodjPlan, tvWaveform } from './tvAutodj';
+import { tvResumePoints, tvResumeRemove, tvResumeSave } from './tvResume';
+import { runLocalLiveSearch, runNetworkLiveSearch } from '@/lib/library/liveSearchLocal';
+import { loadStarredFromAllLibraryIndexes, loadStarredFromAllServersOnline } from '@/features/offline';
+import { getPlaylistForServer, getPlaylistsForServer } from '@/lib/api/subsonicPlaylists';
 import type { SubsonicAlbum, SubsonicArtist, SubsonicSong } from '@/lib/api/subsonicTypes';
 
 /**
@@ -201,6 +205,62 @@ async function artist(args: Args) {
   };
 }
 
+function toTvArtist(artist: SubsonicArtist) {
+  return { id: artist.id, name: artist.name, coverArt: artist.coverArt ?? null, albumCount: artist.albumCount ?? 0 };
+}
+
+function toTvLists(r: { artists?: SubsonicArtist[]; albums?: SubsonicAlbum[]; songs?: SubsonicSong[] } | null) {
+  return {
+    artists: (r?.artists ?? []).map(toTvArtist),
+    albums: (r?.albums ?? []).map(toTvAlbum),
+    songs: (r?.songs ?? []).map(toTvSong),
+  };
+}
+
+/**
+ * Search as you type. On the TV the server first: measured on the projector (03.12.2026) it
+ * answers in about 0.3 s, the local index search there takes 8 to 23 s on its weak CPU. The
+ * index only steps in when the server cannot answer (offline).
+ */
+async function search(args: Args) {
+  const serverId = serverOf(args);
+  const q = String(args.q ?? '').trim();
+  if (!q) return toTvLists(null);
+  let found = await runNetworkLiveSearch(q, undefined, serverId).catch(() => null);
+  if (!found) {
+    found = await runLocalLiveSearch(serverId, q, { epoch: 0, isStale: () => false, suppressLog: true }).catch(() => null);
+  }
+  return toTvLists(found);
+}
+
+/** Favorites: the index snapshot, then the server's own list when it is reachable (as the favorites page). */
+async function starred(args: Args) {
+  const serverIds = [serverOf(args)];
+  try {
+    return toTvLists(await loadStarredFromAllServersOnline(serverIds));
+  } catch {
+    return toTvLists(await loadStarredFromAllLibraryIndexes(false, serverIds).catch(() => null));
+  }
+}
+
+/** The server's playlists, without Orbit's session lists. */
+async function playlists(args: Args) {
+  const list = await getPlaylistsForServer(serverOf(args));
+  return list.map(p => ({
+    id: p.id,
+    name: p.name,
+    songCount: p.songCount ?? 0,
+    duration: p.duration ?? 0,
+    coverArt: p.coverArt ?? null,
+  }));
+}
+
+/** One playlist's songs, in its order. */
+async function playlist(args: Args) {
+  const { songs } = await getPlaylistForServer(serverOf(args), String(args.playlistId ?? ''));
+  return songs.map(toTvSong);
+}
+
 /** Favorite on or off, through the web side so the index and the favorites follow. */
 async function setAlbumStarred(args: Args) {
   const albumId = String(args.albumId ?? '');
@@ -286,6 +346,13 @@ const handlers: Record<string, (args: Args) => unknown> = {
   },
   autodjPlan: (args: Args) => tvAutodjPlan(args),
   waveform: (args: Args) => tvWaveform(args),
+  search,
+  starred,
+  playlists,
+  playlist,
+  resumeSave: (args: Args) => tvResumeSave(args),
+  resumeRemove: (args: Args) => tvResumeRemove(args),
+  resumePoints: (args: Args) => tvResumePoints(args),
   logout,
 };
 
