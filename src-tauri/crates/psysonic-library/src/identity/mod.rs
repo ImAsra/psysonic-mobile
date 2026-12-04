@@ -14,6 +14,8 @@ pub use attach::{
 pub(crate) use invalidation::{record_album_scopes, record_albums, record_artists, record_tracks};
 pub use norm::NORM_VERSION;
 pub(crate) use norm::{norm_part, KEY_SEP};
+#[cfg(test)]
+pub(crate) use rebuild::LIVE_TRACKS_OF_ALBUMS_SQL;
 pub use rebuild::{
     cluster_rebuild_needed, ensure_cluster_keys_built, ensure_pending_cluster_keys,
     identity_maintenance_needed, rebuild_cluster_keys,
