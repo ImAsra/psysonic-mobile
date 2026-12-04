@@ -5,7 +5,7 @@ mod reads;
 mod remap;
 mod resync;
 
-use super::{TrackRepository, TrackRow};
+use super::{ResyncGenerationCounts, TrackRepository, TrackRow};
 use crate::store::LibraryStore;
 
 fn row(server: &str, id: &str, title: &str) -> TrackRow {

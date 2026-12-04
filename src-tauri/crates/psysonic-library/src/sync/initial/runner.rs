@@ -236,9 +236,10 @@ impl<'a> InitialSyncRunner<'a> {
         let finished_at = now_unix_ms();
         if let Some(gen) = cursor.resync_gen {
             let tracks = TrackRepository::new(self.store);
-            let stamped = tracks
-                .count_resync_generation(&self.server_id, &self.library_scope, gen)
+            let counts = tracks
+                .resync_generation_counts(&self.server_id, &self.library_scope, gen)
                 .map_err(SyncError::Storage)?;
+            let stamped = counts.stamped;
             // `getScanStatus.count` is server-wide, so it cannot authorise a
             // scoped sweep. Verify only the rows this scoped ingest did not
             // re-stamp, and retire them solely after direct NotFound responses.
@@ -264,9 +265,15 @@ impl<'a> InitialSyncRunner<'a> {
                 report
             } else if resync_sweep_is_safe(stamped, server_count) {
                 self.persist_resync_sweep_skip(&sync_state, None)?;
-                let swept = tracks
-                    .sweep_resync_orphans(&self.server_id, &self.library_scope, gen)
-                    .map_err(SyncError::Storage)?;
+                // The sweep reads every live row of the server four times in one
+                // write transaction. With no orphans it would change nothing.
+                let swept = if counts.orphans() > 0 {
+                    tracks
+                        .sweep_resync_orphans(&self.server_id, &self.library_scope, gen)
+                        .map_err(SyncError::Storage)?
+                } else {
+                    0
+                };
                 TombstoneReport {
                     checked: swept,
                     deleted: swept,

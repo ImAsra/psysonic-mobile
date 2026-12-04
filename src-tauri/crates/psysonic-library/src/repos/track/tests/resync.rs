@@ -14,6 +14,42 @@ fn count_resync_generation_counts_only_live_rows_of_that_run() {
 }
 
 #[test]
+fn resync_generation_counts_report_live_rows_and_orphans() {
+    let store = LibraryStore::open_in_memory();
+    let repo = TrackRepository::new(&store);
+    repo.upsert_batch_initial_ingest_timed(&[row("s1", "a", "A"), row("s1", "b", "B")], Some(2))
+        .unwrap();
+    repo.upsert_batch_initial_ingest_timed(&[row("s1", "old", "Old")], Some(1))
+        .unwrap();
+
+    let counts = repo.resync_generation_counts("s1", "", 2).unwrap();
+    assert_eq!(
+        counts,
+        ResyncGenerationCounts {
+            live: 3,
+            stamped: 2
+        }
+    );
+    assert_eq!(counts.orphans(), 1);
+
+    repo.upsert_batch_initial_ingest_timed(&[row("s1", "old", "Old")], Some(2))
+        .unwrap();
+    let counts = repo.resync_generation_counts("s1", "", 2).unwrap();
+    assert_eq!(
+        counts.orphans(),
+        0,
+        "nothing left for the sweep: {counts:?}"
+    );
+}
+
+#[test]
+fn next_resync_gen_differs_from_counter_generations() {
+    // Earlier releases stamped 1, 2, 3, …; a fresh generation must never equal one of
+    // them, or rows of an old run would count as re-stamped.
+    assert!(TrackRepository::next_resync_gen() > 1_000_000);
+}
+
+#[test]
 fn tombstone_albums_batches_live_rows_and_stale_projection_cleanup() {
     let store = LibraryStore::open_in_memory();
     let repo = TrackRepository::new(&store);

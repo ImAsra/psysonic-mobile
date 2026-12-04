@@ -5,26 +5,31 @@ use rusqlite::{params, params_from_iter};
 
 use super::TrackRepository;
 
+/// Live rows of a resync scope and how many of them the run re-stamped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResyncGenerationCounts {
+    pub live: i64,
+    pub stamped: i64,
+}
+
+impl ResyncGenerationCounts {
+    /// Live rows the run did not re-stamp: what the orphan sweep would retire.
+    pub fn orphans(self) -> i64 {
+        self.live - self.stamped
+    }
+}
+
 impl TrackRepository<'_> {
-    /// Next generation stamp for a full-resync orphan sweep. Empty scope is
-    /// server-wide; a non-empty scope is isolated to that library.
-    pub fn next_resync_gen(&self, server_id: &str, library_scope: &str) -> Result<i64, String> {
-        self.store.with_conn("track.next_resync_gen", |c| {
-            if library_scope.is_empty() {
-                c.query_row(
-                    "SELECT COALESCE(MAX(resync_gen), 0) + 1 FROM track WHERE server_id = ?1",
-                    params![server_id],
-                    |r| r.get(0),
-                )
-            } else {
-                c.query_row(
-                    "SELECT COALESCE(MAX(resync_gen), 0) + 1 FROM track \
-                     WHERE server_id = ?1 AND library_id = ?2",
-                    params![server_id, library_scope],
-                    |r| r.get(0),
-                )
-            }
-        })
+    /// Generation stamp for a full-resync orphan sweep: the start time in
+    /// milliseconds. Generations are only ever compared for equality, so the
+    /// stamp just has to differ from every generation already on a row. Earlier
+    /// stamps are older times or the small counters of earlier releases.
+    ///
+    /// It used to be `MAX(resync_gen) + 1` over the server's tracks: no index
+    /// holds `resync_gen`, so that read every row of the server under the write
+    /// lock at the start of each resync.
+    pub fn next_resync_gen() -> i64 {
+        now_unix_ms().max(1)
     }
 
     /// Retire confirmed-gone physical albums in one transaction.
@@ -158,24 +163,41 @@ impl TrackRepository<'_> {
         library_scope: &str,
         resync_gen: i64,
     ) -> Result<i64, String> {
+        self.resync_generation_counts(server_id, library_scope, resync_gen)
+            .map(|counts| counts.stamped)
+    }
+
+    /// Live rows in scope and how many of them carry `resync_gen`, in one pass.
+    /// The difference is what the orphan sweep would soft-delete.
+    pub fn resync_generation_counts(
+        &self,
+        server_id: &str,
+        library_scope: &str,
+        resync_gen: i64,
+    ) -> Result<ResyncGenerationCounts, String> {
         // Read connection: IS-6 runs this after every ingest batch has been
         // committed, so a reader sees the whole run — and the writer, which on a
         // large resync has just spent minutes under load, is left alone.
+        let counts = |row: &rusqlite::Row<'_>| {
+            Ok(ResyncGenerationCounts {
+                live: row.get(0)?,
+                stamped: row.get(1)?,
+            })
+        };
         self.store.with_read_conn(|c| {
             if library_scope.is_empty() {
                 c.query_row(
-                    "SELECT COUNT(*) FROM track \
-                     WHERE server_id = ?1 AND deleted = 0 AND COALESCE(resync_gen, 0) = ?2",
+                    "SELECT COUNT(*), COALESCE(SUM(COALESCE(resync_gen, 0) = ?2), 0) FROM track \
+                     WHERE server_id = ?1 AND deleted = 0",
                     params![server_id, resync_gen],
-                    |row| row.get(0),
+                    counts,
                 )
             } else {
                 c.query_row(
-                    "SELECT COUNT(*) FROM track \
-                     WHERE server_id = ?1 AND library_id = ?2 AND deleted = 0 \
-                       AND COALESCE(resync_gen, 0) = ?3",
+                    "SELECT COUNT(*), COALESCE(SUM(COALESCE(resync_gen, 0) = ?3), 0) FROM track \
+                     WHERE server_id = ?1 AND library_id = ?2 AND deleted = 0",
                     params![server_id, library_scope, resync_gen],
-                    |row| row.get(0),
+                    counts,
                 )
             }
         })
