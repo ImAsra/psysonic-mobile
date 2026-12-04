@@ -22,6 +22,15 @@ fn album_summary_version(album: &AlbumSummary) -> Option<&str> {
         })
 }
 
+/// Live tracks of some albums that are already in library `?1` (`?2` = server,
+/// `{albums}` = the album id placeholders). `deleted = 0` keeps the lookup on the partial
+/// album indexes (all `WHERE deleted = 0`); without it SQLite scans every track of the
+/// server, which held the write lock for over a minute per page on a TV box. Tagging
+/// only changes live rows, so the filter drops nothing it just tagged.
+pub(crate) const TAGGED_TRACKS_OF_ALBUMS_SQL: &str =
+    "SELECT id FROM track WHERE server_id = ?2 AND deleted = 0 \
+     AND album_id IN ({albums}) AND library_id = ?1";
+
 fn normalize_page_tag_versions(
     tx: &Transaction<'_>,
     server_id: &str,
@@ -408,13 +417,15 @@ impl TrackRepository<'_> {
                     params.extend(changed_album_ids.iter().cloned().map(Into::into));
                     let n = tx.execute(&sql, params_from_iter(params.iter()))?;
                     total += n as u64;
+                    let tagged_sql =
+                        TAGGED_TRACKS_OF_ALBUMS_SQL.replace("{albums}", &changed_placeholders);
                     tx.execute(
                         &format!(
                             "UPDATE track_genre SET library_id = ?1 \
                          WHERE server_id = ?2 AND track_id IN ( \
-                            SELECT id FROM track WHERE server_id = ?2 \
-                              AND album_id IN ({changed_placeholders}) AND library_id = ?1 \
-                         ) AND COALESCE(library_id, '') != ?1"
+                            {tagged} \
+                         ) AND COALESCE(library_id, '') != ?1",
+                            tagged = tagged_sql
                         ),
                         params_from_iter(params.iter()),
                     )?;
@@ -422,9 +433,9 @@ impl TrackRepository<'_> {
                         &format!(
                             "UPDATE track_mood SET library_id = ?1 \
                             WHERE server_id = ?2 AND track_id IN ( \
-                                SELECT id FROM track WHERE server_id = ?2 \
-                                  AND album_id IN ({changed_placeholders}) AND library_id = ?1 \
-                            ) AND COALESCE(library_id, '') != ?1"
+                                {tagged} \
+                            ) AND COALESCE(library_id, '') != ?1",
+                            tagged = tagged_sql
                         ),
                         params_from_iter(params.iter()),
                     )?;
@@ -432,9 +443,9 @@ impl TrackRepository<'_> {
                         &format!(
                             "UPDATE track_label SET library_id = ?1 \
                             WHERE server_id = ?2 AND track_id IN ( \
-                                SELECT id FROM track WHERE server_id = ?2 \
-                                  AND album_id IN ({changed_placeholders}) AND library_id = ?1 \
-                            ) AND COALESCE(library_id, '') != ?1"
+                                {tagged} \
+                            ) AND COALESCE(library_id, '') != ?1",
+                            tagged = tagged_sql
                         ),
                         params_from_iter(params.iter()),
                     )?;

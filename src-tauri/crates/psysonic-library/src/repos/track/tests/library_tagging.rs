@@ -759,3 +759,41 @@ fn count_untagged_tracks_excludes_deleted_and_populated_rows() {
     repo.upsert_batch(&[tagged, empty, deleted]).unwrap();
     assert_eq!(repo.count_untagged_tracks("s1").unwrap(), 1);
 }
+
+/// Regression (04.12.2026, TV box): without `deleted = 0` these lookups could not use the
+/// partial album indexes and scanned every track of the server, holding the write lock for
+/// over a minute per album-list page.
+#[test]
+fn tag_pass_album_lookups_use_the_album_indexes() {
+    let store = LibraryStore::open_in_memory();
+    let albums = "?3, ?4";
+    let plans = [
+        super::super::library_tagging::TAGGED_TRACKS_OF_ALBUMS_SQL.replace("{albums}", albums),
+        crate::identity::LIVE_TRACKS_OF_ALBUMS_SQL
+            .replace("server_id = ?", "server_id = ?2")
+            .replace("{albums}", albums)
+            + " AND ?1 IS NOT NULL",
+    ];
+    for sql in plans {
+        let detail: Vec<String> = store
+            .with_read_conn(|conn| {
+                let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
+                let rows = stmt
+                    .query_map(params!["1", "s1", "al1", "al2"], |row| {
+                        row.get::<_, String>(3)
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                Ok(rows)
+            })
+            .unwrap();
+        let plan = detail.join(" / ");
+        assert!(
+            plan.contains("idx_track_album") || plan.contains("idx_track_library_album"),
+            "album lookup must use an album index: {plan}"
+        );
+        assert!(
+            !plan.contains("SCAN track"),
+            "album lookup must not scan: {plan}"
+        );
+    }
+}
