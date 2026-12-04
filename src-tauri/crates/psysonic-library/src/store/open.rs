@@ -48,15 +48,16 @@ impl LibraryStore {
         if let Some(parent) = db_path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        Self::open_file(&db_path, migration_write_barrier)
+        Self::open_file(&db_path, migration_write_barrier, OpenRepair::Deferred)
     }
 
     fn open_file(
         db_path: &Path,
         migration_write_barrier: Arc<psysonic_core::migration_write_barrier::MigrationWriteBarrier>,
+        repair: OpenRepair,
     ) -> Result<Self, String> {
         let (write_conn, read_conn, mainstage_read_conn, scope_detail_read_conn) =
-            open_database_connections(db_path).map_err(|e| e.to_string())?;
+            open_database_connections_with(db_path, repair).map_err(|e| e.to_string())?;
         Ok(Self {
             write_conn: Mutex::new(write_conn),
             read_conn: Mutex::new(read_conn),
@@ -75,7 +76,8 @@ impl LibraryStore {
     pub fn open_staged_path(db_path: &Path) -> Result<Self, String> {
         let write_conn = Connection::open(db_path).map_err(|error| error.to_string())?;
         configure_write_connection(&write_conn).map_err(|error| error.to_string())?;
-        prepare_write_connection_for_open(&write_conn).map_err(|error| error.to_string())?;
+        prepare_write_connection_for_open(&write_conn, OpenRepair::Inline)
+            .map_err(|error| error.to_string())?;
 
         let read_conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(|error| error.to_string())?;
@@ -115,7 +117,77 @@ impl LibraryStore {
     /// Open a production library DB file (read/write) — for local perf probes in tests.
     #[cfg(test)]
     pub fn open_path_for_test(db_path: &std::path::Path) -> Result<Self, String> {
-        Self::open_file(db_path, Arc::new(Default::default()))
+        Self::open_file(db_path, Arc::new(Default::default()), OpenRepair::Inline)
+    }
+
+    /// Same as the app-start open: an interrupted bulk ingest is not repaired
+    /// inline; call [`Self::repair_suspended_bulk_schema`] afterwards.
+    #[cfg(test)]
+    pub fn open_path_deferring_repair_for_test(db_path: &std::path::Path) -> Result<Self, String> {
+        Self::open_file(db_path, Arc::new(Default::default()), OpenRepair::Deferred)
+    }
+
+    /// Start [`Self::repair_suspended_bulk_schema`] on its own thread.
+    pub fn spawn_deferred_open_repair(self: &Arc<Self>) {
+        let store = Arc::clone(self);
+        let spawned = std::thread::Builder::new()
+            .name("library-open-repair".into())
+            .spawn(move || {
+                if let Err(e) = store.repair_suspended_bulk_schema() {
+                    crate::app_eprintln!("[library-db] deferred open repair failed: {e}");
+                }
+            });
+        if let Err(e) = spawned {
+            crate::app_eprintln!("[library-db] deferred open repair not started: {e}");
+        }
+    }
+
+    /// Rebuild what an interrupted first bulk ingest left suspended: each
+    /// secondary `track` index in its own write, then planner stats, then FTS.
+    /// The write lock is released between steps, and a bulk ingest that starts
+    /// meanwhile takes over (its finalize restores the same objects).
+    pub fn repair_suspended_bulk_schema(&self) -> Result<(), String> {
+        let (missing, fts_missing) = self.with_conn("store.open_repair.inspect", |conn| {
+            Ok((
+                crate::bulk_ingest::missing_track_secondary_indexes(conn)?,
+                !crate::track_fts::missing_track_fts_triggers(conn)?.is_empty(),
+            ))
+        })?;
+        if missing.is_empty() && !fts_missing {
+            return Ok(());
+        }
+        let start = std::time::Instant::now();
+        let refresh_stats = !missing.is_empty();
+        for name in missing {
+            let built = self.with_conn_mut("store.open_repair.index", |conn| {
+                if self.bulk_ingest_active() {
+                    return Ok(false);
+                }
+                crate::bulk_ingest::restore_track_secondary_index(conn, name)?;
+                Ok(true)
+            })?;
+            if !built {
+                return Ok(());
+            }
+        }
+        let finished = self.with_conn_mut("store.open_repair.finish", |conn| {
+            if self.bulk_ingest_active() {
+                return Ok(false);
+            }
+            if refresh_stats {
+                crate::bulk_ingest::refresh_track_planner_stats(conn)?;
+            }
+            crate::track_fts::ensure_track_fts_triggers(conn)?;
+            Ok(true)
+        })?;
+        if finished {
+            self.checkpoint_wal("store.open_repair.checkpoint")?;
+            crate::app_eprintln!(
+                "[library-db] deferred open repair done in {} ms",
+                start.elapsed().as_millis()
+            );
+        }
+        Ok(())
     }
 
     /// Build an in-memory DB with the production schema applied.
@@ -124,7 +196,8 @@ impl LibraryStore {
         let cluster_uri = in_memory_cluster_uri();
         let write_conn = Connection::open(&uri).expect("in-memory write connection");
         configure_write_connection(&write_conn).expect("write pragmas");
-        prepare_write_connection_for_open(&write_conn).expect("schema migration");
+        prepare_write_connection_for_open(&write_conn, OpenRepair::Inline)
+            .expect("schema migration");
         crate::identity::attach_cluster_write_memory(&write_conn, &cluster_uri)
             .expect("cluster attach write");
         let read_conn = Connection::open(&uri).expect("in-memory read connection");
@@ -264,14 +337,32 @@ pub(super) fn checkpoint_wal_conn(conn: &Connection, op: &str) -> rusqlite::Resu
     Ok(())
 }
 
+/// How an open treats objects a killed bulk ingest left suspended.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OpenRepair {
+    /// Rebuild them before the open returns.
+    Inline,
+    /// Leave them for [`LibraryStore::repair_suspended_bulk_schema`]: on a large
+    /// library the rebuild takes minutes, and the app-start open runs before
+    /// the UI gets any answer.
+    Deferred,
+}
+
 /// Open write + read handles after migrations, one-time repairs, WAL checkpoint,
 /// and cluster identity DB attach.
 pub(super) fn open_database_connections(
     db_path: &Path,
 ) -> rusqlite::Result<(Connection, Connection, Connection, Connection)> {
+    open_database_connections_with(db_path, OpenRepair::Inline)
+}
+
+fn open_database_connections_with(
+    db_path: &Path,
+    repair: OpenRepair,
+) -> rusqlite::Result<(Connection, Connection, Connection, Connection)> {
     let write_conn = Connection::open(db_path)?;
     configure_write_connection(&write_conn)?;
-    prepare_write_connection_for_open(&write_conn)?;
+    prepare_write_connection_for_open(&write_conn, repair)?;
 
     let read_conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     configure_read_connection(&read_conn)?;
@@ -310,7 +401,10 @@ pub(super) fn open_database_connections(
     ))
 }
 
-fn prepare_write_connection_for_open(conn: &Connection) -> rusqlite::Result<()> {
+fn prepare_write_connection_for_open(
+    conn: &Connection,
+    repair: OpenRepair,
+) -> rusqlite::Result<()> {
     run_migrations(conn)?;
     ensure_additive_schema(conn)?;
     maybe_reconcile_artist_name_sort(conn)?;
@@ -325,8 +419,15 @@ fn prepare_write_connection_for_open(conn: &Connection) -> rusqlite::Result<()> 
     ensure_entity_user_rating_schema(conn)?;
     ensure_scope_browse_projection_schema(conn)?;
     ensure_composer_browse_projection_schema(conn)?;
-    crate::bulk_ingest::ensure_track_secondary_indexes(conn)?;
-    crate::track_fts::ensure_track_fts_triggers(conn)?;
+    let defer_bulk_repair = repair == OpenRepair::Deferred
+        && (!crate::bulk_ingest::missing_track_secondary_indexes(conn)?.is_empty()
+            || !crate::track_fts::missing_track_fts_triggers(conn)?.is_empty());
+    if defer_bulk_repair {
+        crate::app_eprintln!("[library-db] interrupted bulk ingest: repair deferred past open");
+    } else {
+        crate::bulk_ingest::ensure_track_secondary_indexes(conn)?;
+        crate::track_fts::ensure_track_fts_triggers(conn)?;
+    }
     reconcile_ready_rows_with_ingest_cursors(conn)?;
     checkpoint_wal_conn(conn, "open")?;
     Ok(())
