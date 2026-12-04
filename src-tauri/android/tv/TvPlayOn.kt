@@ -1,0 +1,222 @@
+package dev.psysonic.player
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.LocalContentColor
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/** A player of the hub as the web side lists it (`tvHubPlayOn`). */
+data class TvPlayOnDevice(
+  val id: String,
+  val name: String,
+  val kind: String,
+  val active: Boolean,
+  val self: Boolean,
+  val castFrom: String?,
+  val blocked: Boolean,
+)
+
+/** "Wiedergeben auf": the hub's players, the playing one elsewhere, a handoff under way or failed. */
+data class TvPlayOn(
+  val connected: Boolean = false,
+  val devices: List<TvPlayOnDevice> = emptyList(),
+  val activeName: String? = null,
+  val transferTo: String? = null,
+  val failed: String? = null,
+)
+
+fun tvPlayOnOf(o: JSONObject?): TvPlayOn {
+  if (o == null) return TvPlayOn()
+  val list = o.optJSONArray("devices")
+  val devices = (0 until (list?.length() ?: 0)).mapNotNull { i ->
+    val d = list!!.optJSONObject(i) ?: return@mapNotNull null
+    TvPlayOnDevice(
+      id = d.optString("id"),
+      name = d.optString("name"),
+      kind = d.optString("kind"),
+      active = d.optBoolean("active"),
+      self = d.optBoolean("self"),
+      castFrom = d.optString("castFrom").takeIf { !d.isNull("castFrom") && it.isNotEmpty() },
+      blocked = d.optBoolean("blocked"),
+    )
+  }
+  val transfer = o.optJSONObject("transfer")
+  return TvPlayOn(
+    connected = o.optBoolean("connected"),
+    devices = devices,
+    activeName = o.optString("activeName").takeIf { !o.isNull("activeName") && it.isNotEmpty() },
+    transferTo = transfer?.optString("to")?.takeIf { it.isNotEmpty() },
+    failed = transfer?.optString("failed")?.takeIf { !transfer.isNull("failed") && it.isNotEmpty() },
+  )
+}
+
+private fun iconOf(d: TvPlayOnDevice) = when {
+  d.castFrom != null -> TvIconPaths.DeviceCast
+  d.kind == "tv" -> TvIconPaths.DeviceTv
+  d.kind == "phone" -> TvIconPaths.DevicePhone
+  else -> TvIconPaths.DeviceDesktop
+}
+
+/** The line under a device's name. */
+private fun noteOf(d: TvPlayOnDevice, state: TvPlayOn): String = when {
+  state.transferTo == d.id && state.failed != null -> TvText.playOnFailed(state.failed)
+  state.transferTo == d.id -> TvText.playOnSwitching
+  d.active -> if (d.self) TvText.playOnHere else TvText.playOnPlaying
+  d.blocked -> listOfNotNull(d.castFrom?.let(TvText::playOnCast), TvText.playOnOtherServer).joinToString(" · ")
+  d.castFrom != null -> TvText.playOnCast(d.castFrom)
+  else -> TvText.playOnReady
+}
+
+/**
+ * The sheet of the player's "Wiedergeben auf" button: the TV first, then the hub's other players.
+ * A pick hands playback over; once the hub names the device as the playing one, the sheet closes.
+ */
+@Composable
+fun TvPlayOnSheet(web: TvWeb, state: TvPlayOn, onClose: () -> Unit) {
+  val scope = rememberCoroutineScope()
+  val first = remember { FocusRequester() }
+  var picked by remember { mutableStateOf<String?>(null) }
+  BackHandler { onClose() }
+  LaunchedEffect(Unit) { focusWhenReady(first) }
+  // Done: the picked device plays now.
+  LaunchedEffect(state, picked) {
+    val id = picked ?: return@LaunchedEffect
+    if (state.transferTo == null && state.devices.any { it.id == id && it.active }) onClose()
+  }
+
+  Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().background(TvColors.Crust.copy(alpha = 0.6f)))
+    Column(
+      Modifier
+        .align(Alignment.CenterEnd)
+        .width(380.dp)
+        .fillMaxHeight()
+        .background(TvColors.Mantle)
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 22.dp, vertical = 30.dp)
+        .focusGroup(),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Text(TvText.playOn, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      Text(TvText.playOnDevices, fontSize = 14.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 8.dp))
+      val startAt = state.devices.indexOfFirst { !it.active && !it.blocked }.takeIf { it >= 0 } ?: 0
+      state.devices.forEachIndexed { i, d ->
+        TvPlayOnRow(
+          device = d,
+          note = noteOf(d, state),
+          busy = state.transferTo == d.id && state.failed == null,
+          modifier = if (i == startAt) Modifier.focusRequester(first) else Modifier,
+        ) {
+          if (d.blocked || d.active || state.transferTo != null && state.failed == null) return@TvPlayOnRow
+          picked = d.id
+          scope.launch { runCatching { web.call("hubTransfer", JSONObject().put("to", d.id)) } }
+        }
+      }
+      if (state.devices.none { !it.self }) {
+        Text(TvText.playOnNone, fontSize = 14.sp, color = TvColors.Subtext, modifier = Modifier.padding(top = 4.dp))
+      }
+    }
+  }
+}
+
+/** A small turning arc while a handoff runs (stands still when the system turns animations off). */
+@Composable
+private fun TvSpinner(color: androidx.compose.ui.graphics.Color) {
+  val turn by rememberInfiniteTransition(label = "spin").animateFloat(
+    initialValue = 0f,
+    targetValue = 360f,
+    animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+    label = "turn",
+  )
+  androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
+    drawArc(
+      color = color,
+      startAngle = turn,
+      sweepAngle = 270f,
+      useCenter = false,
+      style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
+    )
+  }
+}
+
+@Composable
+private fun TvPlayOnRow(device: TvPlayOnDevice, note: String, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
+  val shape = RoundedCornerShape(12.dp)
+  val name = if (device.self) TvText.playOnThisTv else device.name
+  Surface(
+    onClick = onClick,
+    // A device on another music server stays reachable for TalkBack, which reads why it cannot be picked.
+    modifier = modifier.fillMaxWidth().heightIn(min = 64.dp).alpha(if (device.blocked) 0.45f else 1f).semantics {
+      contentDescription = name
+      stateDescription = if (device.active) "${TvText.chosen}, $note" else note
+    },
+    shape = ClickableShape(12),
+    colors = TvFocus.colors(container = TvColors.Base),
+    border = TvFocus.border(shape),
+    scale = TvFocus.scale(),
+  ) {
+    val focusedLook = LocalContentColor.current == TvColors.Base
+    Row(
+      Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      TvIcon(iconOf(device), tint = if (focusedLook) TvColors.Base else TvColors.Subtext, size = 22.dp)
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(note, fontSize = 13.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = 2, overflow = TextOverflow.Ellipsis)
+      }
+      when {
+        busy -> TvSpinner(if (focusedLook) TvColors.Base else TvColors.Mauve)
+        device.active -> Box(
+          Modifier.size(22.dp).background(if (focusedLook) TvColors.MauveDeep else TvColors.Mauve, CircleShape),
+          contentAlignment = Alignment.Center,
+        ) { TvIcon(TvIconPaths.Check, tint = TvColors.Base, size = 14.dp) }
+      }
+    }
+  }
+}

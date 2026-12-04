@@ -10,6 +10,7 @@ import { dismissStartupSplash } from '@/app/startupSplash';
 import { installTvNativeBridge } from './tvNativeBridge';
 import { TvLyricsHost } from './TvLyricsHost';
 import { installTvAudioSync } from './tvAudioSettings';
+import { installTvHubLink } from './tvHubLink';
 
 /**
  * The web side of the Android TV build: no page, no player. The native TV screens own
@@ -29,9 +30,12 @@ export default function TvNativeApp() {
     const stopBridge = installTvNativeBridge();
     // The engine takes the playback settings from here: the TV has no web player to do it.
     const stopAudioSync = installTvAudioSync();
+    // The TV as a hub device once it is signed in to a hub (the app's hub client reads the web player).
+    const stopHubLink = installTvHubLink();
     return () => {
       stopBridge();
       stopAudioSync();
+      stopHubLink();
     };
   }, []);
 

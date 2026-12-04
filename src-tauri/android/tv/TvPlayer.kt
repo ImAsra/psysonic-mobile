@@ -63,6 +63,8 @@ object TvPlayer {
    * on the web side's store as on desktop; set by the home screen, which has the web side.
    */
   @Volatile var resumeSink: (suspend (String, JSONObject) -> Unit)? = null
+  /** Called before the queue plays (the home screen stops the internet radio there). */
+  @Volatile var beforePlay: (() -> Unit)? = null
   @Volatile private var source: Source? = null
   /** The list has played: leaving it leaves a point. */
   @Volatile private var qualified = false
@@ -190,6 +192,43 @@ object TvPlayer {
     playAt(_state.value.index, startSecs = startSecs)
   }
 
+  /** Songs at the end of the queue (the rest of a Lucky Mix while its first song plays). */
+  fun append(songs: List<TvSong>) {
+    if (songs.isEmpty()) return
+    _state.update { s ->
+      val known = s.queue.mapTo(HashSet()) { it.id }
+      s.copy(queue = s.queue + songs.filter { known.add(it.id) })
+    }
+    syncSoon()
+  }
+
+  /** Songs right after the current one (a remote's "play next"). */
+  fun insertNext(songs: List<TvSong>) {
+    if (songs.isEmpty()) return
+    _state.update { s ->
+      if (s.queue.isEmpty()) return@update s
+      val at = (s.index + 1).coerceIn(0, s.queue.size)
+      s.copy(queue = s.queue.take(at) + songs + s.queue.drop(at))
+    }
+    syncSoon()
+  }
+
+  /**
+   * The queue and position to the server right now, for a handoff (`yield`). False when it
+   * could not be saved, also for a queue that mixes servers (the other server's ids would be lost).
+   */
+  suspend fun saveQueueNow(): Boolean {
+    val server = server ?: return false
+    val s = _state.value
+    if (s.queue.isEmpty()) return false
+    if (s.queue.any { it.serverId != null && it.serverId != server.id }) return false
+    syncJob?.cancel()
+    lastSync = System.currentTimeMillis()
+    return runCatching {
+      TvSubsonic.savePlayQueue(server, s.queue.map { it.id }, s.current?.id, (s.position * 1000).toLong())
+    }.isSuccess
+  }
+
   /**
    * The queue another device left on the server (`getPlayQueue`), loaded paused at its position
    * when nothing plays here; Play starts it from there. Same queue as here: left alone.
@@ -230,6 +269,8 @@ object TvPlayer {
       val server = server ?: return@launch
       val s = _state.value
       if (prepared) return@launch
+      // Songs of another server mixed in: that server's ids mean nothing to this one.
+      if (s.queue.any { it.serverId != null && it.serverId != server.id }) return@launch
       lastSync = System.currentTimeMillis()
       runCatching {
         TvSubsonic.savePlayQueue(server, s.queue.map { it.id }, s.current?.id, (s.position * 1000).toLong())
@@ -281,6 +322,7 @@ object TvPlayer {
     val server = server ?: return
     val song = _state.value.queue.getOrNull(index) ?: return
     prepared = false
+    beforePlay?.invoke()
     chained = -1
     plan = null
     planAsked = -1
@@ -289,7 +331,7 @@ object TvPlayer {
     setSuppress(false)
     _state.update { it.copy(index = index, position = startSecs, duration = song.duration, buffering = true) }
     val args = withAnalysis(withGain(JSONObject(), index), index)
-      .put("url", TvSubsonic.streamUrl(server, song))
+      .put("url", TvSubsonic.streamUrl(server.forItem(song.serverId), song))
       .put("duration", song.duration)
       .put("suffix", song.suffix ?: JSONObject.NULL)
       .put("manual", manual)
@@ -326,7 +368,7 @@ object TvPlayer {
     if (preloaded != next && remaining < preloadAt) {
       preloaded = next
       val args = withAnalysis(JSONObject(), next)
-        .put("url", TvSubsonic.streamUrl(server, nextSong))
+        .put("url", TvSubsonic.streamUrl(server.forItem(nextSong.serverId), nextSong))
         .put("duration", nextSong.duration)
       scope.launch { runCatching { TvCore.call("preload", args) } }
     }
@@ -405,7 +447,7 @@ object TvPlayer {
         TvCore.call(
           "chain",
           withAnalysis(withGain(JSONObject(), next), next)
-            .put("url", TvSubsonic.streamUrl(server, song))
+            .put("url", TvSubsonic.streamUrl(server.forItem(song.serverId), song))
             .put("duration", song.duration),
         )
       }.onFailure { chained = -1 }
@@ -446,6 +488,7 @@ object TvPlayer {
       playAt(s.index, startSecs = s.position)
       return
     }
+    if (!s.playing) beforePlay?.invoke()
     scope.launch {
       runCatching { TvCore.call(if (s.playing) "pause" else "resume", JSONObject()) }
         .onSuccess { _state.update { it.copy(playing = !s.playing) } }

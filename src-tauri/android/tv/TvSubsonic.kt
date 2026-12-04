@@ -19,7 +19,25 @@ data class TvAlbum(
   val artistId: String? = null,
   val year: Int? = null,
   val starred: Boolean = false,
-)
+  /** The server it comes from when several are browsed; null = the active one. */
+  val serverId: String? = null,
+) {
+  /** Unique across servers (ids of two servers can match). */
+  val key get() = "${serverId.orEmpty()}:$id"
+}
+
+/** The saved servers by id (the sign-in state), for items that carry another server's id. */
+object TvServers {
+  @Volatile var byId: Map<String, TvServer> = emptyMap()
+}
+
+/** The server an item comes from: its own when it carries one, else this one. */
+fun TvServer.forItem(serverId: String?): TvServer =
+  serverId?.takeIf { it != id }?.let { TvServers.byId[it] } ?: this
+
+data class TvGenre(val name: String, val songCount: Int, val albumCount: Int)
+
+data class TvStation(val id: String, val name: String, val streamUrl: String, val homePage: String?, val coverArt: String?)
 
 data class TvSong(
   val id: String,
@@ -36,6 +54,8 @@ data class TvSong(
   val gainTrack: Double? = null,
   val gainAlbum: Double? = null,
   val gainPeak: Double? = null,
+  /** The server it streams from when it is not the queue's; null = the queue's. */
+  val serverId: String? = null,
 )
 
 /**
@@ -61,6 +81,24 @@ object TvSubsonic {
     (if (server.url.startsWith("http")) server.url else "http://${server.url}").trimEnd('/')
 
   private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
+
+  /**
+   * The libraries browsed per server (the source panel); missing or empty = all. Lists ask
+   * the server for these only, as desktop does with `musicFolderId`.
+   */
+  @Volatile var folders: Map<String, List<String>> = emptyMap()
+
+  /**
+   * The servers browsed (source panel), the active one first. With more than one, the lists
+   * below ask each and merge the answers; items carry their server.
+   */
+  @Volatile var browsed: List<TvServer> = emptyList()
+
+  private fun fanOut(server: TvServer): List<TvServer> =
+    browsed.takeIf { list -> list.size > 1 && list.any { it.id == server.id } } ?: listOf(server)
+
+  private fun folderQuery(server: TvServer, only: List<String>? = null): String =
+    (only ?: folders[server.id].orEmpty()).joinToString("") { "&musicFolderId=${enc(it)}" }
 
   private suspend fun get(server: TvServer, method: String, query: String): JSONObject = withContext(Dispatchers.IO) {
     val conn = URL("${base(server)}/rest/$method?$query&f=json&${auth(server)}").openConnection() as HttpURLConnection
@@ -113,9 +151,66 @@ object TvSubsonic {
     return Triple(songsOf(q.optJSONArray("entry")), q.optString("current").ifEmpty { null }, q.optLong("position", 0L))
   }
 
-  /** `type`: newest, recent, frequent, random, starred … (`getAlbumList2`). */
-  suspend fun albumList(server: TvServer, type: String, size: Int = 20, offset: Int = 0): List<TvAlbum> {
-    val reply = get(server, "getAlbumList2", "type=${enc(type)}&size=$size&offset=$offset")
+  /**
+   * `type`: newest, recent, frequent, random, starred … (`getAlbumList2`). Several servers: the
+   * pages merge (A–Z by name, the rankings in turns), [offset] continues the merged list.
+   */
+  suspend fun albumList(server: TvServer, type: String, size: Int = 20, offset: Int = 0, genre: String? = null): List<TvAlbum> {
+    val servers = fanOut(server)
+    if (servers.size == 1) return albumListOne(server, type, size, offset, genre)
+    val key = "$type|${genre.orEmpty()}|${servers.joinToString(",") { it.id }}|${folders.hashCode()}"
+    val pager = synchronized(pagers) {
+      pagers[key]?.takeIf { offset > 0 && it.emitted == offset }
+        ?: AlbumPager(servers, type, genre).also { pagers[key] = it }
+    }
+    if (pager.emitted < offset) pager.next(offset - pager.emitted)
+    return pager.next(size)
+  }
+
+  private val pagers = HashMap<String, AlbumPager>()
+
+  /** Merges several servers' album lists; each server is asked page by page as needed. */
+  private class AlbumPager(val servers: List<TvServer>, val type: String, val genre: String?) {
+    private val sorted = type.startsWith("alphabetical")
+    private val buffers = servers.associate { it.id to ArrayDeque<TvAlbum>() }
+    private val offsets = servers.associate { it.id to 0 }.toMutableMap()
+    private val done = HashSet<String>()
+    private var turn = 0
+    @Volatile var emitted = 0
+
+    private suspend fun fill(server: TvServer, chunk: Int) {
+      val buffer = buffers.getValue(server.id)
+      if (server.id in done || buffer.isNotEmpty()) return
+      val page = runCatching { albumListOne(server, type, chunk, offsets.getValue(server.id), genre) }.getOrDefault(emptyList())
+      offsets[server.id] = offsets.getValue(server.id) + page.size
+      // A short page is the end; random lists are one batch each.
+      if (page.size < chunk || type == "random") done += server.id
+      buffer.addAll(page)
+    }
+
+    suspend fun next(n: Int): List<TvAlbum> {
+      val out = ArrayList<TvAlbum>(n)
+      val chunk = n.coerceIn(20, 100)
+      while (out.size < n) {
+        for (s in servers) fill(s, chunk)
+        val ready = servers.filter { buffers.getValue(it.id).isNotEmpty() }
+        if (ready.isEmpty()) break
+        val pick = if (sorted) {
+          ready.minBy { tvSortKey(buffers.getValue(it.id).first().name) }
+        } else {
+          ready[turn++ % ready.size]
+        }
+        out += buffers.getValue(pick.id).removeFirst()
+      }
+      emitted += out.size
+      return out
+    }
+  }
+
+  private suspend fun albumListOne(server: TvServer, type: String, size: Int, offset: Int, genre: String?): List<TvAlbum> {
+    val tag = server.id.takeIf { browsed.size > 1 }
+    val extra = if (genre != null) "&genre=${enc(genre)}" else ""
+    val reply = get(server, "getAlbumList2", "type=${enc(type)}&size=$size&offset=$offset$extra${folderQuery(server)}")
     val list = reply.optJSONObject("albumList2")?.optJSONArray("album") ?: return emptyList()
     return List(list.length()) { i ->
       val a = list.getJSONObject(i)
@@ -126,13 +221,36 @@ object TvSubsonic {
         coverArt = a.optString("coverArt").ifEmpty { null },
         songCount = a.optInt("songCount"),
         duration = a.optDouble("duration", 0.0),
+        serverId = tag,
       )
     }
   }
 
-  /** All artists A–Z in one answer (`getArtists`, already sorted by the server's index). */
+  /** All artists A–Z (`getArtists`); several servers merged back into A–Z, each with its server. */
   suspend fun artists(server: TvServer): List<TvArtist> {
-    val indexes = get(server, "getArtists", "").optJSONObject("artists")?.optJSONArray("index") ?: return emptyList()
+    val servers = fanOut(server)
+    if (servers.size == 1) return artistsOne(server)
+    return servers.flatMap { s -> runCatching { artistsOne(s) }.getOrDefault(emptyList()).map { it.copy(serverId = s.id) } }
+      .sortedWith(compareBy({ TvAlphabet.indexOf(it.letter) }, { it.name.lowercase() }))
+  }
+
+  private suspend fun artistsOne(server: TvServer): List<TvArtist> {
+    // Several libraries: one answer each, merged (many servers ignore a repeated id here, as
+    // desktop notes), back in A–Z order.
+    val picked = folders[server.id].orEmpty()
+    if (picked.size > 1) {
+      val seen = HashSet<String>()
+      return picked.flatMap { artistsIn(server, listOf(it)) }
+        .filter { seen.add(it.id) }
+        .sortedWith(compareBy({ TvAlphabet.indexOf(it.letter) }, { it.name.lowercase() }))
+    }
+    return artistsIn(server, picked)
+  }
+
+  private suspend fun artistsIn(server: TvServer, only: List<String>): List<TvArtist> {
+    val root = get(server, "getArtists", folderQuery(server, only).removePrefix("&")).optJSONObject("artists")
+    val indexes = root?.optJSONArray("index") ?: return emptyList()
+    val articles = root.optString("ignoredArticles").ifEmpty { null }
     val out = ArrayList<TvArtist>()
     for (i in 0 until indexes.length()) {
       val list = indexes.getJSONObject(i).optJSONArray("artist") ?: continue
@@ -144,6 +262,7 @@ object TvSubsonic {
             name = a.optString("name"),
             coverArt = a.optString("coverArt").ifEmpty { null },
             albumCount = a.optInt("albumCount"),
+            letter = tvArtistBucket(a.optString("name"), articles),
           ),
         )
       }
@@ -170,6 +289,51 @@ object TvSubsonic {
         gainPeak = s.optJSONObject("replayGain")?.takeIf { it.has("trackPeak") }?.optDouble("trackPeak"),
       )
     }
+
+  /** The genres with their song and album counts (`getGenres`); several servers added up by name. */
+  suspend fun genres(server: TvServer): List<TvGenre> {
+    val servers = fanOut(server)
+    if (servers.size == 1) return genresOne(server)
+    return servers.flatMap { runCatching { genresOne(it) }.getOrDefault(emptyList()) }
+      .groupBy { it.name }
+      .map { (name, list) -> TvGenre(name, list.sumOf { it.songCount }, list.sumOf { it.albumCount }) }
+  }
+
+  private suspend fun genresOne(server: TvServer): List<TvGenre> {
+    val list = get(server, "getGenres", "").optJSONObject("genres")?.optJSONArray("genre") ?: return emptyList()
+    return List(list.length()) { i ->
+      val g = list.getJSONObject(i)
+      TvGenre(g.optString("value"), g.optInt("songCount"), g.optInt("albumCount"))
+    }.filter { it.name.isNotBlank() && it.songCount > 0 }
+  }
+
+  /** Up to [count] songs of a genre, in the server's order (`getSongsByGenre`, desktop caps at 500). */
+  suspend fun songsByGenre(server: TvServer, genre: String, count: Int = 500): List<TvSong> {
+    val servers = fanOut(server)
+    if (servers.size == 1) return songsByGenreOne(server, genre, count)
+    return servers.flatMap { s ->
+      runCatching { songsByGenreOne(s, genre, count) }.getOrDefault(emptyList()).map { it.copy(serverId = s.id.takeIf { id -> id != server.id }) }
+    }.take(count)
+  }
+
+  private suspend fun songsByGenreOne(server: TvServer, genre: String, count: Int): List<TvSong> =
+    songsOf(get(server, "getSongsByGenre", "genre=${enc(genre)}&count=$count${folderQuery(server)}").optJSONObject("songsByGenre")?.optJSONArray("song"))
+
+  /** The server's internet radio stations (`getInternetRadioStations`). */
+  suspend fun radioStations(server: TvServer): List<TvStation> {
+    val list = get(server, "getInternetRadioStations", "").optJSONObject("internetRadioStations")
+      ?.optJSONArray("internetRadioStation") ?: return emptyList()
+    return List(list.length()) { i ->
+      val s = list.getJSONObject(i)
+      TvStation(
+        id = s.optString("id"),
+        name = s.optString("name").trim(),
+        streamUrl = s.optString("streamUrl").trim(),
+        homePage = s.optString("homePageUrl").ifEmpty { null },
+        coverArt = s.optString("coverArt").ifEmpty { null },
+      )
+    }.filter { it.streamUrl.isNotEmpty() }
+  }
 
   /** The server's popular songs of an artist (`getTopSongs`, from Last.fm on Navidrome). */
   suspend fun topSongs(server: TvServer, artist: String, count: Int): List<TvSong> =

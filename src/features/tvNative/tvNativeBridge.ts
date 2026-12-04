@@ -16,6 +16,12 @@ import { requestTvLyrics } from './tvLyricsRequest';
 import { setTvEq, setTvLevelling, setTvTransition, tvAudioSettings } from './tvAudioSettings';
 import { tvAutodjPlan, tvWaveform } from './tvAutodj';
 import { tvResumePoints, tvResumeRemove, tvResumeSave } from './tvResume';
+import { tvLuckyMixAvailable, tvLuckyMixFill, tvLuckyMixStart } from './tvLuckyMix';
+import { tvRadioPlay, tvRadioStop, tvRandomMix } from './tvMixPages';
+import { tvLibrarySync, tvLibrarySyncStatus } from './tvLibrarySync';
+import { tvHubCancel, tvHubPoll, tvHubSignOut, tvHubStart, tvHubState } from './tvHub';
+import { tvHubReport, tvHubTakeoverFailed, tvHubPlayOn, tvHubTransfer, tvHubYielded } from './tvHubLink';
+import { tvBrowsedServerIds, tvSourceAll, tvSourceServer, tvSourceState, tvSourceToggle } from './tvSource';
 import { runLocalLiveSearch, runNetworkLiveSearch } from '@/lib/library/liveSearchLocal';
 import { loadStarredFromAllLibraryIndexes, loadStarredFromAllServersOnline } from '@/features/offline';
 import { getPlaylistForServer, getPlaylistsForServer } from '@/lib/api/subsonicPlaylists';
@@ -32,6 +38,8 @@ import type { SubsonicAlbum, SubsonicArtist, SubsonicSong } from '@/lib/api/subs
 interface NativeHost {
   reply(id: string, json: string): void;
   changed(json: string): void;
+  /** A hub command for the native player (`tvHubLink.ts`). */
+  hub?(json: string): void;
 }
 
 declare global {
@@ -97,6 +105,11 @@ async function login(args: Args): Promise<{ ok: boolean }> {
   useAuthStore.getState().setSubsonicServerIdentity(serverId, identity);
   scheduleInstantMixProbeForServer(serverId, url, username, password, identity);
   void syncServerHttpContextForProfile(saved);
+  if (args.add === true && useAuthStore.getState().activeServerId) {
+    // Another server (source panel): it joins what the TV browses, the active one stays.
+    await tvSourceServer({ serverId, included: true });
+    return { ok: true };
+  }
   useAuthStore.getState().setActiveServer(serverId);
   useAuthStore.getState().setLoggedIn(true);
   return { ok: true };
@@ -121,6 +134,7 @@ function toTvSong(song: SubsonicSong) {
     gainTrack: song.replayGain?.trackGain ?? null,
     gainAlbum: song.replayGain?.albumGain ?? null,
     gainPeak: song.replayGain?.trackPeak ?? null,
+    serverId: song.serverId ?? null,
   };
 }
 
@@ -135,6 +149,7 @@ function toTvAlbum(album: SubsonicAlbum) {
     duration: album.duration ?? 0,
     year: album.originalYear ?? album.year ?? null,
     starred: !!album.starred,
+    serverId: album.serverId ?? null,
   };
 }
 
@@ -205,8 +220,26 @@ async function artist(args: Args) {
   };
 }
 
-function toTvArtist(artist: SubsonicArtist) {
-  return { id: artist.id, name: artist.name, coverArt: artist.coverArt ?? null, albumCount: artist.albumCount ?? 0 };
+function toTvArtist(artist: SubsonicArtist & { serverId?: string }) {
+  return {
+    id: artist.id,
+    name: artist.name,
+    coverArt: artist.coverArt ?? null,
+    albumCount: artist.albumCount ?? 0,
+    serverId: artist.serverId ?? null,
+  };
+}
+
+type TvFound = { artists?: SubsonicArtist[]; albums?: SubsonicAlbum[]; songs?: SubsonicSong[] };
+
+/** Marks every entry with the server it came from (several servers browsed). */
+function tagFound(found: TvFound | null, serverId: string): TvFound | null {
+  if (!found) return null;
+  return {
+    artists: (found.artists ?? []).map(a => ({ ...a, serverId })),
+    albums: (found.albums ?? []).map(a => ({ ...a, serverId })),
+    songs: (found.songs ?? []).map(s => ({ ...s, serverId })),
+  };
 }
 
 function toTvLists(r: { artists?: SubsonicArtist[]; albums?: SubsonicAlbum[]; songs?: SubsonicSong[] } | null) {
@@ -222,20 +255,29 @@ function toTvLists(r: { artists?: SubsonicArtist[]; albums?: SubsonicAlbum[]; so
  * answers in about 0.3 s, the local index search there takes 8 to 23 s on its weak CPU. The
  * index only steps in when the server cannot answer (offline).
  */
+async function searchOne(serverId: string, q: string): Promise<TvFound | null> {
+  const found = await runNetworkLiveSearch(q, undefined, serverId).catch(() => null);
+  return found ?? runLocalLiveSearch(serverId, q, { epoch: 0, isStale: () => false, suppressLog: true }).catch(() => null);
+}
+
+/** Search; with several servers browsed each is asked and the answers follow each other (as desktop). */
 async function search(args: Args) {
-  const serverId = serverOf(args);
   const q = String(args.q ?? '').trim();
   if (!q) return toTvLists(null);
-  let found = await runNetworkLiveSearch(q, undefined, serverId).catch(() => null);
-  if (!found) {
-    found = await runLocalLiveSearch(serverId, q, { epoch: 0, isStale: () => false, suppressLog: true }).catch(() => null);
-  }
-  return toTvLists(found);
+  const ids = tvBrowsedServerIds();
+  if (ids.length <= 1) return toTvLists(await searchOne(serverOf(args), q));
+  const all = await Promise.all(ids.map(async id => tagFound(await searchOne(id, q), id)));
+  return toTvLists({
+    artists: all.flatMap(f => f?.artists ?? []),
+    albums: all.flatMap(f => f?.albums ?? []),
+    songs: all.flatMap(f => f?.songs ?? []),
+  });
 }
 
 /** Favorites: the index snapshot, then the server's own list when it is reachable (as the favorites page). */
 async function starred(args: Args) {
-  const serverIds = [serverOf(args)];
+  const browsed = tvBrowsedServerIds();
+  const serverIds = browsed.length > 1 ? browsed : [serverOf(args)];
   try {
     return toTvLists(await loadStarredFromAllServersOnline(serverIds));
   } catch {
@@ -245,20 +287,28 @@ async function starred(args: Args) {
 
 /** The server's playlists, without Orbit's session lists. */
 async function playlists(args: Args) {
-  const list = await getPlaylistsForServer(serverOf(args));
-  return list.map(p => ({
-    id: p.id,
-    name: p.name,
-    songCount: p.songCount ?? 0,
-    duration: p.duration ?? 0,
-    coverArt: p.coverArt ?? null,
+  const browsed = tvBrowsedServerIds();
+  const ids = browsed.length > 1 ? browsed : [serverOf(args)];
+  const lists = await Promise.all(ids.map(async serverId => {
+    const list = await getPlaylistsForServer(serverId).catch(() => (ids.length > 1 ? [] : Promise.reject(new Error('playlists'))));
+    return list.map(p => ({
+      id: p.id,
+      name: p.name,
+      songCount: p.songCount ?? 0,
+      duration: p.duration ?? 0,
+      coverArt: p.coverArt ?? null,
+      serverId: ids.length > 1 ? serverId : null,
+    }));
   }));
+  return lists.flat();
 }
 
 /** One playlist's songs, in its order. */
 async function playlist(args: Args) {
-  const { songs } = await getPlaylistForServer(serverOf(args), String(args.playlistId ?? ''));
-  return songs.map(toTvSong);
+  const serverId = serverOf(args);
+  const { songs } = await getPlaylistForServer(serverId, String(args.playlistId ?? ''));
+  const tag = tvBrowsedServerIds().length > 1;
+  return songs.map(s => toTvSong(tag ? { ...s, serverId } : s));
 }
 
 /** Favorite on or off, through the web side so the index and the favorites follow. */
@@ -331,6 +381,18 @@ const handlers: Record<string, (args: Args) => unknown> = {
   setSongStarred,
   lyrics,
   settings,
+  librarySyncStatus: () => tvLibrarySyncStatus(),
+  librarySync: (args: Args) => tvLibrarySync(args),
+  hubState: () => tvHubState(),
+  hubStart: (args: Args) => tvHubStart(args),
+  hubPoll: () => tvHubPoll(),
+  hubCancel: () => tvHubCancel(),
+  hubSignOut: () => tvHubSignOut(),
+  hubReport: (args: Args) => tvHubReport(args),
+  hubYielded: (args: Args) => tvHubYielded(args),
+  hubTakeoverFailed: (args: Args) => tvHubTakeoverFailed(args),
+  hubPlayOn: () => tvHubPlayOn(),
+  hubTransfer: (args: Args) => tvHubTransfer(args),
   setLyricsSource,
   setTransition: (args: Args) => {
     setTvTransition(args);
@@ -353,6 +415,22 @@ const handlers: Record<string, (args: Args) => unknown> = {
   resumeSave: (args: Args) => tvResumeSave(args),
   resumeRemove: (args: Args) => tvResumeRemove(args),
   resumePoints: (args: Args) => tvResumePoints(args),
+  luckyMixAvailable: (args: Args) => tvLuckyMixAvailable(args),
+  luckyMixStart: async (args: Args) => {
+    const started = await tvLuckyMixStart(args).catch((err: unknown) => ({ failed: String(err) }));
+    return 'failed' in started ? started : { runId: started.runId, first: toTvSong(started.first) };
+  },
+  luckyMixFill: async (args: Args) => (await tvLuckyMixFill(args)).map(toTvSong),
+  randomMix: async (args: Args) => {
+    const mix = await tvRandomMix(args);
+    return { size: mix.size, songs: mix.songs.map(toTvSong) };
+  },
+  radioPlay: (args: Args) => tvRadioPlay(args),
+  radioStop: () => tvRadioStop(),
+  sourceState: () => tvSourceState(),
+  sourceToggle: (args: Args) => tvSourceToggle(args),
+  sourceAll: (args: Args) => tvSourceAll(args),
+  sourceServer: (args: Args) => tvSourceServer(args),
   logout,
 };
 

@@ -56,9 +56,17 @@ class TvWeb(private val webView: WebView) {
     pending.remove(id)?.complete(JSONObject(json))
   }
 
+  /** A command from the hub for the native player (`tvHubLink.ts`). */
+  @JavascriptInterface
+  fun hub(json: String) {
+    TvHubBridge.onCommand(json)
+  }
+
   @JavascriptInterface
   fun changed(json: String) {
-    _state.value = parseState(JSONObject(json))
+    val next = parseState(JSONObject(json))
+    TvServers.byId = next.servers.associateBy { it.id }
+    _state.value = next
   }
 
   /** Calls `name` on the web side; throws when it fails or does not answer in time. */

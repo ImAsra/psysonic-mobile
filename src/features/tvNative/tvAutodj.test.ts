@@ -52,19 +52,36 @@ describe('tvWaveform', () => {
 
   it('no analysis yet: null, the player keeps the plain line', async () => {
     mocks.waveform.mockResolvedValue(answer(null));
-    expect(await tvWaveform({ serverKey: 'srv', trackId: 'a', bars: 50 })).toBeNull();
+    expect(await tvWaveform({ serverKey: 'srv', trackId: 'a' })).toBeNull();
   });
 
-  it('a loud master still shows its shape: quiet parts low, the loudest bar full', async () => {
+  it('a loud master still shows its shape: quiet parts low, the loudest bin full', async () => {
     // Loud song swaying only between 180 and 200, with a quiet break in the middle.
     const loud = Array.from({ length: 500 }, (_, i) => (i >= 240 && i < 260 ? 40 : 190 + 10 * Math.sin(i / 30)));
     mocks.waveform.mockResolvedValue(answer(loud));
-    const bars = (await tvWaveform({ serverKey: 'srv', trackId: 'a', bars: 50 }))!;
-    expect(bars).toHaveLength(50);
-    expect(Math.max(...bars)).toBe(1);
-    expect(bars[24]).toBeLessThan(0.2);
-    // Spread: the loud bars no longer sit all at the same height.
-    const loudBars = bars.filter((_, i) => i < 23 || i > 26);
-    expect(Math.max(...loudBars) - Math.min(...loudBars)).toBeGreaterThan(0.3);
+    const fine = (await tvWaveform({ serverKey: 'srv', trackId: 'a' }))!;
+    expect(fine).toHaveLength(1000);
+    const outer = fine.slice(0, 500);
+    expect(Math.max(...outer)).toBe(1);
+    expect(outer[250]).toBeLessThan(0.2);
+    const loudPart = outer.filter((_, i) => i < 230 || i > 270);
+    expect(Math.max(...loudPart) - Math.min(...loudPart)).toBeGreaterThan(0.3);
+    // A single curve serves for both layers; the inner one stays inside the outer one.
+    expect(fine.slice(500).every((v, i) => v <= outer[i])).toBe(true);
+  });
+
+  it('v4 analysis: peaks make the outer layer, means the inner one, each over the whole song', async () => {
+    // Peaks: quiet first half, loud second half. Means: the opposite.
+    const peaks = Array.from({ length: 500 }, (_, i) => (i < 250 ? 30 : 220));
+    const means = Array.from({ length: 500 }, (_, i) => (i < 250 ? 200 : 10));
+    mocks.waveform.mockResolvedValue(answer([...peaks, ...means]));
+    const fine = (await tvWaveform({ serverKey: 'srv', trackId: 'a' }))!;
+    const outer = fine.slice(0, 500);
+    const inner = fine.slice(500);
+    expect(Math.max(...outer.slice(0, 250))).toBeLessThan(0.2);
+    expect(Math.min(...outer.slice(250))).toBe(1);
+    // The loud means of the first half are capped by its quiet peaks.
+    expect(inner.slice(0, 250).every((v, i) => v <= outer[i])).toBe(true);
+    expect(Math.max(...inner.slice(250))).toBeLessThan(0.15);
   });
 });

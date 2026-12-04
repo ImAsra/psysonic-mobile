@@ -103,7 +103,7 @@ describe('library calls', () => {
     const answer = await ask('albums', { serverId: 's1', offset: 60, size: 60 });
     expect(mocks.fetchAlbumBrowsePage).toHaveBeenCalledWith('s1', expect.any(Boolean), expect.objectContaining({ sort: 'alphabeticalByName' }), 60, 60);
     expect(answer.value).toEqual({
-      albums: [{ id: '1', name: 'Album 1', artist: 'Band', artistId: 'ar-1', coverArt: 'al-1', songCount: 9, duration: 2400, year: 1987, starred: true }],
+      albums: [{ id: '1', name: 'Album 1', artist: 'Band', artistId: 'ar-1', coverArt: 'al-1', songCount: 9, duration: 2400, year: 1987, starred: true, serverId: null }],
       hasMore: true,
     });
   });

@@ -1,0 +1,448 @@
+import { useAuthStore } from '@/store/authStore';
+import { useHubStore } from '@/features/hub/hubStore';
+import { toHubWsUrl } from '@/features/hub/hubAddress';
+import { currentServerKeys } from '@/features/hub/hubServerKeys';
+import { hubArtwork, hubBrowse, hubPlayableTracks, readHubBrowseRequest } from '@/features/hub/hubLibrary';
+import { MAX_HUB_FRAME_CHARS, readHubDevices, readHubFrame } from '@/features/hub/hubMessages';
+import { deviceCompatible } from '@/features/hub/compat';
+import type { Track } from '@/lib/media/trackTypes';
+
+/**
+ * The TV as a device of the hub (psysonic-hub docs/PROTOCOL.md). The app's own hub client
+ * reads the web player, which plays nothing on a TV; here the native player reports its
+ * state (`hubReport`) and gets the hub's commands through `PsysonicTvNative.hub`. The device
+ * token stays on this side and is never logged.
+ */
+
+const PROTOCOL = 1;
+const HEARTBEAT_MS = 5_000;
+const PING_MS = 25_000;
+const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
+/** Tracks before the current one in the queue window (as the app sends it). */
+const QUEUE_BEFORE = 20;
+const QUEUE_MAX = 300;
+
+type Args = Record<string, unknown>;
+type Send = (msg: Record<string, unknown>) => void;
+
+export interface TvHubTrack {
+  id: string;
+  title?: string;
+  artist?: string;
+  album?: string;
+  albumId?: string | null;
+  artistId?: string | null;
+  coverArt?: string | null;
+  durationSec?: number;
+}
+
+/** What the native player last reported. */
+interface Report {
+  track: TvHubTrack | null;
+  positionSec: number;
+  playing: boolean;
+  index: number;
+  queue: TvHubTrack[];
+}
+
+let report: Report = { track: null, positionSec: 0, playing: false, index: -1, queue: [] };
+let reportAt = 0;
+let sendFn: Send | null = null;
+let lastStateKey = '';
+let lastQueueJson = '';
+
+/** A device of the hub as "Wiedergeben auf" lists it (kinds the app's own list does not know). */
+export interface TvPlayOnDevice {
+  id: string;
+  name: string;
+  kind: string;
+  active: boolean;
+  castFrom?: string;
+  server?: string[];
+}
+
+/** How long a handoff may take before the list says it did not work. */
+const TRANSFER_TIMEOUT_MS = 15_000;
+
+let playOnDevices: TvPlayOnDevice[] = [];
+let connected = false;
+let transfer: { to: string; failed?: string } | null = null;
+let transferTimer: ReturnType<typeof setTimeout> | undefined;
+
+function readPlayOnDevices(raw: unknown): TvPlayOnDevice[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap(entry => {
+    if (!entry || typeof entry !== 'object') return [];
+    const d = entry as Record<string, unknown>;
+    if (typeof d.id !== 'string' || !d.id) return [];
+    const kind = typeof d.kind === 'string' ? d.kind : 'desktop';
+    if (kind === 'web') return []; // remotes cannot play
+    return [{
+      id: d.id,
+      name: typeof d.name === 'string' ? d.name.slice(0, 80) : '',
+      kind,
+      active: d.active === true,
+      ...(typeof d.castFrom === 'string' && d.castFrom ? { castFrom: d.castFrom.slice(0, 60) } : {}),
+      ...(Array.isArray(d.server) ? { server: d.server.filter((k): k is string => typeof k === 'string').slice(0, 4) } : {}),
+    }];
+  }).slice(0, 32);
+}
+
+/** The list for the player's "Wiedergeben auf" sheet: the TV first, then the others. */
+export function tvHubPlayOn() {
+  const { deviceId: self, serverCheck } = useHubStore.getState();
+  const active = playOnDevices.find(d => d.active);
+  const source = active ?? playOnDevices.find(d => d.id === self);
+  const devices = [...playOnDevices]
+    .sort((a, b) => (a.id === self ? -1 : b.id === self ? 1 : 0))
+    .map(d => ({
+      id: d.id,
+      name: d.name,
+      kind: d.kind,
+      active: d.active,
+      self: d.id === self,
+      castFrom: d.castFrom ?? null,
+      blocked: !d.active && !deviceCompatible(source, d, serverCheck !== false),
+    }));
+  return {
+    connected,
+    devices,
+    activeName: active && active.id !== self ? active.name : null,
+    transfer: transfer ? { to: transfer.to, failed: transfer.failed ?? null } : null,
+  };
+}
+
+/** Tells the native side that the list changed (devices, the playing one, a handoff). */
+function playOnChanged() {
+  toNative({ action: 'playOn', state: tvHubPlayOn() });
+}
+
+function endTransfer(failed?: string) {
+  clearTimeout(transferTimer);
+  transfer = failed && transfer ? { to: transfer.to, failed } : null;
+  playOnChanged();
+}
+
+function resetPlayOn() {
+  connected = false;
+  playOnDevices = [];
+  clearTimeout(transferTimer);
+  transfer = null;
+  playOnChanged();
+}
+
+/** Moves playback to another device (or back to the TV). Done once the hub names it the playing one. */
+export function tvHubTransfer(args: Args) {
+  const to = String(args.to ?? '');
+  if (!to || !sendFn) return { ok: false };
+  sendFn({ t: 'transfer', to });
+  clearTimeout(transferTimer);
+  transfer = { to };
+  transferTimer = setTimeout(() => endTransfer('timeout'), TRANSFER_TIMEOUT_MS);
+  playOnChanged();
+  return { ok: true };
+}
+
+/** A command for the native player. Without the native host (tests, desktop) it goes nowhere. */
+function toNative(msg: Record<string, unknown>) {
+  const host = (window as unknown as { PsysonicTvNative?: { hub?: (json: string) => void } }).PsysonicTvNative;
+  host?.hub?.(JSON.stringify(msg));
+}
+
+function stateMessage() {
+  const t = report.track;
+  // The position moves on while nothing is reported: the hub shows it as it is now.
+  const elapsed = report.playing && reportAt ? (Date.now() - reportAt) / 1000 : 0;
+  return {
+    t: 'state',
+    state: {
+      trackId: t?.id,
+      title: t?.title,
+      artist: t?.artist,
+      album: t?.album,
+      albumId: t?.albumId ?? undefined,
+      artistId: t?.artistId ?? undefined,
+      coverArt: t?.coverArt ?? undefined,
+      durationSec: t?.durationSec,
+      positionSec: Math.max(0, report.positionSec + elapsed),
+      playing: report.playing,
+      volume: 1,
+      shuffle: false,
+      repeat: 'off',
+    },
+  };
+}
+
+/** The part of the queue a remote shows, positions absolute (as `hubQueueWindow` makes it). */
+export function tvHubQueueWindow(queue: TvHubTrack[], index: number) {
+  const total = queue.length;
+  const current = total === 0 ? -1 : Math.min(Math.max(0, index), total - 1);
+  const offset = Math.max(0, Math.min(current - QUEUE_BEFORE, total - QUEUE_MAX));
+  return {
+    index: current,
+    offset,
+    total,
+    tracks: queue.slice(offset, offset + QUEUE_MAX).map(q => ({
+      id: q.id,
+      title: q.title,
+      artist: q.artist,
+      album: q.album,
+      albumId: q.albumId ?? undefined,
+      artistId: q.artistId ?? undefined,
+      coverArt: q.coverArt ?? undefined,
+      durationSec: q.durationSec,
+    })),
+  };
+}
+
+function sendStateIfChanged(force = false) {
+  const key = `${report.track?.id ?? ''}|${report.playing}`;
+  if (!force && key === lastStateKey) return;
+  lastStateKey = key;
+  sendFn?.(stateMessage());
+}
+
+function sendQueueIfChanged() {
+  const queue = tvHubQueueWindow(report.queue, report.index);
+  const json = JSON.stringify(queue);
+  if (json === lastQueueJson) return;
+  lastQueueJson = json;
+  sendFn?.({ t: 'queue', queue });
+}
+
+/**
+ * The native player's state: on a new song, play/pause, a seek and every few seconds while it
+ * plays. `queue` comes along only when the queue itself changed.
+ */
+export function tvHubReport(args: Args) {
+  const track = (args.track && typeof args.track === 'object') ? args.track as TvHubTrack : null;
+  const queue = Array.isArray(args.queue) ? args.queue as TvHubTrack[] : null;
+  const seeked = args.seeked === true;
+  report = {
+    track,
+    positionSec: Number(args.positionSec) || 0,
+    playing: args.playing === true,
+    index: typeof args.index === 'number' ? args.index : report.index,
+    queue: queue ?? report.queue,
+  };
+  reportAt = Date.now();
+  sendStateIfChanged(seeked);
+  sendQueueIfChanged();
+  return { ok: true };
+}
+
+/** The native player answered a `yield`: paused, queue saved (or not). */
+export function tvHubYielded(args: Args) {
+  sendFn?.({ t: 'yielded', to: args.to, ok: args.ok !== false, ...(args.reason ? { reason: args.reason } : {}) });
+  return { ok: true };
+}
+
+/** The native player could not load the queue it was handed. */
+export function tvHubTakeoverFailed(args: Args) {
+  sendFn?.({ t: 'takeover-failed', reason: String(args.reason ?? 'queue_unavailable') });
+  return { ok: true };
+}
+
+/** A song in the shape the native queue reads (`tvSongOf`). */
+export function tvSongFromTrack(t: Track) {
+  return {
+    id: t.id,
+    title: t.title,
+    artist: t.artist ?? '',
+    album: t.album ?? '',
+    albumId: t.albumId || null,
+    coverArt: t.coverArt ?? null,
+    duration: t.duration ?? 0,
+    suffix: t.suffix ?? null,
+    track: t.track ?? null,
+    starred: false,
+    gainTrack: t.replayGainTrackDb ?? null,
+    gainAlbum: t.replayGainAlbumDb ?? null,
+    gainPeak: t.replayGainPeak ?? null,
+    serverId: t.serverId ?? null,
+  };
+}
+
+/** Commands the native player carries out itself. `volume` never comes: the hub drops it for a TV. */
+const NATIVE_ACTIONS = new Set(['play', 'pause', 'toggle', 'next', 'prev', 'seek', 'playIndex']);
+
+async function onCommand(action: string, args: Args) {
+  if (NATIVE_ACTIONS.has(action)) {
+    toNative({ action, ...args });
+    return;
+  }
+  if (action === 'playItem') {
+    const mode = args.mode === 'next' || args.mode === 'add' ? args.mode : 'play';
+    const tracks = await hubPlayableTracks(args.kind, args.id).catch(() => [] as Track[]);
+    if (tracks.length === 0) return;
+    const index = typeof args.index === 'number' ? args.index : 0;
+    toNative({ action: 'playItem', mode, index, songs: tracks.map(tvSongFromTrack) });
+  }
+}
+
+async function answerBrowse(send: Send, rid: unknown, raw: unknown) {
+  const req = readHubBrowseRequest(raw);
+  if (!req) return send({ t: 'browse-result', rid, error: 'bad_request' });
+  try {
+    send({ t: 'browse-result', rid, result: await hubBrowse(req) });
+  } catch {
+    send({ t: 'browse-result', rid, error: 'lookup_failed' });
+  }
+}
+
+async function answerArt(send: Send, rid: unknown, coverArt: unknown, size: unknown) {
+  const art = await hubArtwork(coverArt, size);
+  send(art ? { t: 'art', rid, ...art } : { t: 'art', rid });
+}
+
+/**
+ * Keeps the TV connected while it is signed in to the hub; reconnects after a drop and when
+ * the sign-in changes. Returns the stop function.
+ */
+export function installTvHubLink(): () => void {
+  let ws: WebSocket | null = null;
+  let stopped = false;
+  let attempt = 0;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let ping: ReturnType<typeof setInterval> | undefined;
+  /** The server keys the hub last got (hello or `server`). */
+  let lastServerKeys = '';
+  const setRuntime = useHubStore.getState().setRuntime;
+
+  const teardown = () => {
+    clearTimeout(retry);
+    clearInterval(heartbeat);
+    clearInterval(ping);
+    sendFn = null;
+    if (ws) {
+      ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+      try { ws.close(); } catch { /* already closed */ }
+      ws = null;
+    }
+  };
+
+  const connect = () => {
+    teardown();
+    const { enabled, url, token, deviceId, deviceName } = useHubStore.getState();
+    const wsUrl = toHubWsUrl(url);
+    if (stopped || !enabled || !wsUrl || !token) {
+      setRuntime({ status: 'off', devices: [] });
+      return;
+    }
+    setRuntime({ status: 'connecting' });
+    const sock = new WebSocket(wsUrl);
+    ws = sock;
+    const send: Send = msg => { if (sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify(msg)); };
+
+    sock.onopen = () => {
+      void currentServerKeys().then(server => {
+        if (ws !== sock) return;
+        lastServerKeys = JSON.stringify(server);
+        send({ t: 'hello', v: PROTOCOL, token, deviceId, name: deviceName, kind: 'tv', server });
+      });
+    };
+
+    sock.onmessage = ev => {
+      const m = readHubFrame(ev.data);
+      if (!m) {
+        if (typeof ev.data === 'string' && ev.data.length > MAX_HUB_FRAME_CHARS) console.error('[psysonic-tv-hub] dropped an oversized message');
+        return;
+      }
+      const args = (typeof m.args === 'object' && m.args !== null && !Array.isArray(m.args)) ? m.args as Args : {};
+      try {
+        switch (m.t) {
+          case 'welcome':
+            attempt = 0;
+            sendFn = send;
+            connected = true;
+            playOnDevices = readPlayOnDevices(m.devices);
+            playOnChanged();
+            setRuntime({ status: 'connected', devices: readHubDevices(m.devices), serverCheck: m.serverCheck !== false });
+            lastStateKey = '';
+            lastQueueJson = '';
+            sendStateIfChanged(true);
+            sendQueueIfChanged();
+            clearInterval(heartbeat);
+            heartbeat = setInterval(() => { if (report.playing) sendStateIfChanged(true); }, HEARTBEAT_MS);
+            clearInterval(ping);
+            ping = setInterval(() => send({ t: 'ping' }), PING_MS);
+            break;
+          case 'devices':
+            setRuntime({ devices: readHubDevices(m.devices) });
+            playOnDevices = readPlayOnDevices(m.devices);
+            if (transfer && !transfer.failed && playOnDevices.some(d => d.id === transfer?.to && d.active)) endTransfer();
+            else playOnChanged();
+            break;
+          case 'transfer-failed':
+            if (transfer && transfer.to === m.to) endTransfer(String(m.reason ?? 'failed').slice(0, 40));
+            break;
+          case 'command':
+            void onCommand(String(m.action ?? ''), args);
+            break;
+          case 'yield':
+            toNative({ action: 'yield', to: m.to });
+            break;
+          case 'takeover':
+            toNative({ action: 'takeover', from: m.from, fresh: m.fresh === true });
+            break;
+          case 'browse':
+            void answerBrowse(send, m.rid, m.req);
+            break;
+          case 'art-request':
+            void answerArt(send, m.rid, m.coverArt, m.size);
+            break;
+        }
+      } catch {
+        // One message this side cannot handle must not end the handling of the later ones.
+      }
+    };
+
+    sock.onclose = ev => {
+      if (stopped || ws !== sock) return;
+      resetPlayOn();
+      clearInterval(heartbeat);
+      clearInterval(ping);
+      sendFn = null;
+      if (ev.code === 4005) return setRuntime({ status: 'unauthorized', devices: [] });
+      if (ev.code === 4004) return setRuntime({ status: 'incompatible', devices: [] });
+      setRuntime({ status: 'error', devices: [] });
+      const refused = ev.code === 4011 || ev.code === 4010;
+      retry = setTimeout(connect, refused ? 60_000 : BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)]);
+    };
+    sock.onerror = () => { /* onclose retries */ };
+  };
+
+  // Another music server or account on the TV: the hub compares server keys before a handoff.
+  let serverTimer: ReturnType<typeof setTimeout> | undefined;
+  const unsubServer = useAuthStore.subscribe((s, prev) => {
+    if (s.activeServerId === prev.activeServerId && s.servers === prev.servers) return;
+    clearTimeout(serverTimer);
+    serverTimer = setTimeout(() => {
+      void currentServerKeys().then(server => {
+        const json = JSON.stringify(server);
+        if (json === lastServerKeys || !sendFn) return;
+        lastServerKeys = json;
+        sendFn({ t: 'server', server });
+      });
+    }, 300);
+  });
+
+  const unsub = useHubStore.subscribe((s, prev) => {
+    if (s.enabled !== prev.enabled || s.url !== prev.url || s.token !== prev.token || s.deviceName !== prev.deviceName) {
+      attempt = 0;
+      connect();
+    }
+  });
+  connect();
+
+  return () => {
+    stopped = true;
+    unsub();
+    unsubServer();
+    clearTimeout(serverTimer);
+    teardown();
+    resetPlayOn();
+    setRuntime({ status: 'off', devices: [] });
+  };
+}

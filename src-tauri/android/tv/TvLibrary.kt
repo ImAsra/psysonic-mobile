@@ -64,9 +64,10 @@ import org.json.JSONObject
 
 /** A page opened on top of the rail page; Back closes it. */
 sealed class TvDetail {
-  class Album(val id: String) : TvDetail()
+  /** [serverId]: the server it comes from when several are browsed; null = the active one. */
+  class Album(val id: String, val serverId: String? = null) : TvDetail()
 
-  class Artist(val id: String) : TvDetail() {
+  class Artist(val id: String, val serverId: String? = null) : TvDetail() {
     /** The album card to focus again when coming back from an album. */
     var lastKey: String? = null
   }
@@ -88,6 +89,57 @@ class TvGridMemory<T> {
   var lastKey by mutableStateOf<String?>(null)
   var sort by mutableStateOf(TvAlbumSort.AZ)
   var loadedSort: TvAlbumSort? = null
+  /** Artists: the whole list and the chosen letter (`items` holds what the letter lets through). */
+  var all by mutableStateOf<List<T>>(emptyList())
+  var filter by mutableStateOf(TV_ALL)
+}
+
+// ── Letter bar (desktop's `ALPHABET`: all, digits, A–Z, everything else)
+const val TV_ALL = "ALL"
+const val TV_OTHER = "OTHER"
+val TvAlphabet = listOf(TV_ALL, "#") + ('A'..'Z').map { it.toString() } + TV_OTHER
+private const val DEFAULT_IGNORED_ARTICLES = "The El La Los Las Le Les Os As O A"
+
+/**
+ * Sort key for merging A–Z lists of several servers, in Navidrome's order (measured 04.12.2026):
+ * names starting with a sign first, then digits, then letters; leading articles and accents
+ * ignored.
+ */
+fun tvSortKey(name: String, ignoredArticles: String? = null): String {
+  val articles = ignoredArticles?.trim()?.ifEmpty { null } ?: DEFAULT_IGNORED_ARTICLES
+  var key = java.text.Normalizer.normalize(name.trim(), java.text.Normalizer.Form.NFD)
+    .replace(Regex("\\p{Mn}+"), "").lowercase()
+  for (article in articles.split(' ').filter { it.isNotEmpty() }) {
+    val prefix = "${article.lowercase()} "
+    if (key.startsWith(prefix)) {
+      key = key.substring(prefix.length).trimStart()
+      break
+    }
+  }
+  val first = key.firstOrNull() ?: return "0"
+  val group = when {
+    first.isDigit() -> "1"
+    first.isLetter() -> "2"
+    else -> "0"
+  }
+  return group + key
+}
+
+/** The letter an artist sits under: leading articles skipped, as Navidrome and desktop do. */
+fun tvArtistBucket(name: String, ignoredArticles: String? = null): String {
+  val articles = ignoredArticles?.trim()?.ifEmpty { null } ?: DEFAULT_IGNORED_ARTICLES
+  var key = name.trim()
+  for (article in articles.split(' ').filter { it.isNotEmpty() }) {
+    val prefix = "$article "
+    if (key.length >= prefix.length && key.regionMatches(0, prefix, 0, prefix.length, ignoreCase = true)) {
+      key = key.substring(prefix.length).trimStart()
+      break
+    }
+  }
+  val first = key.firstOrNull() ?: return TV_OTHER
+  if (first in '0'..'9') return "#"
+  val up = first.lowercaseChar().uppercaseChar()
+  return if (up in 'A'..'Z') up.toString() else TV_OTHER
 }
 
 private const val PAGE = 60
@@ -105,6 +157,7 @@ fun tvAlbumOf(o: JSONObject) = TvAlbum(
   artistId = o.optString("artistId").ifEmpty { null }.takeIf { !o.isNull("artistId") },
   year = if (o.isNull("year")) null else o.optInt("year").takeIf { it > 0 },
   starred = o.optBoolean("starred"),
+  serverId = o.optString("serverId").ifEmpty { null }.takeIf { !o.isNull("serverId") },
 )
 
 fun tvSongOf(o: JSONObject) = TvSong(
@@ -121,6 +174,7 @@ fun tvSongOf(o: JSONObject) = TvSong(
   gainTrack = o.optNumber("gainTrack"),
   gainAlbum = o.optNumber("gainAlbum"),
   gainPeak = o.optNumber("gainPeak"),
+  serverId = o.optString("serverId").ifEmpty { null }.takeIf { !o.isNull("serverId") },
 )
 
 private fun JSONObject.optNumber(key: String): Double? =
@@ -156,8 +210,8 @@ fun TvAlbumsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvAlbum>, on
         o?.optJSONArray("albums").mapObjects(::tvAlbumOf) to (o?.optBoolean("hasMore") ?: false)
       }.getOrDefault(emptyList<TvAlbum>() to false)
       if (sort == memory.sort) {
-        val known = memory.items.mapTo(HashSet()) { it.id }
-        memory.items.addAll(page.filter { known.add(it.id) })
+        val known = memory.items.mapTo(HashSet()) { it.key }
+        memory.items.addAll(page.filter { known.add(it.key) })
         memory.hasMore = more && page.isNotEmpty()
       }
       memory.loading = false
@@ -210,11 +264,11 @@ fun TvAlbumsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvAlbum>, on
     },
     letter = letter,
     memory = memory,
-    keyOf = { it.id },
+    keyOf = { it.key },
     empty = if (memory.loading) TvText.loading else TvText.nothingYet,
   ) { album, modifier ->
     TvAlbumCard(server, album, modifier) {
-      memory.lastKey = album.id
+      memory.lastKey = album.key
       onOpen(album)
     }
   }
@@ -225,16 +279,32 @@ fun TvAlbumsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvAlbum>, on
 fun TvArtistsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvArtist>, onOpen: (TvArtist) -> Unit) {
   val scope = rememberCoroutineScope()
 
+  // The letter bar filters like desktop's: only the chosen letter's artists stay in the grid.
+  fun show() {
+    val f = memory.filter
+    memory.items.clear()
+    memory.items.addAll(if (f == TV_ALL) memory.all else memory.all.filter { it.letter == f })
+  }
+
+  fun pick(letter: String) {
+    if (letter == memory.filter) return
+    memory.filter = letter
+    memory.lastKey = null
+    show()
+    scope.launch { memory.grid.scrollToItem(0) }
+  }
+
   fun loadMore() {
     if (memory.loading || !memory.hasMore) return
     memory.loading = true
-    val offset = memory.items.size
+    val offset = memory.all.size
     scope.launch {
       // The server answers the whole list at once; the local index (slow on a weak TV CPU)
       // only steps in when the server cannot be reached.
       val fromServer = if (offset == 0) runCatching { TvSubsonic.artists(server) }.getOrNull() else null
       if (fromServer != null) {
-        memory.items.addAll(fromServer)
+        memory.all = fromServer
+        show()
         memory.hasMore = false
         memory.loading = false
         return@launch
@@ -250,8 +320,9 @@ fun TvArtistsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvArtist>, 
           albumCount = it.optInt("albumCount"),
         )
       }
-      val known = memory.items.mapTo(HashSet()) { it.id }
-      memory.items.addAll(page.filter { known.add(it.id) })
+      val known = memory.all.mapTo(HashSet()) { it.key }
+      memory.all = memory.all + page.filter { known.add(it.key) }
+      show()
       memory.hasMore = (o?.optBoolean("hasMore") ?: false) && page.isNotEmpty()
       memory.loading = false
     }
@@ -267,35 +338,143 @@ fun TvArtistsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvArtist>, 
     snapshotFlow { memory.grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
       .collect { last -> if (last >= memory.items.size - 18) loadMore() }
   }
-  val letter = memory.items.getOrNull(memory.grid.firstVisibleItemIndex)?.name?.firstOrNull()?.uppercaseChar()
-    ?.let { if (it.isLetter()) it.toString() else "#" }
+  val chosenFocus = remember { FocusRequester() }
+  val allFocus = remember { FocusRequester() }
+  var barHasFocus by remember { mutableStateOf(false) }
+  // With a letter chosen, Back first goes up to that letter, then back to all artists.
+  BackHandler(enabled = memory.filter != TV_ALL) {
+    if (!barHasFocus) {
+      runCatching { chosenFocus.requestFocus() }
+    } else {
+      runCatching { allFocus.requestFocus() }
+      pick(TV_ALL)
+    }
+  }
+
+  val counts = remember(memory.all) { memory.all.groupingBy { it.letter }.eachCount() }
+  val shownLabel = if (memory.filter == TV_ALL) TvText.allLetters else tvLetterLabel(memory.filter)
 
   TvGridPage(
     title = TvText.artists,
     chips = {},
-    letter = letter,
+    letter = if (memory.all.isEmpty()) null else "$shownLabel · ${TvText.artistCount(memory.items.size)}",
     memory = memory,
-    keyOf = { it.id },
+    keyOf = { it.key },
     empty = if (memory.loading) TvText.loading else TvText.nothingYet,
+    entryFocus = chosenFocus,
+    bar = if (memory.all.isEmpty()) null else {
+      {
+        Box(Modifier.onFocusChanged { barHasFocus = it.hasFocus }) {
+          TvLetterBar(memory.filter, counts, memory.all.size, chosenFocus, allFocus, ::pick)
+        }
+      }
+    },
   ) { artist, modifier ->
     TvArtistCard(server, artist, modifier) {
-      memory.lastKey = artist.id
+      memory.lastKey = artist.key
       onOpen(artist)
     }
   }
 }
 
-data class TvArtist(val id: String, val name: String, val coverArt: String?, val albumCount: Int)
+private fun tvLetterLabel(key: String) = when (key) {
+  TV_ALL -> TvText.allLetters
+  TV_OTHER -> TvText.otherLetters
+  else -> key
+}
+
+/** Alle · # · A–Z · Andere. The letter follows the focus; letters without artists are skipped. */
+@Composable
+private fun TvLetterBar(
+  chosen: String,
+  counts: Map<String, Int>,
+  total: Int,
+  chosenFocus: FocusRequester,
+  allFocus: FocusRequester,
+  onPick: (String) -> Unit,
+) {
+  // Coming up from the grid lands on the chosen letter, not the one above the card.
+  Row(
+    Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 2.dp)
+      .focusRestorer(chosenFocus).focusGroup(),
+    horizontalArrangement = Arrangement.spacedBy(3.dp),
+  ) {
+    for (key in TvAlphabet) {
+      val count = if (key == TV_ALL) total else counts[key] ?: 0
+      val wide = key == TV_ALL || key == TV_OTHER
+      val weighted = Modifier.weight(if (wide) 2.4f else 1f)
+      val base = if (key == TV_ALL) weighted.focusRequester(allFocus) else weighted
+      TvLetterKey(
+        label = tvLetterLabel(key),
+        count = count,
+        selected = key == chosen,
+        modifier = if (key == chosen) base.focusRequester(chosenFocus) else base,
+      ) { onPick(key) }
+    }
+  }
+}
+
+@Composable
+private fun TvLetterKey(label: String, count: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+  val shape = RoundedCornerShape(14.dp)
+  var focused by remember { mutableStateOf(false) }
+  val pick by rememberUpdatedState(onClick)
+  val usable = count > 0
+  LaunchedEffect(focused, selected) {
+    if (focused && !selected) {
+      delay(250)
+      pick()
+    }
+  }
+  Surface(
+    onClick = onClick,
+    modifier = modifier.height(28.dp)
+      .focusProperties { canFocus = usable }
+      .onFocusChanged { focused = it.isFocused }
+      .semantics { contentDescription = "$label, ${if (usable) TvText.artistCount(count) else TvText.noArtists}" },
+    shape = ClickableShape(14),
+    colors = TvFocus.colors(
+      container = if (selected) TvColors.Mauve.copy(alpha = 0.22f) else TvColors.Surface0,
+      content = when {
+        selected -> TvColors.Mauve
+        usable -> TvColors.Text
+        else -> TvColors.Text.copy(alpha = 0.35f)
+      },
+    ),
+    border = TvFocus.border(shape),
+    scale = TvFocus.scale(),
+  ) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+      Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    }
+  }
+}
+
+data class TvArtist(
+  val id: String,
+  val name: String,
+  val coverArt: String?,
+  val albumCount: Int,
+  val letter: String = tvArtistBucket(name),
+  /** The server it comes from when several are browsed; null = the active one. */
+  val serverId: String? = null,
+) {
+  /** Unique across servers (ids of two servers can match). */
+  val key get() = "${serverId.orEmpty()}:$id"
+}
 
 /** Title and chips on one line, then six cards per row. The focus comes back to the last card. */
 @Composable
-private fun <T> TvGridPage(
+fun <T> TvGridPage(
   title: String,
   chips: @Composable () -> Unit,
   letter: String?,
   memory: TvGridMemory<T>,
   keyOf: (T) -> String,
   empty: String,
+  bar: (@Composable () -> Unit)? = null,
+  /** Where the focus lands on entering the page (the letter bar); a card opened before wins. */
+  entryFocus: FocusRequester? = null,
   card: @Composable (T, Modifier) -> Unit,
 ) {
   val target = remember { FocusRequester() }
@@ -304,7 +483,10 @@ private fun <T> TvGridPage(
   var pageHasFocus by remember { mutableStateOf(false) }
   LaunchedEffect(Unit) {
     snapshotFlow { memory.items.isNotEmpty() }.first { it }
-    if (!pageHasFocus) focusWhenReady(target)
+    if (!pageHasFocus) {
+      val toBar = entryFocus != null && memory.lastKey == null
+      if (!(toBar && focusWhenReady(entryFocus!!))) focusWhenReady(target)
+    }
   }
   val targetKey = memory.lastKey?.takeIf { key -> memory.items.any { keyOf(it) == key } }
     ?: memory.items.firstOrNull()?.let(keyOf)
@@ -319,6 +501,7 @@ private fun <T> TvGridPage(
       chips()
       if (letter != null) Text(letter, fontSize = 14.sp, color = TvColors.Overlay2, modifier = Modifier.padding(start = 8.dp))
     }
+    bar?.invoke()
     if (memory.items.isEmpty()) {
       Text(empty, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
     } else {
@@ -395,7 +578,7 @@ fun TvArtistCard(server: TvServer, artist: TvArtist, modifier: Modifier, onClick
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
     Column(Modifier.padding(6.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      TvCover(server, artist.coverArt, 300, CircleShape, artist.name, Modifier.size(108.dp))
+      TvCover(server.forItem(artist.serverId), artist.coverArt, 300, CircleShape, artist.name, Modifier.size(108.dp))
       Text(artist.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
       // Search answers may come without a count; no "0 albums" then.
       Text(if (artist.albumCount > 0) TvText.albumCount(artist.albumCount) else "", fontSize = 12.sp, maxLines = 1, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
@@ -405,7 +588,14 @@ fun TvArtistCard(server: TvServer, artist: TvArtist, modifier: Modifier, onClick
 
 // ── Album (variant 2A): cover and buttons on the left, the track list on the right.
 @Composable
-fun TvAlbumPage(web: TvWeb, server: TvServer, albumId: String, player: TvPlayer.State, onOpenArtist: (String) -> Unit) {
+fun TvAlbumPage(
+  web: TvWeb,
+  server: TvServer,
+  albumId: String,
+  player: TvPlayer.State,
+  onOpenArtist: (String) -> Unit,
+  onOpenPlayer: () -> Unit,
+) {
   var album by remember { mutableStateOf<TvAlbum?>(null) }
   val songs = remember { mutableStateListOf<TvSong>() }
   var failed by remember { mutableStateOf(false) }
@@ -449,9 +639,11 @@ fun TvAlbumPage(web: TvWeb, server: TvServer, albumId: String, player: TvPlayer.
         maxLines = 2,
       )
       Spacer(Modifier.height(6.dp))
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TvPill(TvText.play, TvIconPaths.Play, Modifier.focusRequester(playFocus), filledIcon = true) { TvPlayer.playQueue(server, songs.toList(), source = TvPlayer.Source("album", a.id, a.name)) }
-        TvRoundButton(TvText.shuffle, TvIconPaths.Shuffle) { TvPlayer.playQueue(server, songs.shuffled()) }
+      // Round "open player" button right after Play while something plays (Frank, 04.12.2026,
+      // draft A). Only two round buttons fit beside Play in the cover-wide column (measured),
+      // so the favourite then joins "to artist" in the row below.
+      val playing = player.current != null
+      val favorite: @Composable () -> Unit = {
         TvRoundButton(
           if (a.starred) TvText.unfavorite else TvText.favorite,
           TvIconPaths.Favorites,
@@ -466,8 +658,19 @@ fun TvAlbumPage(web: TvWeb, server: TvServer, albumId: String, player: TvPlayer.
           }
         }
       }
-      if (a.artistId != null) {
-        TvPill(TvText.toArtist, TvIconPaths.Artists, Modifier.focusProperties { right = listFocus }) { onOpenArtist(a.artistId) }
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TvPill(TvText.play, TvIconPaths.Play, Modifier.focusRequester(playFocus), filledIcon = true) { TvPlayer.playQueue(server, songs.toList(), source = TvPlayer.Source("album", a.id, a.name)) }
+        if (playing) TvRoundButton(TvText.openPlayer, TvIconPaths.Now, onClick = onOpenPlayer)
+        TvRoundButton(TvText.shuffle, TvIconPaths.Shuffle, if (playing) Modifier.focusProperties { right = listFocus } else Modifier) { TvPlayer.playQueue(server, songs.shuffled()) }
+        if (!playing) favorite()
+      }
+      if (playing || a.artistId != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          if (playing) favorite()
+          if (a.artistId != null) {
+            TvPill(TvText.toArtist, TvIconPaths.Artists, Modifier.focusProperties { right = listFocus }) { onOpenArtist(a.artistId) }
+          }
+        }
       }
     }
     val entryIndex = songs.indexOfFirst { it.id == player.current?.id }.coerceAtLeast(0)

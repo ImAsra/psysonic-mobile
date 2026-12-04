@@ -56,12 +56,14 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /** The groups of the TV settings (plan page, 03.12.2026); more join as their settings work on the TV. */
 private enum class TvSettingsGroup(val label: String) {
   Server(TvText.groupServer),
+  Hub(TvText.groupHub),
   Playback(TvText.groupPlayback),
   General(TvText.groupGeneral),
 }
@@ -79,6 +81,39 @@ private sealed class TvSheet {
   /** The player's "Mehr": the sound settings with their values, each opening its choice. */
   class More(val rows: List<TvChoice>, val onOpen: (String) -> Unit) : TvSheet()
   class Confirm(val title: String, val text: String, val action: String, val onConfirm: () -> Unit) : TvSheet()
+}
+
+/** The index state of one server, as `librarySyncStatus` answers it. */
+private data class TvSyncState(val serverId: String, val name: String, val running: Boolean, val count: Int, val lastSyncAt: Long?, val error: String?)
+
+private fun syncStatesOf(a: org.json.JSONArray?): List<TvSyncState>? {
+  if (a == null) return null
+  return List(a.length()) { i ->
+    a.getJSONObject(i).let {
+      TvSyncState(
+        serverId = it.optString("serverId"),
+        name = it.optString("name"),
+        running = it.optBoolean("running"),
+        count = it.optInt("count"),
+        lastSyncAt = if (it.isNull("lastSyncAt")) null else it.optLong("lastSyncAt"),
+        error = if (it.isNull("error")) null else it.optString("error").ifBlank { null },
+      )
+    }
+  }
+}
+
+private fun syncValue(s: TvSyncState?, now: Long): String {
+  if (s == null) return TvText.loading
+  if (s.running) return if (s.count > 0) "${TvText.syncRunning} ${s.count} ${TvText.syncTracks}" else TvText.syncRunning
+  if (s.error != null) return TvText.syncError
+  val at = s.lastSyncAt ?: return TvText.syncNever
+  val min = (now - at).coerceAtLeast(0) / 60_000
+  return when {
+    min < 1 -> TvText.syncJustNow
+    min < 60 -> "vor $min min"
+    min < 24 * 60 -> "vor ${min / 60} h"
+    else -> "vor ${min / (24 * 60)} Tagen"
+  }
 }
 
 /** One lyrics source as the shared list holds it; the list's order is the order they are asked in. */
@@ -166,6 +201,32 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
   val rowsFocus = remember { FocusRequester() }
   val groupsEntry = remember { FocusRequester() }
   var returnTo by remember { mutableStateOf<FocusRequester?>(null) }
+  var syncStates by remember { mutableStateOf<List<TvSyncState>?>(null) }
+  var now by remember { mutableStateOf(System.currentTimeMillis()) }
+  var syncKick by remember { mutableStateOf(0) }
+  var hub by remember { mutableStateOf<TvHubInfo?>(null) }
+  var hubConnectOpen by remember { mutableStateOf(false) }
+  var hubKick by remember { mutableStateOf(0) }
+  val hubEntry = remember { FocusRequester() }
+
+  // The hub row follows sign-in and connection; a closed sign-in page looks again at once.
+  LaunchedEffect(hubKick) {
+    while (true) {
+      runCatching { web.call("hubState") as? JSONObject }.getOrNull()?.let(::tvHubInfoOf)?.let { hub = it }
+      delay(5_000)
+    }
+  }
+
+  // The sync rows follow the index: often while a sync runs, rarely otherwise. A started
+  // sync restarts the loop, so it looks again at once at the faster pace.
+  LaunchedEffect(syncKick) {
+    while (true) {
+      runCatching { web.call("librarySyncStatus") as? org.json.JSONArray }.getOrNull()
+        ?.let(::syncStatesOf)?.let { syncStates = it }
+      now = System.currentTimeMillis()
+      delay(if (syncStates.orEmpty().any { it.running }) 2_000 else 20_000)
+    }
+  }
 
   /** Takes a `settings` answer: the page shows it, the queue plays by it. */
   fun take(answer: JSONObject?) {
@@ -216,6 +277,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
           for (g in TvSettingsGroup.entries) {
             TvGroupItem(
               label = g.label,
+              hint = if (g == TvSettingsGroup.Hub) hub?.let { if (it.signedIn) TvText.hubOn else TvText.hubOff } else null,
               selected = g == group,
               modifier = (if (g == group) Modifier.focusRequester(groupsEntry) else Modifier)
                 .onFocusChanged { if (it.isFocused) group = g }
@@ -235,12 +297,77 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
               val note = server.name.takeIf { it.isNotBlank() && it != host } ?: TvText.serverRowNote
               TvSettingRow(TvText.serverRow, note, value = host, onLeft = groupsEntry)
               TvSettingRow(TvText.userRow, TvText.userRowNote, value = server.username, onLeft = groupsEntry)
+              val states = syncStates
+              val rows = states ?: listOf(null)
+              rows.forEachIndexed { i, s ->
+                val syncFocus = remember(i) { FocusRequester() }
+                // With several servers each row says which one it syncs.
+                val syncNote = if ((states?.size ?: 0) > 1 && s != null) s.name else TvText.syncRowNote
+                TvSettingRow(
+                  TvText.syncRow, syncNote,
+                  value = syncValue(s, now), arrow = true, onLeft = groupsEntry,
+                  modifier = Modifier.focusRequester(syncFocus),
+                ) {
+                  if (s == null) return@TvSettingRow
+                  returnTo = syncFocus
+                  sheet = TvSheet.Choice(
+                    TvText.syncRow,
+                    listOf(
+                      TvChoice("delta", TvText.syncDelta, TvText.syncDeltaNote),
+                      TvChoice("full", TvText.syncFull, TvText.syncFullNote),
+                    ),
+                    current = "",
+                  ) { kind ->
+                    syncStates = syncStates?.map { if (it.serverId == s.serverId) it.copy(running = true, count = 0) else it }
+                    closeSheet()
+                    scope.launch {
+                      runCatching { web.call("librarySync", JSONObject().put("serverId", s.serverId).put("kind", kind)) }
+                      syncKick++
+                    }
+                  }
+                }
+              }
               val logoutFocus = remember { FocusRequester() }
               TvSettingRow(TvText.logoutRow, TvText.logoutRowNote, arrow = true, onLeft = groupsEntry, modifier = Modifier.focusRequester(logoutFocus)) {
                 returnTo = logoutFocus
                 sheet = TvSheet.Confirm(TvText.logoutRow, TvText.logoutQuestion, TvText.logoutRow) {
                   sheet = null
                   scope.launch { runCatching { web.call("logout") } }
+                }
+              }
+            }
+            TvSettingsGroup.Hub -> {
+              val h = hub
+              if (h == null || !h.signedIn) {
+                TvSettingRow(
+                  TvText.hubConnect, TvText.hubConnectNote, arrow = true, onLeft = groupsEntry,
+                  modifier = Modifier.focusRequester(hubEntry),
+                ) {
+                  returnTo = hubEntry
+                  hubConnectOpen = true
+                }
+              } else {
+                val status = when (h.status) {
+                  "connected" -> "${TvText.hubOnline} · ${TvText.hubDevices(h.devices)}"
+                  "off", "" -> TvText.hubSignedIn
+                  else -> TvText.hubOffline
+                }
+                TvSettingRow(TvText.hubRow, status, value = h.host, onLeft = groupsEntry)
+              }
+              // Before sign-in the name the TV will give itself, not the web side's default.
+              if (h != null) TvSettingRow(TvText.hubDeviceName, "", value = if (h.signedIn) h.deviceName else tvHubDeviceName(context), onLeft = groupsEntry)
+              if (h != null && h.signedIn) {
+                val outFocus = remember { FocusRequester() }
+                TvSettingRow(TvText.hubSignOut, "", arrow = true, onLeft = groupsEntry, modifier = Modifier.focusRequester(outFocus)) {
+                  returnTo = outFocus
+                  sheet = TvSheet.Confirm(TvText.hubSignOut, TvText.hubSignOutQuestion, TvText.hubSignOut) {
+                    closeSheet()
+                    scope.launch {
+                      runCatching { web.call("hubSignOut") }
+                      hubKick++
+                      focusWhenReady(groupsEntry)
+                    }
+                  }
                 }
               }
             }
@@ -342,6 +469,17 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
         )
       }
     }
+
+    // Signing in to the hub: a page of its own over the settings, the code in large type.
+    if (hubConnectOpen) {
+      TvHubConnectPage(web, server, knownAddress = hub?.host.orEmpty()) { connected ->
+        hubConnectOpen = false
+        hubKick++
+        // Signed in, the connect row is gone: the focus goes to the hub group instead.
+        val back = if (connected) groupsEntry else returnTo
+        back?.let { r -> scope.launch { focusWhenReady(r) } }
+      }
+    }
   }
 }
 
@@ -419,7 +557,7 @@ fun TvSoundSheet(web: TvWeb, onClose: () -> Unit) {
 }
 
 @Composable
-private fun TvGroupItem(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TvGroupItem(label: String, selected: Boolean, modifier: Modifier, hint: String? = null, onClick: () -> Unit) {
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
@@ -437,6 +575,9 @@ private fun TvGroupItem(label: String, selected: Boolean, modifier: Modifier, on
         color = if (selected || LocalContentColor.current == TvColors.Base) LocalContentColor.current else TvColors.Subtext,
         modifier = Modifier.weight(1f),
       )
+      if (hint != null) {
+        Text(hint, fontSize = 13.sp, color = if (LocalContentColor.current == TvColors.Base) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.padding(end = 6.dp))
+      }
       // Not colour alone: the chosen group also carries an arrow toward its rows.
       if (selected) Text("›", fontSize = 20.sp, color = if (LocalContentColor.current == TvColors.Base) TvColors.MauveDeep else TvColors.Mauve)
     }
@@ -478,7 +619,7 @@ private fun TvSettingRow(
     ) {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(note, fontSize = 14.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (note.isNotEmpty()) Text(note, fontSize = 14.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
       if (value != null) {
         Text(

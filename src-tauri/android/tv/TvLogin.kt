@@ -55,7 +55,9 @@ import org.json.JSONObject
  * OK on a field opens the keyboard; the keyboard's Next / Done moves on and signs in.
  */
 @Composable
-fun TvLogin(web: TvWeb) {
+fun TvLogin(web: TvWeb, onAdded: (() -> Unit)? = null) {
+  // With onAdded: another server for the source panel (the signed-in one stays active).
+  val adding = onAdded != null
   val scope = rememberCoroutineScope()
   var url by remember { mutableStateOf("") }
   var user by remember { mutableStateOf("") }
@@ -79,12 +81,12 @@ fun TvLogin(web: TvWeb) {
     error = null
     scope.launch {
       val ok = runCatching {
-        val answer = web.call("login", JSONObject().put("url", url.trim()).put("username", user.trim()).put("password", password))
+        val answer = web.call("login", JSONObject().put("url", url.trim()).put("username", user.trim()).put("password", password).put("add", adding))
         (answer as? JSONObject)?.optBoolean("ok") == true
       }.getOrDefault(false)
       busy = false
       // On success the web side's state change switches to the start page by itself.
-      if (!ok) error = TvText.loginFailed
+      if (!ok) error = TvText.loginFailed else onAdded?.invoke()
     }
   }
 
@@ -95,8 +97,8 @@ fun TvLogin(web: TvWeb) {
   ) {
     Column(Modifier.width(310.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Image(TvWordmark, contentDescription = "Psysonic", modifier = Modifier.width(240.dp))
-      Text(TvText.loginTitle, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
-      Text(TvText.loginLead, fontSize = 14.sp, lineHeight = 20.sp, color = TvColors.Subtext)
+      Text(if (adding) TvText.addServerTitle else TvText.loginTitle, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
+      Text(if (adding) TvText.addServerLead else TvText.loginLead, fontSize = 14.sp, lineHeight = 20.sp, color = TvColors.Subtext)
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
           Modifier.border(1.dp, TvColors.Overlay2, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
@@ -162,7 +164,7 @@ fun ClickableShape(radius: Int) =
   androidx.tv.material3.ClickableSurfaceDefaults.shape(RoundedCornerShape(radius.dp))
 
 @Composable
-private fun TvField(
+fun TvField(
   label: String,
   icon: String,
   value: String,

@@ -78,14 +78,17 @@ private fun tvListsOf(o: JSONObject?): TvLists {
   fun <T> JSONArray?.each(f: (JSONObject) -> T): List<T> = if (this == null) emptyList() else List(length()) { f(getJSONObject(it)) }
   return TvLists(
     artists = o?.optJSONArray("artists").each {
-      TvArtist(it.getString("id"), it.optString("name"), it.optString("coverArt").ifEmpty { null }.takeIf { _ -> !it.isNull("coverArt") }, it.optInt("albumCount"))
+      TvArtist(
+        it.getString("id"), it.optString("name"), it.optString("coverArt").ifEmpty { null }.takeIf { _ -> !it.isNull("coverArt") }, it.optInt("albumCount"),
+        serverId = it.optString("serverId").ifEmpty { null }.takeIf { _ -> !it.isNull("serverId") },
+      )
     },
     albums = o?.optJSONArray("albums").each(::tvAlbumOf),
     songs = o?.optJSONArray("songs").each(::tvSongOf),
   )
 }
 
-private fun songDetail(song: TvSong) = listOf(song.artist, song.album).filter { it.isNotEmpty() }.joinToString(" · ")
+fun songDetail(song: TvSong) = listOf(song.artist, song.album).filter { it.isNotEmpty() }.joinToString(" · ")
 
 // ── Search (draft A): the field on top, results as rows below, while typing.
 class TvSearchMemory {
@@ -142,7 +145,7 @@ fun TvSearchPage(
           item { TvSectionTitle(TvText.artists) }
           item {
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              itemsIndexed(lists.artists, key = { _, a -> "ar-${a.id}" }) { _, artist ->
+              itemsIndexed(lists.artists, key = { _, a -> "ar-${a.key}" }) { _, artist ->
                 TvArtistCard(server, artist, Modifier) { onOpenArtist(artist) }
               }
             }
@@ -152,7 +155,7 @@ fun TvSearchPage(
           item { TvSectionTitle(TvText.albums) }
           item {
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-              itemsIndexed(lists.albums, key = { _, a -> "al-${a.id}" }) { _, album ->
+              itemsIndexed(lists.albums, key = { _, a -> "al-${a.key}" }) { _, album ->
                 TvAlbumCard(server, album, Modifier) { onOpenAlbum(album) }
               }
             }
@@ -233,7 +236,7 @@ private fun TvSearchField(value: String, onChange: (String) -> Unit, focus: Focu
 }
 
 @Composable
-private fun TvHint(text: String) {
+fun TvHint(text: String) {
   Text(text, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 24.dp, top = 4.dp))
 }
 
@@ -296,8 +299,8 @@ fun TvFavoritesPage(
     when {
       lists == null -> TvHint(TvText.loading)
       lists.isEmpty -> TvHint(TvText.noFavorites)
-      memory.tab == TvFavoritesTab.Albums -> TvCardGrid(lists.albums, { it.id }) { album, m -> TvAlbumCard(server, album, m) { onOpenAlbum(album) } }
-      memory.tab == TvFavoritesTab.Artists -> TvCardGrid(lists.artists, { it.id }) { artist, m -> TvArtistCard(server, artist, m) { onOpenArtist(artist) } }
+      memory.tab == TvFavoritesTab.Albums -> TvCardGrid(lists.albums, { it.key }) { album, m -> TvAlbumCard(server, album, m) { onOpenAlbum(album) } }
+      memory.tab == TvFavoritesTab.Artists -> TvCardGrid(lists.artists, { it.key }) { artist, m -> TvArtistCard(server, artist, m) { onOpenArtist(artist) } }
       else -> LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 27.dp),
@@ -336,7 +339,7 @@ private fun <T> TvCardGrid(items: List<T>, keyOf: (T) -> String, card: @Composab
 }
 
 // ── Playlists (draft B): the list on the left, the chosen one's songs on the right at once.
-data class TvPlaylist(val id: String, val name: String, val songCount: Int, val duration: Double)
+data class TvPlaylist(val id: String, val name: String, val songCount: Int, val duration: Double, val serverId: String? = null)
 
 class TvPlaylistsMemory {
   val playlists = mutableStateListOf<TvPlaylist>()
@@ -360,7 +363,10 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
     if (list != null) {
       for (i in 0 until list.length()) {
         val o = list.getJSONObject(i)
-        memory.playlists += TvPlaylist(o.getString("id"), o.optString("name"), o.optInt("songCount"), o.optDouble("duration", 0.0))
+        memory.playlists += TvPlaylist(
+          o.getString("id"), o.optString("name"), o.optInt("songCount"), o.optDouble("duration", 0.0),
+          serverId = o.optString("serverId").ifEmpty { null }.takeIf { !o.isNull("serverId") },
+        )
       }
     }
     memory.loaded = true
@@ -371,7 +377,8 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
   LaunchedEffect(memory.chosen) {
     val id = memory.chosen ?: return@LaunchedEffect
     delay(250)
-    val list = runCatching { web.call("playlist", JSONObject().put("serverId", server.id).put("playlistId", id)) as? JSONArray }.getOrNull()
+    val from = memory.playlists.firstOrNull { it.id == id }?.serverId ?: server.id
+    val list = runCatching { web.call("playlist", JSONObject().put("serverId", from).put("playlistId", id)) as? JSONArray }.getOrNull()
     songs.clear()
     if (list != null) for (i in 0 until list.length()) songs += tvSongOf(list.getJSONObject(i))
     songsFor = id

@@ -56,6 +56,8 @@ object TvColors {
   val Text = Color(0xFFCDD6F4)
   val Mauve = Color(0xFFCBA6F7)
   val Blue = Color(0xFF89B4FA)
+  val Green = Color(0xFFA6E3A1)
+  val Red = Color(0xFFF38BA8)
   /** Mauve dark enough to read on the light focused surface. */
   val MauveDeep = Color(0xFF8839EF)
 }
@@ -175,12 +177,12 @@ object TvCovers {
   }
   private val gate = Semaphore(4)
 
-  private fun key(coverArt: String, size: Int) = "$coverArt@$size"
+  private fun key(server: TvServer, coverArt: String, size: Int) = "${server.id}:$coverArt@$size"
 
-  fun cached(coverArt: String, size: Int): ImageBitmap? = cache.get(key(coverArt, size))
+  fun cached(server: TvServer, coverArt: String, size: Int): ImageBitmap? = cache.get(key(server, coverArt, size))
 
   suspend fun load(server: TvServer, coverArt: String, size: Int): ImageBitmap? {
-    cached(coverArt, size)?.let { return it }
+    cached(server, coverArt, size)?.let { return it }
     return gate.withPermit {
       withContext(Dispatchers.IO) {
         runCatching {
@@ -192,7 +194,7 @@ object TvCovers {
           } finally {
             conn.disconnect()
           }
-        }.getOrNull()?.also { cache.put(key(coverArt, size), it) }
+        }.getOrNull()?.also { cache.put(key(server, coverArt, size), it) }
       }
     }
   }
@@ -207,8 +209,8 @@ fun TvCover(
   description: String,
   modifier: Modifier = Modifier,
 ) {
-  var image by remember(coverArt, sizePx) { mutableStateOf(coverArt?.let { TvCovers.cached(it, sizePx) }) }
-  LaunchedEffect(coverArt, sizePx) {
+  var image by remember(server.id, coverArt, sizePx) { mutableStateOf(coverArt?.let { TvCovers.cached(server, it, sizePx) }) }
+  LaunchedEffect(server.id, coverArt, sizePx) {
     if (image == null && coverArt != null) image = TvCovers.load(server, coverArt, sizePx)
   }
   Box(

@@ -16,6 +16,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -67,6 +71,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,6 +91,7 @@ enum class TvPage(val label: String, val icon: String) {
   Search(TvText.search, TvIconPaths.Search),
   NowPlaying(TvText.nowPlaying, TvIconPaths.Now),
   RandomMix(TvText.randomMix, TvIconPaths.Shuffle),
+  Lucky(TvText.luckyMix, TvIconPaths.Lucky),
   New(TvText.newReleases, TvIconPaths.Fresh),
   Favorites(TvText.favorites, TvIconPaths.Favorites),
   Albums(TvText.albums, TvIconPaths.Albums),
@@ -100,30 +108,67 @@ private val RailOpen = 210.dp
 /** Signed in: the rail on the left, the chosen page beside it. */
 @Composable
 fun TvHome(web: TvWeb, server: TvServer) {
+  // While music plays the screen stays on, whatever page is in front (Frank 04.12.2026).
+  val hostView = LocalView.current
+  LaunchedEffect(hostView) {
+    TvPlayer.state.map { it.playing }.distinctUntilChanged().collect { hostView.keepScreenOn = it }
+  }
+  DisposableEffect(hostView) { onDispose { hostView.keepScreenOn = false } }
   var page by remember { mutableStateOf(TvPage.Start) }
   var railOpen by remember { mutableStateOf(false) }
   // The player opened from a page (Play on a playlist): Back returns there, not to the start page.
   var playerFrom by remember { mutableStateOf<TvPage?>(null) }
+  var playerOverDetail by remember { mutableStateOf(false) }
+  // Lucky Mix needs AudioMuse on the server, as on desktop: without it the rail leaves it out.
+  var luckyAvailable by remember { mutableStateOf(false) }
+  /** While a Lucky Mix is put together (or failed): the player page says so. */
+  var luckyNote by remember { mutableStateOf<String?>(null) }
   val player by TvPlayer.state.collectAsState()
   val scope = rememberCoroutineScope()
 
   // Pages opened from a page (album, artist) stack up; the lists keep their place meanwhile.
   val details = remember { mutableStateListOf<TvDetail>() }
-  val startMemory = remember { TvStartMemory() }
-  val albumsMemory = remember { TvGridMemory<TvAlbum>() }
-  val artistsMemory = remember { TvGridMemory<TvArtist>() }
-  val searchMemory = remember { TvSearchMemory() }
-  val favoritesMemory = remember { TvFavoritesMemory() }
+  // The libraries browsed (source panel). A changed choice starts the lists afresh.
+  var source by remember { mutableStateOf<TvSource?>(null) }
+  var sourceOpen by remember { mutableStateOf(false) }
+  var addingServer by remember { mutableStateOf(false) }
+  var scopeKey by remember { mutableStateOf("") }
+  val sourceChipFocus = remember { FocusRequester() }
+  val startMemory = remember(scopeKey) { TvStartMemory() }
+  val albumsMemory = remember(scopeKey) { TvGridMemory<TvAlbum>() }
+  val artistsMemory = remember(scopeKey) { TvGridMemory<TvArtist>() }
+  val searchMemory = remember(scopeKey) { TvSearchMemory() }
+  val favoritesMemory = remember(scopeKey) { TvFavoritesMemory() }
   val playlistsMemory = remember { TvPlaylistsMemory() }
+  val newMemory = remember(scopeKey) { TvGridMemory<TvAlbum>() }
+  val genresMemory = remember(scopeKey) { TvGenresMemory() }
+  val randomMixMemory = remember(scopeKey) { TvRandomMixMemory() }
+  val radioMemory = remember { TvRadioMemory() }
 
   // The queue picks transition and ReplayGain per song from these; the settings page keeps them current.
   LaunchedEffect(Unit) {
     TvPlayer.planner = { args -> web.call("autodjPlan", args) as? JSONObject }
     TvPlayer.resumeSink = { name, args -> web.call(name, args) }
+    // Queue and radio never play at once: the queue starting stops the station.
+    TvPlayer.beforePlay = { if (TvRadio.current.value != null) scope.launch { TvRadio.stop(web) } }
     runCatching { TvPlayer.applySettings(web.call("settings") as? JSONObject) }
   }
   // The queue another device left on the server, whenever nothing plays here (desktop's idle
   // pull): at start and then every minute, so the TV picks up where the phone stopped.
+  fun applySource(next: TvSource?) {
+    source = next
+    if (next == null) return
+    TvSubsonic.folders = next.groups.associate { it.serverId to it.scope }
+    // The active server first; a browsed server not (yet) in the sign-in state is left out.
+    TvSubsonic.browsed = next.groups.mapNotNull { g -> if (g.serverId == server.id) server else TvServers.byId[g.serverId] }
+    scopeKey = next.key
+  }
+  LaunchedEffect(server.id) {
+    applySource(TvSource.of(runCatching { web.call("sourceState") }.getOrNull()))
+  }
+  LaunchedEffect(server.id, scopeKey) {
+    luckyAvailable = runCatching { web.call("luckyMixAvailable", JSONObject().put("serverId", server.id)) == true }.getOrDefault(false)
+  }
   LaunchedEffect(server.id) {
     while (true) {
       TvPlayer.adoptServerQueue(server)
@@ -139,10 +184,36 @@ fun TvHome(web: TvWeb, server: TvServer) {
   }
   // Back on an opened album or artist: one level up, the focus back on the card it came from.
   BackHandler(enabled = details.isNotEmpty()) { details.removeAt(details.lastIndex) }
+  BackHandler(enabled = playerOverDetail) { playerOverDetail = false }
   // Back anywhere in the start page's rows opens the rail at once, instead of scrolling all
   // the way back to the left; a second Back (in the rail) sends the app to the background.
   val railFocus = remember { FocusRequester() }
   BackHandler(enabled = page == TvPage.Start && details.isEmpty() && !railOpen) { railFocus.requestFocus() }
+
+  /**
+   * Lucky Mix as on desktop: the player opens at once, the first song plays as soon as it is
+   * picked, the rest of the 50 follows into the queue.
+   */
+  fun startLucky() {
+    if (luckyNote == TvText.luckyMixBuilding) return
+    luckyNote = TvText.luckyMixBuilding
+    scope.launch {
+      val started = runCatching { web.call("luckyMixStart", JSONObject().put("serverId", server.id)) as? JSONObject }.getOrNull()
+      val first = started?.optJSONObject("first")
+      if (started == null || first == null) {
+        android.util.Log.w("PsysonicTv", "lucky mix failed: ${started?.optString("failed") ?: "no answer"}")
+        luckyNote = TvText.luckyMixFailed
+        return@launch
+      }
+      TvPlayer.playQueue(server, listOf(tvSongOf(first)))
+      luckyNote = null
+      val rest = runCatching {
+        (web.call("luckyMixFill", JSONObject().put("runId", started.optInt("runId"))) as? JSONArray).mapObjects(::tvSongOf)
+      }.getOrDefault(emptyList())
+      // Only if the mix is still what plays (not replaced by another pick meanwhile).
+      if (TvPlayer.state.value.queue.firstOrNull()?.id == first.optString("id")) TvPlayer.append(rest)
+    }
+  }
 
   /** A "continue listening" point: its list again, from the song and second it stood at. */
   fun resume(point: TvResumePoint) {
@@ -165,11 +236,24 @@ fun TvHome(web: TvWeb, server: TvServer) {
   Box(Modifier.fillMaxSize().background(TvColors.Base)) {
     Box(Modifier.fillMaxSize().padding(start = RailClosed)) {
       val detail = details.lastOrNull()
-      if (detail != null) {
+      if (detail != null && playerOverDetail) {
+        // Opened from an album: the player on top, Back returns to the album.
+        TvNowPlaying(web, server, player)
+      } else if (detail != null) {
         key(detail) {
           when (detail) {
-            is TvDetail.Album -> TvAlbumPage(web, server, detail.id, player, onOpenArtist = { details.add(TvDetail.Artist(it)) })
-            is TvDetail.Artist -> TvArtistPage(web, server, detail, player, onOpenAlbum = { details.add(TvDetail.Album(it.id)) })
+            is TvDetail.Album -> {
+              val at = server.forItem(detail.serverId)
+              TvAlbumPage(
+                web, at, detail.id, player,
+                onOpenArtist = { details.add(TvDetail.Artist(it, detail.serverId)) },
+                onOpenPlayer = { playerOverDetail = true },
+              )
+            }
+            is TvDetail.Artist -> {
+              val at = server.forItem(detail.serverId)
+              TvArtistPage(web, at, detail, player, onOpenAlbum = { details.add(TvDetail.Album(it.id, detail.serverId)) })
+            }
           }
         }
       } else {
@@ -179,31 +263,74 @@ fun TvHome(web: TvWeb, server: TvServer) {
             player,
             startMemory,
             web,
+            source = source?.takeIf { it.worthShowing },
+            sourceChipFocus = sourceChipFocus,
+            onOpenSource = { sourceOpen = true },
             onResume = ::resume,
-            onOpenAlbum = { details.add(TvDetail.Album(it)) },
+            onOpenAlbum = { details.add(TvDetail.Album(it.id, it.serverId)) },
             onOpenPlayer = { page = TvPage.NowPlaying },
           )
-          TvPage.NowPlaying -> TvNowPlaying(web, server, player)
-          TvPage.Albums -> TvAlbumsPage(web, server, albumsMemory, onOpen = { details.add(TvDetail.Album(it.id)) })
+          TvPage.NowPlaying -> {
+            val note = luckyNote
+            if (note != null) TvCenteredNote(note) else TvNowPlaying(web, server, player)
+          }
+          TvPage.Albums -> TvAlbumsPage(web, server, albumsMemory, onOpen = { details.add(TvDetail.Album(it.id, it.serverId)) })
           TvPage.Settings -> TvSettingsPage(web, server)
-          TvPage.Artists -> TvArtistsPage(web, server, artistsMemory, onOpen = { details.add(TvDetail.Artist(it.id)) })
+          TvPage.Artists -> TvArtistsPage(web, server, artistsMemory, onOpen = { details.add(TvDetail.Artist(it.id, it.serverId)) })
           TvPage.Search -> TvSearchPage(
             web, server, player, searchMemory,
-            onOpenAlbum = { details.add(TvDetail.Album(it.id)) },
-            onOpenArtist = { details.add(TvDetail.Artist(it.id)) },
+            onOpenAlbum = { details.add(TvDetail.Album(it.id, it.serverId)) },
+            onOpenArtist = { details.add(TvDetail.Artist(it.id, it.serverId)) },
           )
           TvPage.Favorites -> TvFavoritesPage(
             web, server, player, favoritesMemory,
-            onOpenAlbum = { details.add(TvDetail.Album(it.id)) },
-            onOpenArtist = { details.add(TvDetail.Artist(it.id)) },
+            onOpenAlbum = { details.add(TvDetail.Album(it.id, it.serverId)) },
+            onOpenArtist = { details.add(TvDetail.Artist(it.id, it.serverId)) },
           )
           TvPage.Playlists -> TvPlaylistsPage(web, server, player, playlistsMemory, onOpenPlayer = {
             playerFrom = TvPage.Playlists
             page = TvPage.NowPlaying
           })
+          TvPage.New -> TvNewPage(server, newMemory, onOpen = { details.add(TvDetail.Album(it.id, it.serverId)) })
+          TvPage.Genres -> TvGenresPage(
+            server, genresMemory,
+            onOpenAlbum = { details.add(TvDetail.Album(it.id)) },
+            onOpenPlayer = {
+              playerFrom = TvPage.Genres
+              page = TvPage.NowPlaying
+            },
+          )
+          TvPage.RandomMix -> TvRandomMixPage(web, server, player, randomMixMemory, onOpenPlayer = {
+            playerFrom = TvPage.RandomMix
+            page = TvPage.NowPlaying
+          })
+          TvPage.Radio -> TvRadioPage(web, server, radioMemory)
           else -> TvNotBuilt(page)
         }
       }
+    }
+    val shown = source
+    if (sourceOpen && shown != null) {
+      TvSourcePanel(
+        shown,
+        onServer = { id, included ->
+          scope.launch { source = TvSource.of(web.call("sourceServer", JSONObject().put("serverId", id).put("included", included))) ?: source }
+        },
+        onToggle = { sid, id ->
+          scope.launch { source = TvSource.of(web.call("sourceToggle", JSONObject().put("serverId", sid).put("libraryId", id))) ?: source }
+        },
+        onAll = { sid -> scope.launch { source = TvSource.of(web.call("sourceAll", JSONObject().put("serverId", sid))) ?: source } },
+        onAddServer = {
+          sourceOpen = false
+          addingServer = true
+        },
+        onClose = {
+          sourceOpen = false
+          // The lists follow the new choice once the panel closes, not on every tick.
+          applySource(source)
+          scope.launch { focusWhenReady(sourceChipFocus) }
+        },
+      )
     }
     if (railOpen) Box(Modifier.fillMaxSize().background(TvColors.Crust.copy(alpha = 0.72f)))
     TvRail(
@@ -211,14 +338,30 @@ fun TvHome(web: TvWeb, server: TvServer) {
       activeFocus = railFocus,
       open = railOpen,
       showNowPlaying = player.current != null,
+      showLucky = luckyAvailable,
       nowPlayingLine = player.current?.let { "${it.title} · ${it.artist}" },
       onOpenChange = { railOpen = it },
       onPick = {
         details.clear()
+        playerOverDetail = false
         playerFrom = null
-        page = it
+        if (it == TvPage.Lucky) {
+          startLucky()
+          page = TvPage.NowPlaying
+        } else {
+          luckyNote = null
+          page = it
+        }
       },
     )
+    // On top of everything, rail included: the sign-in form for another server.
+    if (addingServer) {
+      BackHandler { addingServer = false }
+      TvLogin(web, onAdded = {
+        addingServer = false
+        scope.launch { applySource(TvSource.of(runCatching { web.call("sourceState") }.getOrNull())) }
+      })
+    }
   }
 }
 
@@ -228,12 +371,13 @@ private fun TvRail(
   activeFocus: FocusRequester,
   open: Boolean,
   showNowPlaying: Boolean,
+  showLucky: Boolean,
   nowPlayingLine: String?,
   onOpenChange: (Boolean) -> Unit,
   onPick: (TvPage) -> Unit,
 ) {
   val width by animateDpAsState(if (open) RailOpen else RailClosed, label = "rail")
-  val entries = TvPage.entries.filter { it != TvPage.NowPlaying || showNowPlaying }
+  val entries = TvPage.entries.filter { (it != TvPage.NowPlaying || showNowPlaying) && (it != TvPage.Lucky || showLucky) }
   Column(
     Modifier
       .width(width)
@@ -326,12 +470,15 @@ private fun TvStart(
   player: TvPlayer.State,
   memory: TvStartMemory,
   web: TvWeb,
+  source: TvSource?,
+  sourceChipFocus: FocusRequester,
+  onOpenSource: () -> Unit,
   onResume: (TvResumePoint) -> Unit,
-  onOpenAlbum: (String) -> Unit,
+  onOpenAlbum: (TvAlbum) -> Unit,
   onOpenPlayer: () -> Unit,
 ) {
   // The points change while something plays: read them every time the page shows.
-  LaunchedEffect(server.id, player.current?.id) {
+  LaunchedEffect(server.id, player.current?.id, memory) {
     val list = runCatching { web.call("resumePoints", JSONObject().put("serverId", server.id)) as? JSONArray }.getOrNull()
     memory.points = list.mapObjects {
       TvResumePoint(
@@ -347,7 +494,7 @@ private fun TvStart(
       )
     }
   }
-  LaunchedEffect(server.id) {
+  LaunchedEffect(server.id, memory) {
     if (memory.loadedFor == server.id) return@LaunchedEffect
     memory.loadedFor = server.id
     launch { memory.recent = runCatching { TvSubsonic.albumList(server, "recent", 24) }.getOrDefault(emptyList()) }
@@ -368,9 +515,9 @@ private fun TvStart(
       if (!back) focusWhenReady(firstFocus)
     }
   }
-  val openFromRow = { rowId: String, albumId: String ->
-    memory.lastKey = "$rowId:$albumId"
-    onOpenAlbum(albumId)
+  val openFromRow = { rowId: String, album: TvAlbum ->
+    memory.lastKey = "$rowId:${album.key}"
+    onOpenAlbum(album)
   }
 
   LazyColumn(
@@ -380,7 +527,10 @@ private fun TvStart(
     verticalArrangement = Arrangement.spacedBy(20.dp),
   ) {
     item {
-      TvRowTitle(TvText.continueListening)
+      Row(Modifier.fillMaxWidth().padding(end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { TvRowTitle(TvText.continueListening) }
+        if (source != null) TvSourceChip(source, Modifier.padding(bottom = 6.dp).focusRequester(sourceChipFocus), onOpenSource)
+      }
       // The lists left unfinished (as desktop's "Continue listening"), not the list now playing.
       val playingAlbum = player.current?.albumId
       val continuePoints = memory.points.filter { !(it.kind == "album" && it.id == playingAlbum) }
@@ -553,7 +703,7 @@ private fun TvAlbumRow(
   albums: List<TvAlbum>?,
   memory: TvStartMemory,
   returnFocus: FocusRequester,
-  onOpen: (String, String) -> Unit,
+  onOpen: (String, TvAlbum) -> Unit,
 ) {
   Column {
     TvRowTitle(title)
@@ -565,8 +715,8 @@ private fun TvAlbumRow(
         // takes the card straight above or below, and the rows stay where they are.
         TvSnapRow(memory.rows.getOrPut(rowId) { LazyListState() }, count = albums.size, itemWidth = 124.dp) {
           itemsIndexed(albums, key = { _, a -> a.id }) { index, album ->
-            val modifier = if (memory.lastKey == "$rowId:${album.id}") Modifier.focusRequester(returnFocus) else Modifier
-            TvAlbumCard(server, album, modifier) { onOpen(rowId, album.id) }
+            val modifier = if (memory.lastKey == "$rowId:${album.key}") Modifier.focusRequester(returnFocus) else Modifier
+            TvAlbumCard(server, album, modifier) { onOpen(rowId, album) }
           }
         }
       }
@@ -587,7 +737,7 @@ fun TvAlbumCard(server: TvServer, album: TvAlbum, modifier: Modifier, subtitle: 
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
     Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      TvCover(server, album.coverArt, 300, RoundedCornerShape(8.dp), album.name, Modifier.size(116.dp))
+      TvCover(server.forItem(album.serverId), album.coverArt, 300, RoundedCornerShape(8.dp), album.name, Modifier.size(116.dp))
       Text(album.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
       Text(subtitle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.padding(horizontal = 2.dp, vertical = 0.dp))
     }
@@ -686,4 +836,15 @@ private fun TvNotBuilt(page: TvPage) {
 fun clock(secs: Double): String {
   val s = secs.toInt().coerceAtLeast(0)
   return "%d:%02d".format(s / 60, s % 60)
+}
+
+/** One line in the middle of the page (Lucky Mix being put together). */
+@Composable
+private fun TvCenteredNote(text: String) {
+  // Takes the focus, so the rail closes and Back works while the mix is put together.
+  val focus = remember { FocusRequester() }
+  LaunchedEffect(Unit) { focusWhenReady(focus) }
+  Box(Modifier.fillMaxSize().focusRequester(focus).focusable(), contentAlignment = Alignment.Center) {
+    Text(text, fontSize = 18.sp, color = TvColors.Subtext, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+  }
 }

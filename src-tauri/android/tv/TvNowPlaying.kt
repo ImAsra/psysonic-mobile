@@ -29,8 +29,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +53,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -88,13 +87,12 @@ fun TvNowPlaying(web: TvWeb, server: TvServer, player: TvPlayer.State) {
   val moreFocus = remember { FocusRequester() }
   // "Mehr": the sound settings over the player; closing returns the focus to its button.
   var more by remember { mutableStateOf(false) }
+  // "Wiedergeben auf": the hub's players; the button is there only while the TV is connected.
+  val playOn by TvHubBridge.playOn.collectAsState()
+  val playOnFocus = remember { FocusRequester() }
+  var playOnOpen by remember { mutableStateOf(false) }
+  if (!playOn.connected && playOnOpen) playOnOpen = false
 
-  // While the player is open the screen stays on: no screensaver over the cover and the lyrics.
-  val hostView = LocalView.current
-  DisposableEffect(hostView) {
-    hostView.keepScreenOn = true
-    onDispose { hostView.keepScreenOn = false }
-  }
   // Switching to or from the stage builds a new screen: the focus goes to the lyrics button there.
   var focusAfterSwitch by remember { mutableStateOf<FocusRequester?>(null) }
   LaunchedEffect(view) {
@@ -109,14 +107,14 @@ fun TvNowPlaying(web: TvWeb, server: TvServer, player: TvPlayer.State) {
     val song = current ?: return
     val next = !isStarred
     starred[song.id] = next
-    scope.launch { if (!tvSetSongStarred(web, server, song.id, next)) starred[song.id] = !next }
+    scope.launch { if (!tvSetSongStarred(web, server.forItem(song.serverId), song.id, next)) starred[song.id] = !next }
   }
 
   // Lyrics: asked for once per song, only while the lyrics are shown.
   val lyrics = remember { mutableStateMapOf<String, TvLyrics>() }
   LaunchedEffect(view, current?.id) {
     val song = current ?: return@LaunchedEffect
-    if (view == TvNowView.Lyrics && lyrics[song.id] == null) lyrics[song.id] = tvLyrics(web, server, song)
+    if (view == TvNowView.Lyrics && lyrics[song.id] == null) lyrics[song.id] = tvLyrics(web, server.forItem(song.serverId), song)
   }
 
   // Back closes the queue or the lyrics first, then (TvHome) goes to the start page.
@@ -134,7 +132,10 @@ fun TvNowPlaying(web: TvWeb, server: TvServer, player: TvPlayer.State) {
       toggleFocus = toggleFocus,
       lyricsFocus = lyricsFocus,
       moreFocus = moreFocus,
+      playOn = playOn,
+      playOnFocus = playOnFocus,
       modifier = mod,
+      onPlayOn = { playOnOpen = true },
       onMore = { more = true },
       onStar = ::toggleStar,
       onQueue = { view = if (view == TvNowView.Queue) TvNowView.Plain else TvNowView.Queue },
@@ -146,7 +147,15 @@ fun TvNowPlaying(web: TvWeb, server: TvServer, player: TvPlayer.State) {
   }
 
   Box(Modifier.fillMaxSize()) {
-    TvNowPlayingBody(server, player, view, current, lyrics, toggleFocus, controls, rememberTvWaveform(web, server, current))
+    // Playing on another device while the TV is quiet: the title says where.
+    val elsewhere = playOn.activeName?.takeIf { !player.playing }
+    TvNowPlayingBody(server, player, view, current, lyrics, toggleFocus, controls, rememberTvWaveform(web, server, current), elsewhere, eightButtons = playOn.connected)
+    if (playOnOpen) {
+      TvPlayOnSheet(web, playOn) {
+        playOnOpen = false
+        scope.launch { focusWhenReady(playOnFocus) }
+      }
+    }
     if (more) {
       TvSoundSheet(web) {
         more = false
@@ -166,22 +175,27 @@ private fun TvNowPlayingBody(
   toggleFocus: FocusRequester,
   controls: @Composable (Modifier) -> Unit,
   wave: List<Float>?,
+  elsewhere: String? = null,
+  eightButtons: Boolean = false,
 ) {
   if (view == TvNowView.Lyrics) {
     TvLyricsStage(server, player, current?.let { lyrics[it.id] }, controls)
   } else {
     // With the queue in, cover and song move closer together to give the list room (draft A).
-    // The info column keeps the width of the seven buttons.
+    // The info column keeps the width of the buttons (seven, eight with "Wiedergeben auf").
     val queue = view == TvNowView.Queue
-    val coverSize by animateDpAsState(if (queue) 170.dp else 260.dp, label = "cover")
-    val infoWidth by animateDpAsState(if (queue) 384.dp else 392.dp, label = "info")
+    val extra = if (eightButtons) 52.dp else 0.dp
+    val coverSize by animateDpAsState(if (queue) 170.dp - extra / 2 else 260.dp, label = "cover")
+    val infoWidth by animateDpAsState((if (queue) 384.dp else 392.dp) + extra, label = "info")
     Row(
-      Modifier.fillMaxSize().padding(start = 40.dp, end = 24.dp, top = 27.dp, bottom = 27.dp),
-      horizontalArrangement = Arrangement.spacedBy(if (queue) 24.dp else 32.dp),
+      Modifier.fillMaxSize().padding(start = 40.dp, end = if (queue) 24.dp else 40.dp, top = 27.dp, bottom = 27.dp),
+      // Without the queue, cover and song sit centred in the free area (Frank, 04.12.2026).
+      horizontalArrangement = if (queue) Arrangement.spacedBy(24.dp) else Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       TvTiltedCover(server, current, coverSize)
       Column(Modifier.width(infoWidth), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (elsewhere != null) TvPlayingElsewhere(elsewhere)
         TvSongTitle(current, big = true)
         // The waveform (draft B) gets more air above and below than the plain line.
         TvSeekBar(player, Modifier.padding(top = if (wave != null) 18.dp else 8.dp).fillMaxWidth(), wave = wave)
@@ -196,6 +210,19 @@ private fun TvNowPlayingBody(
         TvQueuePanel(player, onLeave = toggleFocus)
       }
     }
+  }
+}
+
+/** "Spielt auf <Gerät>" above the title while the music plays elsewhere; Play here takes it back. */
+@Composable
+private fun TvPlayingElsewhere(name: String) {
+  Row(
+    Modifier.clip(RoundedCornerShape(50)).background(TvColors.Mantle).padding(horizontal = 12.dp, vertical = 5.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    TvIcon(TvIconPaths.PlayOn, tint = TvColors.Mauve, size = 16.dp)
+    Text(TvText.playOnPlayingOn(name), fontSize = 14.sp, color = TvColors.Subtext, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
 
@@ -273,7 +300,10 @@ private fun TvTransport(
   toggleFocus: FocusRequester,
   lyricsFocus: FocusRequester,
   moreFocus: FocusRequester,
+  playOn: TvPlayOn,
+  playOnFocus: FocusRequester,
   modifier: Modifier,
+  onPlayOn: () -> Unit,
   onMore: () -> Unit,
   onStar: () -> Unit,
   onQueue: () -> Unit,
@@ -303,6 +333,11 @@ private fun TvTransport(
       TvPlayerButton(queueLabel, TvIconPaths.Queue, Modifier.named(queueLabel), on = view == TvNowView.Queue, onClick = onQueue)
       val lyricsLabel = if (view == TvNowView.Lyrics) TvText.hideLyrics else TvText.showLyrics
       TvPlayerButton(lyricsLabel, TvIconPaths.Lyrics, Modifier.focusRequester(lyricsFocus).named(lyricsLabel), on = view == TvNowView.Lyrics, onClick = onLyrics)
+      if (playOn.connected) {
+        // The name says where it plays when that is another device ("Wiedergeben auf · PC").
+        val playOnLabel = playOn.activeName?.let { "${TvText.playOn} · $it" } ?: TvText.playOn
+        TvPlayerButton(playOnLabel, TvIconPaths.PlayOn, Modifier.focusRequester(playOnFocus).named(playOnLabel), on = playOn.activeName != null, onClick = onPlayOn)
+      }
       TvPlayerButton(TvText.more, TvIconPaths.More, Modifier.focusRequester(moreFocus).named(TvText.more), onClick = onMore)
     }
     Text(labels.getOrElse(focusedSlot) { "" }, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 4.dp))
@@ -500,7 +535,7 @@ private fun rememberTvWaveform(web: TvWeb, server: TvServer, song: TvSong?): Lis
     val id = song?.id ?: return@LaunchedEffect
     val key = server.indexKey.ifEmpty { return@LaunchedEffect }
     repeat(20) {
-      val args = org.json.JSONObject().put("trackId", id).put("serverKey", key).put("bars", 110)
+      val args = org.json.JSONObject().put("trackId", id).put("serverKey", key)
       val list = runCatching { web.call("waveform", args) as? org.json.JSONArray }.getOrNull()
       if (list != null && list.length() > 0) {
         wave = List(list.length()) { i -> list.optDouble(i, 0.0).toFloat().coerceIn(0f, 1f) }
@@ -515,23 +550,36 @@ private fun rememberTvWaveform(web: TvWeb, server: TvServer, song: TvSong?): Lis
 /** Draft B: bars mirrored around a middle line, played part in Mauve, the rest grey. */
 @Composable
 private fun TvWaveformBar(wave: List<Float>, share: Float, focused: Boolean) {
+  // Desktop's fine waveform (Frank, 04.12.2026): peak curve as a light outer layer, mean curve
+  // solid inside it, on a raster of 2 + 1 (bar, gap). `wave`: 500 peaks, then 500 means.
   val played = TvColors.Mauve
-  val rest = if (focused) TvColors.Overlay2 else TvColors.Surface1
-  androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(if (focused) 22.dp else 18.dp)) {
-    val n = wave.size
-    if (n == 0) return@Canvas
+  val rest = TvColors.Text
+  androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(if (focused) 30.dp else 26.dp)) {
+    val bins = wave.size / 2
+    if (bins == 0) return@Canvas
+    val n = (size.width / 3.dp.toPx()).toInt().coerceAtLeast(1)
     val step = size.width / n
-    val bar = (step * 0.62f).coerceAtLeast(1f)
+    val bw = minOf(2.dp.toPx(), step)
     val mid = size.height / 2
     for (i in 0 until n) {
-      val h = (wave[i].coerceAtLeast(0.08f) * size.height).coerceAtLeast(2f)
-      val x = i * step + (step - bar) / 2
-      drawRoundRect(
-        color = if ((i + 0.5f) / n <= share) played else rest,
-        topLeft = androidx.compose.ui.geometry.Offset(x, mid - h / 2),
-        size = androidx.compose.ui.geometry.Size(bar, h),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(bar / 2, bar / 2),
-      )
+      val from = i * bins / n
+      val to = maxOf(from + 1, (i + 1) * bins / n)
+      var outer = 0f
+      var innerSum = 0f
+      for (j in from until to) {
+        outer = maxOf(outer, wave[j])
+        innerSum += wave[bins + j]
+      }
+      outer = maxOf(0.06f, outer)
+      val inner = innerSum / (to - from)
+      val isPlayed = (i + 0.5f) / n < share
+      val color = if (isPlayed) played else rest
+      val alpha = if (isPlayed) 1f else if (focused) 0.4f else 0.28f
+      val x = i * step + (step - bw) / 2
+      val ho = maxOf(2f, outer * size.height)
+      val hi = minOf(ho, maxOf(1f, inner * size.height))
+      drawRect(color.copy(alpha = alpha * 0.45f), androidx.compose.ui.geometry.Offset(x, mid - ho / 2), androidx.compose.ui.geometry.Size(bw, ho))
+      drawRect(color.copy(alpha = if (isPlayed) 1f else minOf(1f, alpha + 0.2f)), androidx.compose.ui.geometry.Offset(x, mid - hi / 2), androidx.compose.ui.geometry.Size(bw, hi))
     }
   }
 }

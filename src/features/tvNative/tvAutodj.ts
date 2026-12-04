@@ -56,33 +56,52 @@ async function waveformOf(trackId: string, serverKey: string): Promise<number[] 
   }
 }
 
+/** Peak and mean curves of the fine waveform, `WAVE_BINS` values each. */
+const WAVE_BINS = 500;
+/** Inner (mean) layer relative to its spread value, so it sits inside the peak. */
+const FINE_INNER_SCALE = 0.8;
+const FINE_MIN_OUTER = 0.08;
+
 /**
- * The player's waveform bar: the song's analysed peaks in `bars` buckets, each 0..1 against the
- * loudest one, or null while the song has no analysis yet (the TV asks again a little later).
+ * Spread 0..1 values between the quiet floor (10th percentile, at most 90 % of the maximum)
+ * and the maximum, so loud masters still show their shape: below the floor 0..0.15, above it
+ * `0.15 + 0.85 * t^1.6`.
  */
-export async function tvWaveform(args: { trackId?: unknown; serverKey?: unknown; bars?: unknown }): Promise<number[] | null> {
-  const bins = await waveformOf(String(args.trackId ?? ''), String(args.serverKey ?? ''));
-  if (!bins) return null;
-  const bars = Math.max(16, Math.min(400, Math.round(Number(args.bars ?? 120)) || 120));
-  const out: number[] = [];
-  for (let i = 0; i < bars; i++) {
-    const from = Math.floor((i * bins.length) / bars);
-    const to = Math.max(from + 1, Math.floor(((i + 1) * bins.length) / bars));
-    let peak = 0;
-    for (let j = from; j < to && j < bins.length; j++) peak = Math.max(peak, Math.abs(bins[j]));
-    out.push(peak);
-  }
-  const max = Math.max(...out);
-  if (max <= 0) return null;
-  // Loud masters peak near the top almost everywhere; spread the range between the quiet
-  // floor (10th percentile) and the loudest bar so the song's shape still shows.
-  const sorted = [...out].sort((a, b) => a - b);
-  const floor = Math.min(sorted[Math.floor(sorted.length * 0.1)], max * 0.9);
-  return out.map(v => {
-    const t = Math.max(0, (v - floor) / (max - floor));
-    const shaped = v < floor ? (v / Math.max(floor, 1e-6)) * 0.15 : 0.15 + 0.85 * t ** 1.6;
-    return Math.round(Math.min(1, shaped) * 1000) / 1000;
+function spread(values: number[]): number[] {
+  const max = values.reduce((m, v) => Math.max(m, v), 0);
+  if (values.length === 0 || max <= 0) return values.map(() => 0);
+  const sorted = [...values].sort((a, b) => a - b);
+  const floor = Math.min(sorted[Math.floor(values.length * 0.1)], max * 0.9);
+  const range = max - floor;
+  return values.map(v => {
+    const shaped = v < floor
+      ? (v / Math.max(floor, 1e-6)) * 0.15
+      : 0.15 + 0.85 * (range > 0 ? (v - floor) / range : 1) ** 1.6;
+    return Math.max(0, Math.min(1, shaped));
   });
+}
+
+function resample(src: number[], from: number, len: number): number[] {
+  return Array.from({ length: WAVE_BINS }, (_, i) =>
+    Math.max(0, Math.min(1, src[from + Math.min(len - 1, Math.floor((i / WAVE_BINS) * len))] / 255)));
+}
+
+/**
+ * The player's waveform: desktop's fine waveform (Frank, 04.12.2026: "goes unchanged onto the
+ * TV"). 1000 values: 500 for the peak curve (outer, light layer), then 500 for the mean curve
+ * (inner, solid layer), both spread. v4 analysis carries both; a legacy single curve serves
+ * for both layers. Null while the song has no analysis yet (the TV asks again a little later).
+ */
+export async function tvWaveform(args: { trackId?: unknown; serverKey?: unknown }): Promise<number[] | null> {
+  const src = await waveformOf(String(args.trackId ?? ''), String(args.serverKey ?? ''));
+  if (!src) return null;
+  const dual = src.length === WAVE_BINS * 2;
+  const peak = resample(src, 0, dual ? WAVE_BINS : Math.max(1, src.length));
+  const mean = dual ? resample(src, WAVE_BINS, WAVE_BINS) : peak;
+  if (peak.every(v => v <= 0)) return null;
+  const outer = spread(peak).map(v => Math.max(FINE_MIN_OUTER, v));
+  const inner = spread(mean).map((v, i) => Math.min(outer[i], v * FINE_INNER_SCALE));
+  return [...outer, ...inner].map(v => Math.round(v * 1000) / 1000);
 }
 
 export async function tvAutodjPlan(args: PlanArgs): Promise<TvAutodjPlan> {
