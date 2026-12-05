@@ -855,6 +855,8 @@ private fun TvSettingRow(
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier
+            // With large text the value gets at most the title's share (4.9).
+            .weight(1f, fill = false)
             .clip(RoundedCornerShape(8.dp))
             .background(if (focusedLook) TvColors.Base else TvColors.Surface0)
             .padding(horizontal = 12.dp, vertical = 6.dp),
