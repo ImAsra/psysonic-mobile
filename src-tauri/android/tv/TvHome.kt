@@ -585,11 +585,9 @@ private fun TvStart(
               coverArt = current.coverArt,
               // Like the continue cards (Frank, 05.12.2026): the list, its kind and how far in.
               title = nowSource?.name?.ifEmpty { null } ?: current.album.ifEmpty { current.title },
-              subtitle = when (nowSource?.kind) {
-                "album" -> TvText.kindAlbum
-                "playlist" -> TvText.kindPlaylist
-                else -> current.artist
-              },
+              // A queue of several albums counts as a playlist (Frank, 05.12.2026).
+              subtitle = if (nowSource?.kind == "album") TvText.kindAlbum else TvText.kindPlaylist,
+              kindIcon = if (nowSource?.kind == "album") TvIconPaths.Albums else TvIconPaths.Playlists,
               share = run {
                 val part = if (player.duration > 0) (player.position / player.duration).coerceIn(0.0, 1.0) else 0.0
                 ((player.index + part) / player.queue.size.coerceAtLeast(1)).toFloat()
@@ -614,6 +612,7 @@ private fun TvStart(
             subtitle = if (point.kind == "album") TvText.kindAlbum else TvText.kindPlaylist,
             share = if (point.trackCount > 0) ((point.trackIndex + part) / point.trackCount).toFloat() else null,
             line = TvText.trackOf(point.trackIndex + 1, point.trackCount),
+            kindIcon = if (point.kind == "album") TvIconPaths.Albums else TvIconPaths.Playlists,
             modifier = (if (current == null && index == 0) Modifier.focusRequester(firstFocus) else Modifier)
               .onFocusChanged { if (it.isFocused) focusedPoint = "${point.kind}-${point.id}" },
             onClick = {
@@ -704,6 +703,7 @@ private fun TvContinueCard(
   subtitle: String,
   share: Float?,
   line: String,
+  kindIcon: String,
   modifier: Modifier,
   onClick: () -> Unit,
 ) {
@@ -730,6 +730,10 @@ private fun TvContinueCard(
         }
         Text(line, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
       }
+    }
+    // Album or playlist at a glance (Frank, 05.12.2026), the rail's own icons.
+    Box(Modifier.fillMaxSize().padding(top = 9.dp, end = 10.dp), contentAlignment = Alignment.TopEnd) {
+      TvIcon(kindIcon, tint = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, size = 14.dp)
     }
   }
 }
