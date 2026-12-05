@@ -184,8 +184,9 @@ if (!manifest.includes('xmlns:tools=')) {
   );
   if (!manifest.includes('xmlns:tools=')) throw new Error('AndroidManifest.xml: no <manifest> root to add xmlns:tools to');
 }
+// Touchscreen: Play lists an app for TVs only when it does not require one (a TV has none).
 manifest = manifest.replace(internet, match => `${match}${manifestBlock('optional-features', '    ',
-  ['android.hardware.camera.any', 'android.hardware.camera']
+  ['android.hardware.camera.any', 'android.hardware.camera', 'android.hardware.touchscreen']
     .map(name => `    <uses-feature android:name="${name}" android:required="false" tools:replace="android:required" />`)
     .join('\n'))}`);
 // The activity handles these changes itself: recreated, it took the web view and the music
