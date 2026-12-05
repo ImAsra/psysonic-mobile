@@ -31,6 +31,17 @@ object TvServers {
   @Volatile var byId: Map<String, TvServer> = emptyMap()
 }
 
+/** The server [song] plays from, with this one as the active server ([TvRules.songServerId]). */
+fun TvServer.forSong(song: TvSong?): TvServer {
+  val queue = TvPlayer.currentServer
+  val id = TvRules.songServerId(song?.serverId, queue?.id, this.id)
+  return when (id) {
+    this.id -> this
+    queue?.id -> queue
+    else -> TvServers.byId[id] ?: this
+  }
+}
+
 /** The server an item comes from: its own when it carries one, else this one. */
 fun TvServer.forItem(serverId: String?): TvServer =
   serverId?.takeIf { it != id }?.let { TvServers.byId[it] } ?: this

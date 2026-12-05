@@ -441,7 +441,7 @@ object TvPlayer {
       val index = s.index
       val song = s.queue[index]
       val args = JSONObject()
-        .put("serverKey", server.indexKey)
+        .put("serverKey", server.forItem(song.serverId).indexKey)
         .put("trackId", song.id)
         .put("duration", s.duration)
         .put("nextTrackId", nextSong.id)
@@ -490,7 +490,7 @@ object TvPlayer {
   /** The song's id and its server, under which the engine analyses it (AutoDJ's waveforms). */
   private fun withAnalysis(o: JSONObject, index: Int): JSONObject {
     val song = _state.value.queue.getOrNull(index) ?: return o
-    val key = server?.indexKey?.ifEmpty { null } ?: return o.put("trackId", song.id)
+    val key = server?.forItem(song.serverId)?.indexKey?.ifEmpty { null } ?: return o.put("trackId", song.id)
     return o.put("trackId", song.id).put("serverKey", key)
   }
 

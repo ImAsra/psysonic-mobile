@@ -64,6 +64,14 @@ object TvRules {
   fun queueFinished(index: Int, size: Int, positionSecs: Double, durationSecs: Double): Boolean =
     size > 0 && index == size - 1 && durationSecs > 0 && positionSecs >= durationSecs - 2
 
+  /**
+   * The server a playing song belongs to: its own (a mixed queue), else the queue's, and the
+   * active server only without a queue. The active server can be another one by then (the
+   * source switched while a queue played): favorites, lyrics, covers and waveforms went there.
+   */
+  fun songServerId(songServerId: String?, queueServerId: String?, activeServerId: String): String =
+    songServerId ?: queueServerId ?: activeServerId
+
   enum class Session { ShowStation, ShowSong, Paused }
 
   /**

@@ -604,7 +604,7 @@ private fun TvStart(
         if (current != null) {
           item(key = "now") {
             TvContinueCard(
-              server = server,
+              server = server.forSong(current),
               coverArt = current.coverArt,
               // Like the continue cards (Frank, 05.12.2026): the list, its kind and how far in.
               title = nowSource?.name?.ifEmpty { null } ?: current.album.ifEmpty { current.title },

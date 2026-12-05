@@ -78,9 +78,11 @@ private enum class TvNowView { Plain, Queue, Lyrics }
  * the lyrics running across the full width and the song small at the top (draft B).
  */
 @Composable
-fun TvNowPlaying(web: TvWeb, server: TvServer, player: TvPlayer.State) {
+fun TvNowPlaying(web: TvWeb, active: TvServer, player: TvPlayer.State) {
   var view by remember { mutableStateOf(TvNowView.Plain) }
   val current = player.current
+  // Everything here belongs to the song's server, not the one the lists show now.
+  val server = active.forSong(current)
   val scope = rememberCoroutineScope()
   val toggleFocus = remember { FocusRequester() }
   val lyricsFocus = remember { FocusRequester() }

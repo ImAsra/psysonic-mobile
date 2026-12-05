@@ -113,4 +113,21 @@ class TvRulesTest {
   fun nothingIsTakenWhilePlaying() {
     assertFalse(adopts(playing = true))
   }
+
+  // ── The playing song's server.
+
+  @Test
+  fun theSongBelongsToTheQueuesServerNotTheActiveOne() {
+    assertEquals("queue", TvRules.songServerId(songServerId = null, queueServerId = "queue", activeServerId = "active"))
+  }
+
+  @Test
+  fun aSongOfAMixedQueueKeepsItsOwnServer() {
+    assertEquals("other", TvRules.songServerId(songServerId = "other", queueServerId = "queue", activeServerId = "active"))
+  }
+
+  @Test
+  fun withoutAQueueTheActiveServerAnswers() {
+    assertEquals("active", TvRules.songServerId(songServerId = null, queueServerId = null, activeServerId = "active"))
+  }
 }
