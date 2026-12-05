@@ -132,6 +132,18 @@ object TvRules {
     return m.groupValues[2].isNotBlank()
   }
 
+  enum class HubPoll { Done, NewCode, Wait }
+
+  /**
+   * One poll of the hub code page. A code past its time is replaced even without the hub's
+   * answer: offline every poll only says "pending", and the page polled forever on a dead code.
+   */
+  fun hubPoll(status: String?, now: Long, expiresAt: Long): HubPoll = when {
+    status == "approved" -> HubPoll.Done
+    status == "expired" || status == "none" || now > expiresAt -> HubPoll.NewCode
+    else -> HubPoll.Wait
+  }
+
   enum class AgoUnit { JustNow, Minutes, Hours, Days }
 
   /** How long ago a sync was, in the unit the settings show it ([AgoUnit], and the count). */

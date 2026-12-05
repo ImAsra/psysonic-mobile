@@ -174,17 +174,18 @@ fun TvHubConnectPage(web: TvWeb, server: TvServer, knownAddress: String, onClose
     if (current !is TvHubStep.Code) return@LaunchedEffect
     while (true) {
       delay(current.intervalMs)
-      val status = runCatching { (web.call("hubPoll") as? JSONObject)?.optString("status") }.getOrNull()
-      when (status) {
-        "approved" -> {
+      val status = tvAttempt { (web.call("hubPoll") as? JSONObject)?.optString("status") }.getOrNull()
+      when (TvRules.hubPoll(status, System.currentTimeMillis(), current.expiresAt)) {
+        TvRules.HubPoll.Done -> {
           // Closing happens below: changing the step ends this loop.
           step = TvHubStep.Done
           return@LaunchedEffect
         }
-        "expired", "none" -> {
+        TvRules.HubPoll.NewCode -> {
           start(address)
           return@LaunchedEffect
         }
+        TvRules.HubPoll.Wait -> {}
       }
     }
   }

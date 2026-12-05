@@ -237,6 +237,27 @@ class TvRulesTest {
     assertFalse(TvRules.webStream("https://"))
   }
 
+  // ── The hub code page.
+
+  @Test
+  fun anApprovedCodeIsDone() {
+    assertEquals(TvRules.HubPoll.Done, TvRules.hubPoll("approved", now = 1_000, expiresAt = 300_000))
+  }
+
+  @Test
+  fun aCodeThatRanOutIsReplacedEvenWithoutAnAnswer() {
+    // Offline the poll only ever says "pending": the time decides.
+    assertEquals(TvRules.HubPoll.NewCode, TvRules.hubPoll("pending", now = 300_001, expiresAt = 300_000))
+    assertEquals(TvRules.HubPoll.NewCode, TvRules.hubPoll(null, now = 300_001, expiresAt = 300_000))
+    assertEquals(TvRules.HubPoll.NewCode, TvRules.hubPoll("expired", now = 1_000, expiresAt = 300_000))
+  }
+
+  @Test
+  fun aWaitingCodeWaits() {
+    assertEquals(TvRules.HubPoll.Wait, TvRules.hubPoll("pending", now = 1_000, expiresAt = 300_000))
+    assertEquals(TvRules.HubPoll.Wait, TvRules.hubPoll(null, now = 1_000, expiresAt = 300_000))
+  }
+
   // ── How long ago a sync was.
 
   @Test
