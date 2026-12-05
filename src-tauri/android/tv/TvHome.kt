@@ -785,12 +785,13 @@ private fun TvContinueCard(
             Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(4.dp).background(if (focusedLook) TvColors.MauveDeep else TvColors.Mauve))
           }
         }
-        Text(line, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
+        // Album or playlist at a glance (Frank, 05.12.2026), the rail's own icons: at the end of
+        // the last line, where the title cannot run into it.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(line, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.weight(1f))
+          TvIcon(kindIcon, tint = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, size = 14.dp)
+        }
       }
-    }
-    // Album or playlist at a glance (Frank, 05.12.2026), the rail's own icons.
-    Box(Modifier.fillMaxSize().padding(top = 9.dp, end = 10.dp), contentAlignment = Alignment.TopEnd) {
-      TvIcon(kindIcon, tint = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, size = 14.dp)
     }
   }
 }
