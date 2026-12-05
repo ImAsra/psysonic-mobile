@@ -64,6 +64,10 @@ object TvPlayer {
    * on the web side's store as on desktop; set by the home screen, which has the web side.
    */
   @Volatile var resumeSink: (suspend (String, JSONObject) -> Unit)? = null
+  /** Asks the web side to have the engine analyse a song ahead (`analyzeAhead`). */
+  @Volatile var aheadSink: (suspend (JSONObject) -> Unit)? = null
+  /** The queue index whose analysis was asked for ahead of its turn, or -1. */
+  @Volatile private var analysedAhead = -1
   /** Called before the queue plays (the home screen stops the internet radio there). */
   @Volatile var beforePlay: (() -> Unit)? = null
   @Volatile private var source: Source? = null
@@ -138,6 +142,7 @@ object TvPlayer {
         }
         maybeChainNext()
         maybeBlendNext()
+        maybeAnalyseNext()
       }
       "audio:ended" -> {
         val s = _state.value
@@ -189,6 +194,7 @@ object TvPlayer {
     // A list counts as begun as soon as it plays (Frank, 04.12.2026; desktop waits for a song's end).
     qualified = source != null
     prepared = false
+    analysedAhead = -1
     _state.value = State(queue = songs, index = start.coerceIn(0, songs.lastIndex))
     playAt(_state.value.index, startSecs = startSecs)
   }
@@ -439,6 +445,25 @@ object TvPlayer {
     val song = _state.value.queue.getOrNull(index) ?: return o
     val key = server?.indexKey?.ifEmpty { null } ?: return o.put("trackId", song.id)
     return o.put("trackId", song.id).put("serverKey", key)
+  }
+
+  /**
+   * The next song's analysis (waveform and loudness) once the playing one is 20 s in, past its
+   * own analysis: when it starts, its measured gain is there from the first second, as desktop's
+   * hot cache gives it. One song ahead, for the beamer's memory.
+   */
+  private fun maybeAnalyseNext() {
+    val s = _state.value
+    val next = s.index + 1
+    if (!s.playing || s.buffering || s.position < 20 || next >= s.queue.size || analysedAhead == next) return
+    val server = server ?: return
+    val sink = aheadSink ?: return
+    analysedAhead = next
+    val song = s.queue[next]
+    val key = server.forItem(song.serverId).indexKey.ifEmpty { null } ?: return
+    val args = JSONObject().put("trackId", song.id).put("serverKey", key)
+      .put("url", TvSubsonic.streamUrl(server.forItem(song.serverId), song))
+    scope.launch { runCatching { sink(args) } }
   }
 
   /** Gapless: in the last 30 s, hands the next song to the engine once. */

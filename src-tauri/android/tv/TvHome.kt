@@ -149,6 +149,7 @@ fun TvHome(web: TvWeb, server: TvServer) {
   LaunchedEffect(Unit) {
     TvPlayer.planner = { args -> web.call("autodjPlan", args) as? JSONObject }
     TvPlayer.resumeSink = { name, args -> web.call(name, args) }
+    TvPlayer.aheadSink = { args -> web.call("analyzeAhead", args) }
     // Queue and radio never play at once: the queue starting stops the station.
     TvPlayer.beforePlay = { if (TvRadio.current.value != null) scope.launch { TvRadio.stop(web) } }
     runCatching { TvPlayer.applySettings(web.call("settings") as? JSONObject) }

@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/store/authStore';
-import { installTvAudioSync, setTvLevelling, tvAudioSettings, tvLevelling } from './tvAudioSettings';
+import { installTvAudioSync, setTvLevelling, tvAnalyzeAhead, tvAudioSettings, tvLevelling } from './tvAudioSettings';
 
 const mocks = vi.hoisted(() => ({
   setNormalization: vi.fn(),
   updateReplayGain: vi.fn(),
   listeners: new Map<string, () => void>(),
+  enqueue: vi.fn(),
 }));
+
+vi.mock('@/generated/bindings', () => ({ commands: { analysisEnqueueSeedFromUrl: mocks.enqueue } }));
 
 vi.mock('@/lib/api/audio', () => ({
   audioSetCrossfade: vi.fn(() => Promise.resolve()),
@@ -102,5 +105,20 @@ describe('TV levelling', () => {
     mocks.listeners.get('analysis:waveform-updated')?.();
     await vi.advanceTimersByTimeAsync(400);
     expect(mocks.updateReplayGain).not.toHaveBeenCalled();
+  });
+});
+
+describe('tvAnalyzeAhead', () => {
+  it('queues the next song in the engine analysis, ahead of the rest', async () => {
+    mocks.enqueue.mockReset().mockResolvedValue({ status: 'ok', data: 'enqueued' });
+    const res = await tvAnalyzeAhead({ trackId: 't2', serverKey: 'srv', url: 'https://example.invalid/stream' });
+    expect(mocks.enqueue).toHaveBeenCalledWith('t2', 'https://example.invalid/stream', null, 'srv', 'high');
+    expect(res).toEqual({ ok: true, outcome: 'enqueued' });
+  });
+
+  it('asks nothing without a song or server', async () => {
+    mocks.enqueue.mockReset();
+    expect(await tvAnalyzeAhead({ trackId: 't2' })).toEqual({ ok: false });
+    expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 });

@@ -12,7 +12,7 @@ import { getLibraryBrowseScope } from '@/lib/library/libraryBrowseScope';
 import { useLibraryIndexStore } from '@/store/libraryIndexStore';
 import { star, unstar } from '@/lib/api/subsonicStarRating';
 import { requestTvLyrics } from './tvLyricsRequest';
-import { setTvEq, setTvLevelling, setTvTransition, tvAudioSettings } from './tvAudioSettings';
+import { setTvEq, setTvLevelling, setTvTransition, tvAnalyzeAhead, tvAudioSettings } from './tvAudioSettings';
 import { tvAutodjPlan, tvWaveform } from './tvAutodj';
 import { tvResumePoints, tvResumeRemove, tvResumeSave } from './tvResume';
 import { tvLuckyMixAvailable, tvLuckyMixFill, tvLuckyMixStart } from './tvLuckyMix';
@@ -409,6 +409,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
     return settings();
   },
   autodjPlan: (args: Args) => tvAutodjPlan(args),
+  analyzeAhead: (args: Args) => tvAnalyzeAhead(args),
   waveform: (args: Args) => tvWaveform(args),
   search,
   starred,

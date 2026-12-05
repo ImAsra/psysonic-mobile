@@ -1,4 +1,5 @@
 import { listen } from '@tauri-apps/api/event';
+import { commands } from '@/generated/bindings';
 import { audioSetCrossfade, audioSetGapless, audioSetNormalization, audioUpdateReplayGain } from '@/lib/api/audio';
 import { effectiveLoudnessPreAnalysisAttenuationDb } from '@/lib/audio/loudnessPreAnalysisSlider';
 import { useAuthStore } from '@/store/authStore';
@@ -180,4 +181,18 @@ export function installTvAudioSync(): () => void {
     unlisten?.();
     if (timer) clearTimeout(timer);
   };
+}
+
+/**
+ * The next song's analysis ahead of its turn (waveform and loudness), as desktop's hot cache
+ * has it: the engine fetches and measures it in its analysis queue, and the song starts with
+ * its measured gain. A song analysed already is skipped there.
+ */
+export async function tvAnalyzeAhead(args: { trackId?: unknown; serverKey?: unknown; url?: unknown }) {
+  const trackId = typeof args.trackId === 'string' ? args.trackId : '';
+  const serverKey = typeof args.serverKey === 'string' ? args.serverKey : '';
+  const url = typeof args.url === 'string' ? args.url : '';
+  if (!trackId || !serverKey || !url) return { ok: false };
+  const res = await commands.analysisEnqueueSeedFromUrl(trackId, url, null, serverKey, 'high');
+  return { ok: res.status === 'ok', outcome: res.status === 'ok' ? res.data : null };
 }
