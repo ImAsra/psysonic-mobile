@@ -61,6 +61,8 @@ for (const file of kotlinSources) {
 // screens from ./tv and the hook that shows them. A phone build has none of it; what a TV
 // build left in a long-lived generated project is removed by the loop below.
 const TV_BUILD = process.env.PSYSONIC_ANDROID_TV === '1';
+/** The TV launcher banner's drawable (`tv/res/drawable-xhdpi/<name>.png`). */
+const TV_BANNER = 'tv_banner';
 const tvSources = TV_BUILD ? readdirSync(join(here, 'tv')).filter(f => f.endsWith('.kt')) : [];
 for (const file of tvSources) {
   copyFileSync(join(here, 'tv', file), join(packageDir, file));
@@ -101,15 +103,17 @@ for (const testSource of [join(here, 'test'), ...(TV_BUILD ? [join(here, 'tv', '
 
 // ── Resources: everything under ./res (drawables, xml) into the app's res/. The template has
 // files of its own there, so what came from here is listed, and only that list is cleaned up.
-const resSource = join(here, 'res');
+// A TV build also takes ./tv/res (the launcher banner); a phone build leaves it out.
 const resTarget = join(appDir, 'src', 'main', 'res');
 const resRecord = join(appDir, 'psysonic-res.json');
 const copiedRes = [];
-for (const folder of readdirSync(resSource)) {
-  mkdirSync(join(resTarget, folder), { recursive: true });
-  for (const file of readdirSync(join(resSource, folder))) {
-    copyFileSync(join(resSource, folder, file), join(resTarget, folder, file));
-    copiedRes.push(`${folder}/${file}`);
+for (const resSource of [join(here, 'res'), ...(TV_BUILD ? [join(here, 'tv', 'res')] : [])]) {
+  for (const folder of readdirSync(resSource)) {
+    mkdirSync(join(resTarget, folder), { recursive: true });
+    for (const file of readdirSync(join(resSource, folder))) {
+      copyFileSync(join(resSource, folder, file), join(resTarget, folder, file));
+      copiedRes.push(`${folder}/${file}`);
+    }
   }
 }
 const previousRes = existsSync(resRecord) ? JSON.parse(readFileSync(resRecord, 'utf8')) : [];
@@ -189,6 +193,13 @@ manifest = manifest.replace(internet, match => `${match}${manifestBlock('optiona
   ['android.hardware.camera.any', 'android.hardware.camera', 'android.hardware.touchscreen']
     .map(name => `    <uses-feature android:name="${name}" android:required="false" tools:replace="android:required" />`)
     .join('\n'))}`);
+// The TV launcher's banner (320 × 180, `tv/res/drawable-xhdpi`): Play requires one for a TV
+// app. Only the TV build carries it; a phone build after a TV build loses it again.
+manifest = manifest.replace(/\s+android:banner="[^"]*"/, '');
+if (TV_BUILD) {
+  if (!/<application\b/.test(manifest)) throw new Error('AndroidManifest.xml: no <application> for the TV banner');
+  manifest = manifest.replace(/<application\b/, `<application${eol}        android:banner="@drawable/${TV_BANNER}"`);
+}
 // The activity handles these changes itself: recreated, it took the web view and the music
 // down with it (a changed font size or display size stopped playback). The web view picks a
 // new font size up at the next start. `navigation`: a Bluetooth remote or a gamepad coming or
@@ -410,7 +421,11 @@ gradle = gradle.trimEnd() + gradleEol + tagged(`afterEvaluate {
                 if (text.contains("android.permission.CAMERA") &&
                     !Regex("<uses-feature[^>]*android.hardware.camera\\"[^>]*android:required=\\"false\\"").containsMatchIn(text)) {
                     throw GradleException("\${merged}: CAMERA implies a required android.hardware.camera; declare it optional in patch-gen.mjs")
-                }
+                }${TV_BUILD ? `
+                // A TV launcher row shows the banner; without one Play refuses the TV build.
+                if (!text.contains("android:banner=\\"@drawable/${TV_BANNER}\\"")) {
+                    throw GradleException("\${merged}: the TV build has no android:banner; see patch-gen.mjs")
+                }` : ''}
             }
         }
     }
