@@ -113,13 +113,14 @@ object TvHubBridge {
       "takeover" -> {
         // This TV takes over: the queue the other device just saved, then play.
         val server = web.state.value?.activeServer
-        if (server != null) runCatching { TvPlayer.adoptServerQueue(server) }
-        if (server == null || TvPlayer.state.value.current == null) {
-          runCatching { web.call("hubTakeoverFailed", JSONObject().put("reason", "queue_unavailable")) }
-          return
-        }
-        if (o.optBoolean("fresh")) TvPlayer.jumpTo(0)
-        TvPlayer.play()
+        tvTakeover(
+          fresh = o.optBoolean("fresh"),
+          load = { server != null && TvPlayer.takeOverServerQueue(server) },
+          hasSong = { TvPlayer.state.value.current != null },
+          jumpToStart = { TvPlayer.jumpTo(0) },
+          play = { TvPlayer.play() },
+          fail = { reason -> tvAttempt { web.call("hubTakeoverFailed", JSONObject().put("reason", reason)) } },
+        )
       }
     }
   }

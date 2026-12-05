@@ -218,6 +218,27 @@ class TvHubReport {
 }
 
 /**
+ * The hub hands playback to this TV: load the queue the other device saved, then play. A
+ * queue that did not load is reported to the hub; before, the TV played its own old queue
+ * without a word, and the other device thought the handover had worked.
+ */
+suspend fun tvTakeover(
+  fresh: Boolean,
+  load: suspend () -> Boolean,
+  hasSong: () -> Boolean,
+  jumpToStart: () -> Unit,
+  play: () -> Unit,
+  fail: suspend (String) -> Unit,
+) {
+  if (!load() || !hasSong()) {
+    fail("queue_unavailable")
+    return
+  }
+  if (fresh) jumpToStart()
+  play()
+}
+
+/**
  * [runCatching] for the screens' loads: a failure comes back as a [Result], but the
  * coroutine's own cancellation (the page was left while it loaded) is passed on. Caught, it
  * looked like an empty answer, and the page kept "nothing yet" until the app restarted.

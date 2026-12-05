@@ -305,6 +305,26 @@ object TvPlayer {
       serverId = server.id,
     )
     if (!adopt) return
+    takeQueue(server, songs, index, savedSecs)
+  }
+
+  /**
+   * A hub handover: the queue the other device just saved, whatever the idle pull's rules say
+   * (that device wants this TV to go on with it). False when it could not be loaded or is
+   * empty; the caller then tells the hub instead of playing the TV's own old queue.
+   */
+  suspend fun takeOverServerQueue(server: TvServer): Boolean {
+    val saved = tvAttempt(retries = 1) { TvSubsonic.playQueue(server) }.getOrNull() ?: return false
+    val songs = saved.songs
+    if (songs.isEmpty()) return false
+    val index = songs.indexOfFirst { it.id == saved.current }.coerceAtLeast(0)
+    takeQueue(server, songs, index, saved.positionMs / 1000.0)
+    return true
+  }
+
+  /** Makes [songs] the paused queue at [index] and [savedSecs] (the start after a song's end). */
+  private fun takeQueue(server: TvServer, songs: List<TvSong>, index: Int, savedSecs: Double) {
+    val s = _state.value
     val position = if (songs[index].duration > 0 && savedSecs >= songs[index].duration - 2) 0.0 else savedSecs
     val same = s.queue.map { it.id } == songs.map { it.id } && s.index == index && kotlin.math.abs(s.position - position) < 3
     if (same) return
