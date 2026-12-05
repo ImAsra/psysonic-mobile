@@ -73,11 +73,15 @@ sealed class TvDetail {
   }
 }
 
-enum class TvAlbumSort(val label: String, val serverType: String) {
-  AZ(TvText.sortAz, "alphabeticalByName"),
-  New(TvText.sortNew, "newest"),
-  Recent(TvText.sortRecent, "recent"),
-  Random(TvText.sortRandom, "random"),
+enum class TvAlbumSort(private val text: () -> String, val serverType: String) {
+  AZ({ TvText.sortAz }, "alphabeticalByName"),
+  New({ TvText.sortNew }, "newest"),
+  Recent({ TvText.sortRecent }, "recent"),
+  Random({ TvText.sortRandom }, "random"),
+  ;
+
+  /** Read when drawn: a changed language shows at once. */
+  val label: String get() = text()
 }
 
 /** A grid page's list, scroll position and last opened card, kept while other pages show. */

@@ -87,20 +87,25 @@ import kotlinx.coroutines.isActive
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class TvPage(val label: String, val icon: String) {
-  Start(TvText.start, TvIconPaths.Start),
-  Search(TvText.search, TvIconPaths.Search),
-  NowPlaying(TvText.nowPlaying, TvIconPaths.Now),
-  RandomMix(TvText.randomMix, TvIconPaths.Shuffle),
-  Lucky(TvText.luckyMix, TvIconPaths.Lucky),
-  New(TvText.newReleases, TvIconPaths.Fresh),
-  Favorites(TvText.favorites, TvIconPaths.Favorites),
-  Albums(TvText.albums, TvIconPaths.Albums),
-  Artists(TvText.artists, TvIconPaths.Artists),
-  Genres(TvText.genres, TvIconPaths.Genres),
-  Playlists(TvText.playlists, TvIconPaths.Playlists),
-  Radio(TvText.radio, TvIconPaths.Radio),
-  Settings(TvText.settings, TvIconPaths.Settings),
+// The label is read when drawn, so a changed language reaches the rail at once (an enum's
+// arguments are evaluated only once).
+enum class TvPage(private val text: () -> String, val icon: String) {
+  Start({ TvText.start }, TvIconPaths.Start),
+  Search({ TvText.search }, TvIconPaths.Search),
+  NowPlaying({ TvText.nowPlaying }, TvIconPaths.Now),
+  RandomMix({ TvText.randomMix }, TvIconPaths.Shuffle),
+  Lucky({ TvText.luckyMix }, TvIconPaths.Lucky),
+  New({ TvText.newReleases }, TvIconPaths.Fresh),
+  Favorites({ TvText.favorites }, TvIconPaths.Favorites),
+  Albums({ TvText.albums }, TvIconPaths.Albums),
+  Artists({ TvText.artists }, TvIconPaths.Artists),
+  Genres({ TvText.genres }, TvIconPaths.Genres),
+  Playlists({ TvText.playlists }, TvIconPaths.Playlists),
+  Radio({ TvText.radio }, TvIconPaths.Radio),
+  Settings({ TvText.settings }, TvIconPaths.Settings),
+  ;
+
+  val label: String get() = text()
 }
 
 private val RailClosed = 56.dp

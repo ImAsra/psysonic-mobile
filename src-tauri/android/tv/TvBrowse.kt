@@ -240,7 +240,12 @@ fun TvHint(text: String) {
 }
 
 // ── Favorites (draft B): tabs for albums, artists and songs, the grid or the list below.
-enum class TvFavoritesTab(val label: String) { Albums(TvText.albums), Artists(TvText.artists), Songs(TvText.songs) }
+enum class TvFavoritesTab(private val text: () -> String) {
+  Albums({ TvText.albums }), Artists({ TvText.artists }), Songs({ TvText.songs });
+
+  /** Read when drawn: a changed language shows at once. */
+  val label: String get() = text()
+}
 
 class TvFavoritesMemory {
   var tab by mutableStateOf(TvFavoritesTab.Albums)
