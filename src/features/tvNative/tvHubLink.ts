@@ -6,6 +6,7 @@ import { hubArtwork, hubBrowse, hubPlayableTracks, readHubBrowseRequest } from '
 import { MAX_HUB_FRAME_CHARS, readHubDevices, readHubFrame } from '@/features/hub/hubMessages';
 import { deviceCompatible } from '@/features/hub/compat';
 import type { Track } from '@/lib/media/trackTypes';
+import { tvNativeHost } from './tvNativeHost';
 
 /**
  * The TV as a device of the hub (psysonic-hub docs/PROTOCOL.md). The app's own hub client
@@ -147,8 +148,7 @@ export function tvHubTransfer(args: Args) {
 
 /** A command for the native player. Without the native host (tests, desktop) it goes nowhere. */
 function toNative(msg: Record<string, unknown>) {
-  const host = (window as unknown as { PsysonicTvNative?: { hub?: (json: string) => void } }).PsysonicTvNative;
-  host?.hub?.(JSON.stringify(msg));
+  tvNativeHost()?.hub?.(JSON.stringify(msg));
 }
 
 function stateMessage() {

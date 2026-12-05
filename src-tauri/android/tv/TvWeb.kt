@@ -1,9 +1,12 @@
 package dev.psysonic.player
 
+import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,8 +56,36 @@ class TvWeb(private val webView: WebView) {
   /** `null` until the web side has started and sent its first state. */
   val state: StateFlow<TvWebState?> = _state
 
+  /**
+   * The web side reaches these methods through `PsysonicTvNative` (`tvNativeHost.ts`). On a
+   * current WebView a message listener that only the app's own page in the main frame reaches;
+   * any other script (a frame, a page navigated to) gets nothing. An old WebView without it
+   * keeps the JavaScript interface.
+   */
   fun install() {
-    webView.addJavascriptInterface(this, "PsysonicTvNative")
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+      android.util.Log.w("PsysonicTv", "web view without message listener, bridge as JavaScript interface")
+      webView.addJavascriptInterface(this, "PsysonicTvNative")
+      return
+    }
+    // The app's page; a debug build may load it from the dev server instead.
+    val debug = webView.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    val origins = if (debug) setOf("*") else setOf("http://tauri.localhost", "https://tauri.localhost")
+    WebViewCompat.addWebMessageListener(webView, "PsysonicTvNative", origins) { _, message, _, isMainFrame, _ ->
+      if (!isMainFrame) return@addWebMessageListener
+      val call = TvBridge.parse(message.data) ?: return@addWebMessageListener
+      val a = call.args
+      // On the main thread now: a broken message must not take the app down.
+      runCatching {
+        when (call.name) {
+          "reply" -> reply(a[0], a[1])
+          "changed" -> changed(a[0])
+          "hub" -> hub(a[0])
+          "log" -> log(a[0])
+          "radioGone" -> radioGone()
+        }
+      }.onFailure { android.util.Log.w("PsysonicTv", "bridge ${call.name} failed: ${tvLogReason(it)}") }
+    }
   }
 
   @JavascriptInterface

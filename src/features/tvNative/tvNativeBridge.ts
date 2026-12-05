@@ -28,29 +28,20 @@ import type { SubsonicAlbum, SubsonicArtist, SubsonicSong } from '@/lib/api/subs
 import i18n from '@/lib/i18n';
 import { applyTvLanguage, setTvLanguage, tvLanguageState, tvTexts } from './tvTexts';
 import { tvServerList, tvServerRemove, tvServerSwitch, tvServerUpdate } from './tvServers';
+import { tvNativeHost } from './tvNativeHost';
 
 /**
  * Android TV build only: the native TV screens' way into the web side, which there runs
  * without a page of its own and keeps only the sign-in, the migrations and the library sync.
  *
  * The TV screens call `window.__psysonicTv.call(id, name, argsJson)`; the answer goes back
- * through the activity's JavaScript interface as `PsysonicTvNative.reply(id, json)`.
+ * through `tvNativeHost()` as `reply(id, json)`.
  */
-
-interface NativeHost {
-  reply(id: string, json: string): void;
-  changed(json: string): void;
-  /** A hub command for the native player (`tvHubLink.ts`). */
-  hub?(json: string): void;
-  /** A line for the TV log (`tvServers.ts`). */
-  log?(message: string): void;
-  /** The station went away by itself (`watchTvRadio`). */
-  radioGone?(): void;
-}
 
 declare global {
   interface Window {
-    PsysonicTvNative?: NativeHost;
+    /** Read only through `tvNativeHost()`. */
+    PsysonicTvNative?: unknown;
     __psysonicTv?: { call(id: string, name: string, argsJson: string): void };
   }
 }
@@ -446,7 +437,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
 };
 
 export function installTvNativeBridge(): () => void {
-  const host = window.PsysonicTvNative;
+  const host = tvNativeHost();
   if (!host) return () => {};
   window.__psysonicTv = {
     call(id, name, argsJson) {

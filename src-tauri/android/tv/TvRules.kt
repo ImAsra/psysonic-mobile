@@ -371,3 +371,23 @@ fun tvLogReason(error: Throwable?): String = when (error) {
   is kotlinx.coroutines.TimeoutCancellationException -> "no answer"
   else -> error.javaClass.simpleName.ifEmpty { "error" }
 }
+
+/**
+ * A message from the web side through the message listener (`tvNativeHost.ts`): the call's
+ * name and its arguments, joined by [SEP]. Only the bridge's own calls with their argument
+ * count pass; anything else is dropped.
+ */
+object TvBridge {
+  const val SEP = '\u001f'
+  private val ARITY = mapOf("reply" to 2, "changed" to 1, "hub" to 1, "log" to 1, "radioGone" to 0)
+
+  data class Call(val name: String, val args: List<String>)
+
+  fun parse(message: String?): Call? {
+    if (message.isNullOrEmpty()) return null
+    val parts = message.split(SEP)
+    val name = parts.first()
+    val args = parts.drop(1)
+    return if (ARITY[name] == args.size) Call(name, args) else null
+  }
+}

@@ -4,6 +4,7 @@ import { pingWithCredentialsForProfile } from '@/lib/api/subsonic';
 import { serverIndexKeyForProfile } from '@/lib/server/serverBaseUrl';
 import { clearServerHttpContext, syncServerHttpContextForProfile } from '@/lib/server/syncServerHttpContext';
 import { switchActiveServer } from '@/utils/server/switchActiveServer';
+import { tvNativeHost } from './tvNativeHost';
 
 type Args = Record<string, unknown>;
 
@@ -49,7 +50,7 @@ function dropIndex(indexKey: string) {
   const shared = useAuthStore.getState().servers.some(s => serverIndexKeyForProfile(s) === indexKey);
   if (shared) return;
   const started = Date.now();
-  const log = (line: string) => window.PsysonicTvNative?.log?.(line);
+  const log = (line: string) => tvNativeHost()?.log?.(line);
   void libraryDeleteServerData(indexKey).then(
     () => log(`server index removed after ${Date.now() - started} ms`),
     // The kind of error only: its text can carry the server's address.
