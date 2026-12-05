@@ -72,6 +72,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -452,7 +453,11 @@ private fun TvRail(
           .fillMaxWidth()
           .height(if (entry == TvPage.NowPlaying && open) 40.dp else 32.dp)
           .then(if (active) Modifier.focusRequester(activeFocus) else Modifier)
-          .semantics { contentDescription = entry.label },
+          // The open page is "selected" for TalkBack, not only coloured.
+          .semantics {
+            contentDescription = entry.label
+            selected = active
+          },
         shape = ClickableShape(8),
         colors = TvFocus.colors(
           container = if (active) TvColors.Mauve.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,

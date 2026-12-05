@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -447,7 +448,11 @@ private fun TvLetterKey(label: String, count: Int, selected: Boolean, modifier: 
     modifier = modifier.height(28.dp)
       .focusProperties { canFocus = usable }
       .onFocusChanged { focused = it.isFocused }
-      .semantics { contentDescription = "$label, ${if (usable) TvText.artistCount(count) else TvText.noArtists}" },
+      .semantics {
+        contentDescription = "$label, ${if (usable) TvText.artistCount(count) else TvText.noArtists}"
+        // TalkBack says which letter is chosen; the colour alone said it before.
+        this.selected = selected
+      },
     shape = ClickableShape(14),
     colors = TvFocus.colors(
       container = if (selected) TvColors.Mauve.copy(alpha = 0.22f) else TvColors.Surface0,
@@ -561,7 +566,10 @@ fun TvChip(
   val shown = if (swapped) focusedLabel!! else label
   Surface(
     onClick = onClick,
-    modifier = Modifier.height(30.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = shown },
+    modifier = Modifier.height(30.dp).onFocusChanged { focused = it.isFocused }.semantics {
+      contentDescription = shown
+      this.selected = selected
+    },
     shape = ClickableShape(16),
     colors = TvFocus.colors(
       container = if (selected) TvColors.Mauve.copy(alpha = 0.22f) else TvColors.Surface0,
