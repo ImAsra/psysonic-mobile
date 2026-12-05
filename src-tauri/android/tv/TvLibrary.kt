@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -602,7 +603,7 @@ fun TvArtistCard(server: TvServer, artist: TvArtist, modifier: Modifier, onClick
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
     Column(Modifier.padding(6.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      TvCover(server.forItem(artist.serverId), artist.coverArt, 300, CircleShape, artist.name, Modifier.size(108.dp))
+      TvCover(server.forItem(artist.serverId), artist.coverArt, 300, CircleShape, null, Modifier.size(108.dp))
       Text(artist.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
       // Search answers may come without a count; no "0 albums" then.
       Text(if (artist.albumCount > 0) TvText.albumCount(artist.albumCount) else "", fontSize = 12.sp, maxLines = 1, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
@@ -850,7 +851,11 @@ fun TvTrackRow(
   val shape = RoundedCornerShape(8.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = if (detail != null) "$title, $detail" else title },
+    // Number, title, album and length are all read; the playing song says so, not only by its colour.
+    modifier = modifier.fillMaxWidth().height(36.dp).semantics {
+      contentDescription = TvRules.spoken(number, title, detail, clock(duration))
+      if (playing) stateDescription = TvText.nowPlaying
+    },
     shape = ClickableShape(8),
     colors = TvFocus.colors(),
     border = TvFocus.border(shape),

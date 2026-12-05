@@ -210,7 +210,7 @@ private fun TvTickRow(name: String, note: String, on: Boolean, modifier: Modifie
     onClick = onClick,
     modifier = modifier.fillMaxWidth().height(48.dp).semantics {
       role = Role.Checkbox
-      contentDescription = name
+      contentDescription = TvRules.spoken(name, note)
       stateDescription = if (on) TvText.on else TvText.off
     },
     shape = ClickableShape(10),

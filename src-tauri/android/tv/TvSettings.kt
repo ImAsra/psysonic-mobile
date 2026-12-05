@@ -41,7 +41,9 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -811,7 +813,7 @@ private fun TvSettingRow(
       .heightIn(min = 68.dp)
       .focusProperties { left = onLeft }
       .semantics {
-        contentDescription = title
+        contentDescription = TvRules.spoken(title, note)
         if (value != null) stateDescription = value
       },
     shape = ClickableShape(12),
@@ -969,6 +971,7 @@ private fun TvSheetPanel(
             note = choice.note.ifEmpty { null },
             checked = choice.id == sheet.current,
             danger = choice.danger,
+            radio = true,
             modifier = if (i == startAt) Modifier.focusRequester(first) else Modifier,
           ) { sheet.onPick(choice.id) }
         }
@@ -994,6 +997,7 @@ private fun TvSheetPanel(
               label = choice.label,
               note = choice.note,
               checked = choice.id == p.transition,
+              radio = true,
               modifier = if (i == startAt) Modifier.focusRequester(first) else Modifier,
             ) { onTransition(choice.id, p.crossfadeSecs) }
           }
@@ -1017,6 +1021,7 @@ private fun TvSheetPanel(
             label = TvText.levellingOff,
             note = null,
             checked = p.levelling == "off",
+            radio = true,
             modifier = if (p.levelling == "off") Modifier.focusRequester(first) else Modifier,
           ) { pick("off") }
           TvSectionLabel("ReplayGain")
@@ -1025,6 +1030,7 @@ private fun TvSheetPanel(
               label = choice.label,
               note = choice.note.ifEmpty { null },
               checked = choice.id == p.levelling,
+              radio = true,
               modifier = if (choice.id == p.levelling) Modifier.focusRequester(first) else Modifier,
             ) { pick(choice.id) }
           }
@@ -1034,6 +1040,7 @@ private fun TvSheetPanel(
             label = "${TvText.levellingLoudness} (LUFS)",
             note = TvText.levellingLoudnessNote,
             checked = loudness,
+            radio = true,
             modifier = if (loudness) Modifier.focusRequester(first) else Modifier,
           ) { pick("loudness") }
           if (loudness) {
@@ -1077,13 +1084,20 @@ private fun TvSheetPanel(
 }
 
 @Composable
-private fun TvSheetOption(label: String, note: String?, checked: Boolean, modifier: Modifier = Modifier, danger: Boolean = false, onClick: () -> Unit) {
+private fun TvSheetOption(label: String, note: String?, checked: Boolean, modifier: Modifier = Modifier, danger: Boolean = false, radio: Boolean = false, onClick: () -> Unit) {
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
     modifier = modifier.fillMaxWidth().heightIn(min = 52.dp).semantics {
-      contentDescription = label
-      stateDescription = if (checked) TvText.chosen else ""
+      // The note is part of what TalkBack reads, not hidden behind the label.
+      contentDescription = TvRules.spoken(label, note)
+      if (radio) {
+        // One of a set: TalkBack says "radio button" and whether it is the chosen one.
+        role = Role.RadioButton
+        selected = checked
+      } else if (checked) {
+        stateDescription = TvText.chosen
+      }
     },
     shape = ClickableShape(10),
     colors = TvFocus.colors(container = TvColors.Surface0),
@@ -1114,7 +1128,8 @@ private fun TvSheetToggle(label: String, note: String, on: Boolean, rank: Int?, 
   Surface(
     onClick = onClick,
     modifier = modifier.fillMaxWidth().heightIn(min = 60.dp).semantics {
-      contentDescription = label
+      contentDescription = TvRules.spoken(label, note)
+      role = Role.Switch
       stateDescription = if (on) TvText.on else TvText.off
     },
     shape = ClickableShape(10),
