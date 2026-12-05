@@ -401,7 +401,8 @@ fun TvCover(
   coverArt: String?,
   sizePx: Int,
   shape: Shape,
-  description: String,
+  /** Null when the title stands right beside it: TalkBack would read it twice. */
+  description: String?,
   modifier: Modifier = Modifier,
 ) {
   var image by remember(server.id, coverArt, sizePx) { mutableStateOf(coverArt?.let { TvCovers.cached(server, it, sizePx) }) }
@@ -412,7 +413,7 @@ fun TvCover(
     modifier
       .clip(shape)
       .background(Brush.linearGradient(listOf(TvColors.Surface1, TvColors.Surface0)))
-      .semantics { contentDescription = description },
+      .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
   ) {
     image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
   }

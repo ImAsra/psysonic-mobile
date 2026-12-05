@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +37,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -147,7 +150,8 @@ fun TvLogin(web: TvWeb, onAdded: (() -> Unit)? = null) {
           )
         }
       }
-      Text(error ?: "", fontSize = 13.sp, color = TvColors.Text, modifier = Modifier.height(20.dp))
+      // Read out as soon as it appears; a long message wraps instead of being cut off.
+      Text(error ?: "", fontSize = 13.sp, color = TvColors.Text, modifier = Modifier.heightIn(min = 20.dp).semantics { liveRegion = LiveRegionMode.Polite })
     }
   }
 }
