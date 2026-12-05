@@ -4,6 +4,7 @@
 
 /// Adds the PNG at `path` to the photo library (iOS only).
 #[tauri::command]
+#[specta::specta]
 pub async fn save_image_to_photos(path: String) -> Result<(), String> {
     save(path).await
 }
