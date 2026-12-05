@@ -188,6 +188,22 @@ manifest = manifest.replace(internet, match => `${match}${manifestBlock('optiona
   ['android.hardware.camera.any', 'android.hardware.camera']
     .map(name => `    <uses-feature android:name="${name}" android:required="false" tools:replace="android:required" />`)
     .join('\n'))}`);
+// The activity handles these changes itself: recreated, it took the web view and the music
+// down with it (a changed font size or display size stopped playback). The web view picks a
+// new font size up at the next start. `navigation`: a Bluetooth remote or a gamepad coming or
+// going (a TV's everyday case) recreated it as well.
+const extraConfigChanges = ['density', 'fontScale', 'layoutDirection', 'navigation'];
+manifest = manifest.replace(/android:configChanges="([^"]*)"/, (match, list) => {
+  const have = list.split('|');
+  const add = extraConfigChanges.filter(change => !have.includes(change));
+  return add.length ? `android:configChanges="${[...have, ...add].join('|')}"` : match;
+});
+const configChanges = (manifest.match(/android:configChanges="([^"]*)"/)?.[1] ?? '').split('|');
+for (const change of extraConfigChanges) {
+  if (!configChanges.includes(change)) {
+    throw new Error(`AndroidManifest.xml: could not add ${change} to configChanges`);
+  }
+}
 addToApplication('media-service', `        <service
             android:name=".PsysonicMediaService"
             android:exported="false"

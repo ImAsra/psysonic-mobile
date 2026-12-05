@@ -202,4 +202,18 @@ class TvRulesTest {
     assertTrue(TvRules.showLuckyNote(building = false, failed = true, hasSong = false))
     assertFalse(TvRules.showLuckyNote(building = false, failed = true, hasSong = true))
   }
+
+  // ── Backdrop cache by bytes.
+
+  @Test
+  fun aPictureCountsByItsPixels() {
+    assertEquals(960 * 540 * 4, TvRules.bitmapBytes(960, 540))
+    assertEquals(1, TvRules.bitmapBytes(0, 0))
+  }
+
+  @Test
+  fun twelveScreenPicturesFillTheBudgetAndLargerOnesFewerSlots() {
+    assertEquals(12, TvRules.BACKDROP_CACHE_BYTES / TvRules.bitmapBytes(960, 540))
+    assertEquals(3, TvRules.BACKDROP_CACHE_BYTES / TvRules.bitmapBytes(1920, 1080))
+  }
 }

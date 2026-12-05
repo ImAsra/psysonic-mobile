@@ -229,7 +229,14 @@ object TvBackdrops {
   }
 
   private fun brightness(r: Float, g: Float, b: Float) = 0.2126f * r + 0.7152f * g + 0.0722f * b
-  private val cache = LruCache<String, ImageBitmap>(12)
+  /**
+   * By bytes, not entries: 12 entries held anything from small covers to full-screen
+   * pictures, on a TV stick with little memory. The budget is what 12 screen-sized
+   * backdrops took ([TvRules.BACKDROP_CACHE_BYTES]).
+   */
+  private val cache = object : LruCache<String, ImageBitmap>(TvRules.BACKDROP_CACHE_BYTES) {
+    override fun sizeOf(key: String, value: ImageBitmap) = TvRules.bitmapBytes(value.width, value.height)
+  }
 
   fun cached(server: TvServer, coverArt: String): ImageBitmap? = cache.get("${server.id}:$coverArt")
 

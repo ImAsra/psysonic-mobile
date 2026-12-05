@@ -113,6 +113,13 @@ object TvRules {
     else -> CoverStep.Nod
   }
 
+  /** The backdrop cache's budget: 12 pictures of 960 × 540 (ARGB, 4 bytes a pixel). */
+  const val BACKDROP_CACHE_BYTES = 12 * 960 * 540 * 4
+
+  /** Bytes of a decoded picture as the cache counts it (ARGB_8888); at least 1. */
+  fun bitmapBytes(width: Int, height: Int): Int =
+    (width.toLong() * height * 4).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+
   enum class Session { ShowStation, ShowSong, Paused }
 
   /**
