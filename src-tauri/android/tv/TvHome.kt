@@ -829,7 +829,8 @@ fun TvTiltedCover(server: TvServer, song: TvSong?, coverSize: Dp = 260.dp) {
   LaunchedEffect(song?.id) {
     val reduced = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     val art = song?.coverArt
-    if (art != shownArt || shown == null) {
+    val step = TvRules.coverStep(artChanged = art != shownArt || shown == null, atRest = leave.value == 0f && enter.value == 1f)
+    if (step == TvRules.CoverStep.Swing) {
       val next = art?.let { TvCovers.load(server, it, COVER_PX) } // the swing waits for the picture
       if (reduced) {
         shown = next
@@ -844,7 +845,12 @@ fun TvTiltedCover(server: TvServer, song: TvSong?, coverSize: Dp = 260.dp) {
       enter.snapTo(0f)
       leave.snapTo(0f)
       enter.animateTo(1f, tween(1100, easing = CubicBezierEasing(0.2f, 0.8f, 0.25f, 1f)))
-    } else if (!reduced) {
+    } else if (step == TvRules.CoverStep.Settle || reduced) {
+      // A swing a quick "next" cut short: the sleeve comes back to rest, no nod on top.
+      leave.snapTo(0f)
+      nod.snapTo(0f)
+      if (reduced) enter.snapTo(1f) else enter.animateTo(1f, tween(400, easing = CubicBezierEasing(0.2f, 0.8f, 0.25f, 1f)))
+    } else {
       nod.snapTo(10f)
       nod.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 120f))
     }

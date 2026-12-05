@@ -84,6 +84,19 @@ object TvRules {
     return expectedBytes < 0 || expectedBytes == writtenBytes
   }
 
+  enum class CoverStep { Swing, Settle, Nod }
+
+  /**
+   * The tilted cover on a new song: a new album swings the sleeve out and the new one in, the
+   * same album nods. A swing cut short by a quick "next" ([atRest] false) is brought to rest
+   * first: a nod alone left the sleeve half turned and faded until the album changed.
+   */
+  fun coverStep(artChanged: Boolean, atRest: Boolean): CoverStep = when {
+    artChanged -> CoverStep.Swing
+    !atRest -> CoverStep.Settle
+    else -> CoverStep.Nod
+  }
+
   enum class Session { ShowStation, ShowSong, Paused }
 
   /**

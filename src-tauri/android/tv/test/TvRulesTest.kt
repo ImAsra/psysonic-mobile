@@ -150,4 +150,21 @@ class TvRulesTest {
     assertFalse(TvRules.cacheable(200, "audio/mpeg", expectedBytes = 9000, writtenBytes = 4000))
     assertFalse(TvRules.cacheable(404, "audio/mpeg", expectedBytes = -1, writtenBytes = 10))
   }
+
+  // ── The tilted cover.
+
+  @Test
+  fun aNewAlbumSwings() {
+    assertEquals(TvRules.CoverStep.Swing, TvRules.coverStep(artChanged = true, atRest = false))
+  }
+
+  @Test
+  fun aSwingCutShortComesBackToRest() {
+    assertEquals(TvRules.CoverStep.Settle, TvRules.coverStep(artChanged = false, atRest = false))
+  }
+
+  @Test
+  fun theSameAlbumAtRestNods() {
+    assertEquals(TvRules.CoverStep.Nod, TvRules.coverStep(artChanged = false, atRest = true))
+  }
 }
