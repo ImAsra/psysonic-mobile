@@ -71,6 +71,9 @@ object TvNative {
       webView.isFocusable = false
       webView.isFocusableInTouchMode = false
       webView.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+      // Nothing of the page is shown: the web view keeps one pixel, so it is out of the picture
+      // but stays visible to Chromium (a hidden page would get its timers throttled, the hub's too).
+      webView.layoutParams = webView.layoutParams.apply { width = 1; height = 1 }
       view.isFocusable = true
       view.requestFocus()
       // Back from the screen saver or the background: the keys must reach the TV screens.

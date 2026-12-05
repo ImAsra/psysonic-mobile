@@ -289,7 +289,7 @@ object TvPlayer {
       lastSync = System.currentTimeMillis()
       runCatching {
         TvSubsonic.savePlayQueue(server, s.queue.map { it.id }, s.current?.id, (s.position * 1000).toLong())
-      }.onFailure { android.util.Log.w("PsysonicTv", "queue sync failed: ${it.message}") }
+      }.onFailure { android.util.Log.w("PsysonicTv", "queue sync failed: ${it.javaClass.simpleName}") } // the message holds the URL with the sign-in
     }
   }
 
