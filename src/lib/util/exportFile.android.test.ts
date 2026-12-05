@@ -9,7 +9,7 @@ vi.mock('@tauri-apps/api/path', () => ({
   join: async (...parts: string[]) => parts.join('/'),
 }));
 
-import { localCopyOfPicked, offerExportFile } from '@/lib/util/exportFile';
+import { androidSaveImageToGallery, localCopyOfPicked, offerExportFile } from '@/lib/util/exportFile';
 
 /**
  * The native bridge (`PsysonicFiles.kt`): answers each copy later, like its background
@@ -20,8 +20,11 @@ function installBridge(error: string | null = null, writtenPath = '/data/user/0/
   const copyOut = vi.fn((id: number, _path: string, uri: string) => {
     setTimeout(() => window.__psyFileCopied?.(id, error, error ? null : uri), 0);
   });
-  window.PsysonicAndroidFiles = { copyIn, copyOut };
-  return { copyIn, copyOut };
+  const saveImageToGallery = vi.fn((id: number, _path: string, name: string) => {
+    setTimeout(() => window.__psyFileCopied?.(id, error, error ? null : `content://media/external/images/media/${name}`), 0);
+  });
+  window.PsysonicAndroidFiles = { copyIn, copyOut, saveImageToGallery };
+  return { copyIn, copyOut, saveImageToGallery };
 }
 
 describe('exports and picked files on Android', () => {
@@ -67,5 +70,25 @@ describe('exports and picked files on Android', () => {
     const bridge = installBridge();
     await expect(localCopyOfPicked('/storage/emulated/0/Download/a.psybkp')).resolves.toBe('/storage/emulated/0/Download/a.psybkp');
     expect(bridge.copyIn).not.toHaveBeenCalled();
+  });
+});
+
+describe('Rewind pages into the Android gallery', () => {
+  afterEach(() => { delete window.PsysonicAndroidFiles; });
+
+  it('hands the PNG and its name to the bridge and resolves with the gallery address', async () => {
+    const bridge = installBridge();
+    const address = await androidSaveImageToGallery('/data/user/0/dev.psysonic.player/cache/rewind-1-p.png', 'p.png');
+    expect(bridge.saveImageToGallery).toHaveBeenCalledWith(
+      expect.any(Number),
+      '/data/user/0/dev.psysonic.player/cache/rewind-1-p.png',
+      'p.png',
+    );
+    expect(address).toBe('content://media/external/images/media/p.png');
+  });
+
+  it('rejects with the bridge error, e.g. the Android 9 permission', async () => {
+    installBridge('permission');
+    await expect(androidSaveImageToGallery('/tmp/x.png', 'x.png')).rejects.toThrow('permission');
   });
 });

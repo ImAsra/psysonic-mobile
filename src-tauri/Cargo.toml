@@ -102,6 +102,7 @@ objc2-avf-audio = { version = "0.3", default-features = false, features = ["std"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSDictionary", "NSError", "NSNotification", "NSOperation", "NSString", "NSURL", "NSValue"] }
 block2 = "0.6"
+objc2-photos = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "PHPhotoLibrary", "PHAssetCreationRequest", "PHAssetChangeRequest", "PHChangeRequest", "PhotosTypes"] }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 # Scanning the hub's QR code (src/features/hub/scanHubQr.ts).

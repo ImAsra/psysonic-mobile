@@ -126,6 +126,11 @@ if (missing.length > 0) {
   const lines = missing.map(p => `    <uses-permission android:name="${p}" />`).join('\n');
   manifest = manifest.replace(internet, match => `${match}${manifestBlock('permissions', '    ', lines)}`);
 }
+// Rewind saves its pages to the gallery (PsysonicFiles.saveImageToGallery). Android 10+
+// needs no permission for the app's own pictures; Android 9 only writes shared storage with
+// this one, so it is limited to that version.
+manifest = manifest.replace(internet, match => `${match}${manifestBlock('legacy-storage', '    ',
+  '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />')}`);
 // The hub's QR scan (tauri-plugin-barcode-scanner) declares the camera as a required feature,
 // and Play then hides the app from every device without one: 1057023 lost 349 devices against
 // 1057011, every Android Auto (car) device and most Chromebooks among them. The camera is only

@@ -8,6 +8,7 @@ mod canonical_migration;
 pub mod cli;
 mod cover_cache;
 pub(crate) mod desktop_palette;
+mod gallery;
 #[cfg(target_os = "ios")]
 mod ios;
 mod lib_commands;
@@ -114,6 +115,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .dangerously_cast_bigints_to_number()
         .commands(tauri_specta::collect_commands![
             crate::lib_commands::app_api::core::greet,
+            crate::gallery::save_image_to_photos,
             psysonic_library::browse_support::library_get_catalog_year_bounds,
             psysonic_library::browse_support::library_get_genre_album_counts,
             psysonic_library::browse_support::library_get_mood_album_counts,
@@ -632,6 +634,7 @@ pub fn run() {
         .on_window_event(startup::window_events::handle)
         .invoke_handler(tauri::generate_handler![
             greet,
+            gallery::save_image_to_photos,
             theme_import::import_theme_zip,
             desktop_palette::read_desktop_palette,
             backup_export_library_db,

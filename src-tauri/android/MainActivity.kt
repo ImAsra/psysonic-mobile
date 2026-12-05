@@ -57,7 +57,7 @@ class MainActivity : TauriActivity() {
     PsysonicWidgets.attach(this, webView)
     PsysonicGoogleCast.attach(this, webView)
     webView.addJavascriptInterface(ShellBridge(this), "PsysonicAndroidShell")
-    webView.addJavascriptInterface(PsysonicFiles(applicationContext, webView), "PsysonicAndroidFiles")
+    webView.addJavascriptInterface(PsysonicFiles(applicationContext, webView, this), "PsysonicAndroidFiles")
     watchMeteredNetwork(webView)
   }
 

@@ -1,0 +1,440 @@
+/* Rewind on the phone (src/features/mobileShell/rewind). The story pages keep their fixed
+   Mocha look (they are share pictures); the announcement and the end screen follow the theme.
+   Motion is transform/opacity only, so it stays on the compositor. */
+
+/* ── Story ──────────────────────────────────────────────────────────────── */
+.mobile-rewind {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  background: #1e1e2e;
+  color: #cdd6f4;
+  outline: none;
+  overscroll-behavior: contain;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mobile-rewind__progress {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: 10px;
+  right: 10px;
+  display: flex;
+  gap: 4px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.mobile-rewind__progress span {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(205, 214, 244, 0.28);
+  overflow: hidden;
+}
+
+.mobile-rewind__progress i {
+  display: block;
+  height: 100%;
+  background: #cdd6f4;
+  transform-origin: left center;
+}
+
+.mobile-rewind__progress i.is-full {
+  transform: none;
+}
+
+/* Drives the auto-advance: the story moves on when this fill ends. */
+.mobile-rewind__progress i.is-filling {
+  transform: scaleX(0);
+  animation-name: mobile-rewind-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
+@keyframes mobile-rewind-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.mobile-rewind__bar {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 18px);
+  left: 14px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  z-index: 2;
+}
+
+.mobile-rewind__logo {
+  height: 18px;
+  width: auto;
+  --logo-color-start: #cba6f7;
+  --logo-color-end: #89b4fa;
+}
+
+.mobile-rewind__year {
+  margin-left: 6px;
+  font-size: 13px;
+  color: #a6adc8;
+}
+
+.mobile-rewind__spacer {
+  flex: 1;
+}
+
+.mobile-rewind__icon-btn {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-rewind__icon-btn--surface {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+.mobile-rewind__icon-btn:focus-visible,
+.mobile-rewind-end__primary:focus-visible,
+.mobile-rewind-end__secondary:focus-visible,
+.mobile-rewind-ring:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The page fills the screen; its content sits clear of the top bar and the home bar. */
+.mobile-rewind__stage {
+  position: absolute;
+  inset: 0;
+  padding: calc(env(safe-area-inset-top) + 64px) 0 env(safe-area-inset-bottom);
+  transition: transform 0.18s ease-out;
+}
+
+.mobile-rewind__page {
+  position: absolute;
+  inset: calc(env(safe-area-inset-top) + 64px) 0 env(safe-area-inset-bottom);
+  contain: strict;
+  /* Own layer each: the next page is drawn ahead, the change only animates the layer. */
+  will-change: transform, opacity;
+}
+
+.mobile-rewind__page .recap-slide-inner {
+  padding-top: 6cqh;
+}
+
+.mobile-rewind__page--next {
+  animation: mobile-rewind-in-next 0.2s ease-out both;
+}
+
+.mobile-rewind__page--prev {
+  animation: mobile-rewind-in-prev 0.2s ease-out both;
+}
+
+/* The next page, laid out, its pictures loaded and already drawn on its own layer, but
+   transparent: `visibility: hidden` would skip the drawing, which then landed in the change. */
+.mobile-rewind__page--waiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes mobile-rewind-in-next {
+  from { opacity: 0; transform: translate3d(6%, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes mobile-rewind-in-prev {
+  from { opacity: 0; transform: translate3d(-6%, 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+.mobile-rewind__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── End screen ─────────────────────────────────────────────────────────── */
+.mobile-rewind-end {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: calc(env(safe-area-inset-top) + 12px) 20px calc(env(safe-area-inset-bottom) + 20px);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  overflow-y: auto;
+  touch-action: pan-y;
+  user-select: text;
+}
+
+.mobile-rewind-end__top {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mobile-rewind-end > h2 {
+  margin: 8px 0 6px;
+  font: 700 2rem/1.1 var(--font-display);
+}
+
+.mobile-rewind-end__lead {
+  margin: 0 0 20px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.mobile-rewind-end__actions {
+  margin-top: auto;
+  padding-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mobile-rewind-end__primary {
+  min-height: 52px;
+  border: 0;
+  border-radius: 26px;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+}
+
+.mobile-rewind-end__primary:disabled {
+  opacity: 0.65;
+}
+
+.mobile-rewind-end__secondary {
+  min-height: 48px;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.mobile-rewind-end__status,
+.mobile-rewind-end__privacy {
+  margin: 0;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.mobile-rewind-end__privacy {
+  color: var(--text-muted);
+}
+
+/* ── Announcement ──────────────────────────────────────────────────────── */
+.mobile-rewind-announce {
+  position: fixed;
+  inset: 0;
+  z-index: 8900;
+  display: flex;
+  flex-direction: column;
+  padding: calc(env(safe-area-inset-top) + 12px) 24px calc(env(safe-area-inset-bottom) + 24px);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  overflow-y: auto;
+  animation: mobile-rewind-fade 0.25s ease-out both;
+}
+
+.mobile-rewind-announce__close {
+  align-self: flex-end;
+}
+
+.mobile-rewind-announce__fan {
+  position: relative;
+  height: min(46vh, 340px);
+  margin-top: 8px;
+  flex: none;
+}
+
+.mobile-rewind-announce__card {
+  position: absolute;
+  top: 8%;
+  height: 84%;
+  aspect-ratio: 9 / 16;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+}
+
+.mobile-rewind-announce__card--left {
+  left: 6%;
+  transform: rotate(-9deg);
+}
+
+.mobile-rewind-announce__card--right {
+  right: 6%;
+  transform: rotate(9deg);
+}
+
+.mobile-rewind-announce__card--center {
+  top: 0;
+  height: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+}
+
+.mobile-rewind-announce__text {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mobile-rewind-announce__kicker {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.mobile-rewind-announce__text > h2 {
+  margin: 0;
+  font: 700 2rem/1.1 var(--font-display);
+}
+
+.mobile-rewind-announce__text > p {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.mobile-rewind-announce__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@keyframes mobile-rewind-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ── Header ring and seasonal wordmark ─────────────────────────────────── */
+.mobile-rewind-ring {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  padding: 2px;
+  background: conic-gradient(var(--accent), var(--accent-2, var(--accent)), var(--accent));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-rewind-ring__inner {
+  width: 38px;
+  height: 38px;
+  border-radius: 19px;
+  background: var(--bg-app);
+  color: var(--accent);
+  font: 700 13px var(--font-display);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-rewind-ring__dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--accent);
+  border: 2px solid var(--bg-app);
+}
+
+.mobile-brand-mark {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  line-height: 0;
+}
+
+.mobile-brand-hat {
+  position: absolute;
+  left: -6px;
+  top: -10px;
+  width: 24px;
+  height: auto;
+  transform: rotate(-14deg);
+  transform-origin: 30% 70%;
+  pointer-events: none;
+  --hat-red: #f38ba8;
+  --hat-red-shade: #d4708e;
+  --hat-trim: #f5f5f7;
+  --hat-trim-shade: #d9d9e3;
+  --hat-trim-line: none;
+}
+
+[data-theme='latte'] .mobile-brand-hat {
+  --hat-red: #d20f39;
+  --hat-red-shade: #a30c2e;
+  --hat-trim: #ffffff;
+  --hat-trim-shade: #e6e9ef;
+  --hat-trim-line: #9ca0b0;
+}
+
+.mobile-brand-fireworks {
+  position: absolute;
+  right: -14px;
+  top: -6px;
+  width: 30px;
+  height: auto;
+  z-index: -1;
+  pointer-events: none;
+  --fw-1: #fab387;
+  --fw-2: #f9e2af;
+  --fw-3: #f5c2e7;
+}
+
+[data-theme='latte'] .mobile-brand-fireworks {
+  --fw-1: #fe640b;
+  --fw-2: #df8e1d;
+  --fw-3: #ea76cb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-rewind__page--next,
+  .mobile-rewind__page--prev,
+  .mobile-rewind-announce {
+    animation: none;
+  }
+
+  .mobile-rewind__stage {
+    transition: none;
+  }
+}

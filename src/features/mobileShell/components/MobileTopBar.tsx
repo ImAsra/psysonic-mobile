@@ -3,6 +3,10 @@ import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { CloudOff, EyeOff, Music2, Server, Shuffle, TrendingUp, UserRound } from 'lucide-react';
 import PsysonicLogo from '@/ui/PsysonicLogo';
+import SantaHat from '@/ui/SantaHat';
+import NewYearFireworks from '@/ui/NewYearFireworks';
+import { useBrandDecoration } from '@/lib/seasonal/brandDecoration';
+import { MobileRewindRing } from '@/features/stats';
 import { useAuthStore } from '@/store/authStore';
 import { usePrivateModeStore } from '@/features/privateMode';
 import { useDevOfflineBrowseStore, useOfflineBrowseActive } from '@/features/offline';
@@ -25,6 +29,7 @@ function MainstageHeader({ serverName, connStatus, isLan }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const randomNavMode = useAuthStore(s => s.randomNavMode);
+  const brandDecoration = useBrandDecoration();
   const privateMode = usePrivateModeStore(s => s.active);
   const downloadsOnly = useDevOfflineBrowseStore(s => s.forceOffline);
   // Mix and Most Played come from the server; offline the Mainstage shows only what is on the device.
@@ -54,7 +59,12 @@ function MainstageHeader({ serverName, connStatus, isLan }: Props) {
     <header className="mobile-mainstage-header">
       <MobilePullToRefresh />
       <div className="mobile-mainstage-header__brand">
-        <PsysonicLogo className="mobile-mainstage-header__logo" gradientIdSuffix="mobile-mainstage" />
+        {/* Seasonal decoration on the wordmark, as on the desktop sidebar: hat on the "P", fireworks behind the waves. */}
+        <span className="mobile-brand-mark">
+          <PsysonicLogo className="mobile-mainstage-header__logo" gradientIdSuffix="mobile-mainstage" />
+          {brandDecoration === 'santaHat' && <SantaHat className="mobile-brand-hat" />}
+          {brandDecoration === 'newYear' && <NewYearFireworks className="mobile-brand-fireworks" />}
+        </span>
         {/* Two spacers: the chip sits centred between the logo and the round buttons. */}
         <span className="mobile-mainstage-header__spacer" />
         {serverName && (downloadsOnly ? (
@@ -86,6 +96,7 @@ function MainstageHeader({ serverName, connStatus, isLan }: Props) {
             <EyeOff size={19} aria-hidden="true" />
           </span>
         )}
+        <MobileRewindRing />
         <MobileLiveButton />
         <button
           type="button"
