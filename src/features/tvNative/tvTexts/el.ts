@@ -237,4 +237,5 @@ export const el = {
   cardPlaying: 'Παίζει τώρα',
   cardPaused: 'Σε παύση',
   playFailed: 'Δεν ήταν δυνατή η αναπαραγωγή του τραγουδιού',
+  radioLost: 'Η ροή του ραδιοφώνου διακόπηκε',
 };

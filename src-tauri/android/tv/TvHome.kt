@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.DisposableEffect
@@ -115,10 +116,13 @@ private val RailOpen = 210.dp
 /** Signed in: the rail on the left, the chosen page beside it. */
 @Composable
 fun TvHome(web: TvWeb, server: TvServer) {
-  // While music plays the screen stays on, whatever page is in front (Frank 04.12.2026).
+  // While music plays the screen stays on, whatever page is in front (Frank 04.12.2026);
+  // a station counts as music too.
   val hostView = LocalView.current
   LaunchedEffect(hostView) {
-    TvPlayer.state.map { it.playing }.distinctUntilChanged().collect { hostView.keepScreenOn = it }
+    combine(TvPlayer.state.map { it.playing }, TvRadio.current.map { it != null }) { song, radio -> song || radio }
+      .distinctUntilChanged()
+      .collect { hostView.keepScreenOn = it }
   }
   DisposableEffect(hostView) { onDispose { hostView.keepScreenOn = false } }
   var page by remember { mutableStateOf(TvPage.Start) }
@@ -131,6 +135,15 @@ fun TvHome(web: TvWeb, server: TvServer) {
   /** While a Lucky Mix is put together (or failed): the player page says so. */
   var luckyNote by remember { mutableStateOf<String?>(null) }
   val player by TvPlayer.state.collectAsState()
+  val radioLost by TvRadio.lost.collectAsState()
+  var radioLostShown by remember { mutableStateOf(false) }
+  LaunchedEffect(radioLost) {
+    // Only a fresh loss: the page coming back shows no old one.
+    if (System.currentTimeMillis() - radioLost > RADIO_LOST_SHOWN_MS) return@LaunchedEffect
+    radioLostShown = true
+    delay(RADIO_LOST_SHOWN_MS)
+    radioLostShown = false
+  }
   val scope = rememberCoroutineScope()
 
   // Pages opened from a page (album, artist) stack up; the lists keep their place meanwhile.
@@ -369,7 +382,9 @@ fun TvHome(web: TvWeb, server: TvServer) {
       },
     )
     // A song that could not be played says so (the phone shows a toast); the queue moves on.
-    if (player.error != null) TvPlayFailed(player.current?.title)
+    // A station that failed or went away says so too; the radio page shows Play again.
+    if (player.error != null) TvNotice(TvText.playFailed, player.current?.title)
+    else if (radioLostShown) TvNotice(TvText.radioLost, null)
     // On top of everything, rail included: the sign-in form for another server.
     if (addingServer) {
       BackHandler { addingServer = false }
@@ -900,9 +915,9 @@ private fun TvCenteredNote(text: String) {
   }
 }
 
-/** Bottom notice for a song that failed; never takes focus, read out by screen readers. */
+/** Bottom notice (a failed song or station); never takes focus, read out by screen readers. */
 @Composable
-private fun TvPlayFailed(title: String?) {
+private fun TvNotice(text: String, title: String?) {
   Box(Modifier.fillMaxSize().padding(bottom = 28.dp), contentAlignment = Alignment.BottomCenter) {
     Row(
       Modifier
@@ -913,10 +928,12 @@ private fun TvPlayFailed(title: String?) {
         .semantics { liveRegion = LiveRegionMode.Polite },
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(TvText.playFailed, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
+      Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
       if (!title.isNullOrBlank()) {
         Text(" · $title", fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = TvColors.Subtext)
       }
     }
   }
 }
+
+private const val RADIO_LOST_SHOWN_MS = 4000L

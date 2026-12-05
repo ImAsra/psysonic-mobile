@@ -237,4 +237,5 @@ export const fr = {
   cardPlaying: 'En cours de lecture',
   cardPaused: 'En pause',
   playFailed: 'Impossible de lire ce titre',
+  radioLost: 'Flux radio interrompu',
 };

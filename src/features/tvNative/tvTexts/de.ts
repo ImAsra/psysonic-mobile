@@ -237,6 +237,7 @@ export const de = {
   cardPlaying: 'Läuft gerade',
   cardPaused: 'Pausiert',
   playFailed: 'Titel konnte nicht abgespielt werden',
+  radioLost: 'Radiostream unterbrochen',
 };
 
 export type TvTextKey = keyof typeof de;

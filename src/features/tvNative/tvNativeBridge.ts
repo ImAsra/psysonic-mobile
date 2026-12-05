@@ -16,7 +16,7 @@ import { setTvEq, setTvLevelling, setTvTransition, tvAnalyzeAhead, tvAudioSettin
 import { tvAutodjPlan, tvWaveform } from './tvAutodj';
 import { tvResumePoints, tvResumeRemove, tvResumeSave } from './tvResume';
 import { tvLuckyMixAvailable, tvLuckyMixFill, tvLuckyMixStart } from './tvLuckyMix';
-import { tvRadioPlay, tvRadioStop, tvRandomMix } from './tvMixPages';
+import { tvRadioPlay, tvRadioStop, tvRandomMix, watchTvRadio } from './tvMixPages';
 import { tvLibrarySync, tvLibrarySyncStatus } from './tvLibrarySync';
 import { tvHubCancel, tvHubPoll, tvHubSignOut, tvHubStart, tvHubState } from './tvHub';
 import { tvHubReport, tvHubTakeoverFailed, tvHubPlayOn, tvHubTransfer, tvHubYielded } from './tvHubLink';
@@ -44,6 +44,8 @@ interface NativeHost {
   hub?(json: string): void;
   /** A line for the TV log (`tvServers.ts`). */
   log?(message: string): void;
+  /** The station went away by itself (`watchTvRadio`). */
+  radioGone?(): void;
 }
 
 declare global {
@@ -472,7 +474,9 @@ export function installTvNativeBridge(): () => void {
   const stopMigration = useMigrationStore.subscribe(push);
   i18n.on('languageChanged', push);
   push();
+  const stopRadioWatch = watchTvRadio(() => host.radioGone?.());
   return () => {
+    stopRadioWatch();
     stopAuth();
     stopMigration();
     i18n.off('languageChanged', push);

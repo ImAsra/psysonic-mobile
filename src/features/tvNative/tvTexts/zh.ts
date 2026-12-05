@@ -232,4 +232,5 @@ export const zh = {
   cardPlaying: '正在播放',
   cardPaused: '已暂停',
   playFailed: '无法播放这首歌曲',
+  radioLost: '电台流已中断',
 };

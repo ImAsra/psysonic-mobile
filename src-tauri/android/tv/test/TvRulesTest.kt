@@ -34,4 +34,25 @@ class TvRulesTest {
     assertEquals(Toggle.Pause, TvRules.toggle(playing = true, needsStart = true))
     assertEquals(Toggle.Resume, TvRules.toggle(playing = false, needsStart = false))
   }
+
+  // ── Radio and the media session.
+
+  @Test
+  fun aPlayingStationHoldsTheSession() {
+    assertEquals(TvRules.Session.ShowStation, TvRules.session(radioOn = true, queuePlaying = false))
+  }
+
+  @Test
+  fun aStoppedStationHandsBackToTheQueueOrPauses() {
+    assertEquals(TvRules.Session.ShowSong, TvRules.session(radioOn = false, queuePlaying = true))
+    assertEquals(TvRules.Session.Paused, TvRules.session(radioOn = false, queuePlaying = false))
+  }
+
+  @Test
+  fun theRemotesPauseStopsTheStation() {
+    assertEquals(TvRules.Command.StopRadio, TvRules.command("pause", radioOn = true))
+    assertEquals(TvRules.Command.StopRadio, TvRules.command("stop", radioOn = true))
+    assertEquals(TvRules.Command.Ignore, TvRules.command("next", radioOn = true))
+    assertEquals(TvRules.Command.Queue, TvRules.command("pause", radioOn = false))
+  }
 }

@@ -601,6 +601,9 @@ object PsysonicMedia {
 
   fun reportNative(isPlaying: Boolean, positionMs: Long) = setPlayback(isPlaying, positionMs)
 
+  /** The TV's native radio: a station plays through the web view's audio element. */
+  fun radioNative(on: Boolean) = setRadio(on)
+
   private fun setMetadata(json: String) {
     val ctx = appContext ?: return
     val o = JSONObject(json)

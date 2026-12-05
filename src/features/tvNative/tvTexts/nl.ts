@@ -237,4 +237,5 @@ export const nl = {
   cardPlaying: 'Speelt nu',
   cardPaused: 'Gepauzeerd',
   playFailed: 'Dit nummer kon niet worden afgespeeld',
+  radioLost: 'Radiostream onderbroken',
 };

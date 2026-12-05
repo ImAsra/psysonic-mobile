@@ -237,4 +237,5 @@ export const bg = {
   cardPlaying: 'Звучи в момента',
   cardPaused: 'На пауза',
   playFailed: 'Песента не може да бъде възпроизведена',
+  radioLost: 'Радиопотокът е прекъснат',
 };

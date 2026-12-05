@@ -10,7 +10,8 @@ vi.mock('@/features/playback/utils/mixRatingFilter', async importOriginal => ({
   fetchRandomMixSongsUntilFull: mocks.fetch,
 }));
 
-import { tvRadioPlay, tvRandomMix } from './tvMixPages';
+import { usePlayerStore } from '@/features/playback/store/playerStore';
+import { tvRadioPlay, tvRadioStop, tvRandomMix, watchTvRadio } from './tvMixPages';
 
 const song = (id: string, genre = 'Rock') => ({ id, title: id, artist: 'Band', album: 'Album', genre, duration: 100 }) as SubsonicSong;
 
@@ -43,5 +44,35 @@ describe('tvRadioPlay', () => {
     mocks.resolve.mockRejectedValueOnce(new Error('offline'));
     await tvRadioPlay({ streamUrl: 'https://radio.example/direct' });
     expect(mocks.play).toHaveBeenLastCalledWith('https://radio.example/direct', 1);
+  });
+});
+
+describe('TV radio and the store', () => {
+  it('puts the station in the store, so the radio player reconnects after a stall', async () => {
+    usePlayerStore.setState({ currentRadio: null, isPlaying: false });
+    mocks.resolve.mockResolvedValueOnce('https://radio.example/a');
+    expect(await tvRadioPlay({ streamUrl: 'https://radio.example/a', id: 'st-1', name: 'Station' })).toBe(true);
+    expect(usePlayerStore.getState().currentRadio).toMatchObject({ id: 'st-1', name: 'Station', streamUrl: 'https://radio.example/a' });
+    tvRadioStop();
+    expect(usePlayerStore.getState().currentRadio).toBeNull();
+  });
+
+  it('a station that does not start leaves nothing behind', async () => {
+    usePlayerStore.setState({ currentRadio: null, isPlaying: false });
+    mocks.resolve.mockResolvedValueOnce('https://radio.example/dead');
+    mocks.play.mockRejectedValueOnce(new Error('NotAllowedError'));
+    expect(await tvRadioPlay({ streamUrl: 'https://radio.example/dead' })).toBe(false);
+    expect(usePlayerStore.getState().currentRadio).toBeNull();
+  });
+
+  it('reports a station that went away by itself', () => {
+    const gone = vi.fn();
+    const stop = watchTvRadio(gone);
+    usePlayerStore.setState({ currentRadio: { id: 'st-1', name: 'Station', streamUrl: 'https://radio.example/a' } });
+    expect(gone).not.toHaveBeenCalled();
+    // The radio player's error or give-up path.
+    usePlayerStore.setState({ currentRadio: null, isPlaying: false });
+    expect(gone).toHaveBeenCalledTimes(1);
+    stop();
   });
 });

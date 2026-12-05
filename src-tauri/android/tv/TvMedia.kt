@@ -30,12 +30,39 @@ object TvMedia {
     started = true
     val app = context.applicationContext
     PsysonicMedia.nativeCommands = { name, seconds ->
-      when (name) {
-        "play" -> TvPlayer.play()
-        "pause", "stop" -> TvPlayer.pause()
-        "next" -> TvPlayer.next()
-        "prev" -> TvPlayer.previous()
-        "seek" -> TvPlayer.seek(seconds)
+      when (TvRules.command(name, radioOn = TvRadio.current.value != null)) {
+        TvRules.Command.StopRadio -> TvRadio.stopFromSession()
+        TvRules.Command.Ignore -> {}
+        TvRules.Command.Queue -> when (name) {
+          "play" -> TvPlayer.play()
+          "pause", "stop" -> TvPlayer.pause()
+          "next" -> TvPlayer.next()
+          "prev" -> TvPlayer.previous()
+          "seek" -> TvPlayer.seek(seconds)
+        }
+      }
+    }
+
+    // Radio plays past the queue, through the web view: the session shows the station while
+    // it plays, so the system keeps the app alive in the background as for a song.
+    scope.launch {
+      var wasRadio = false
+      TvRadio.current.collect { station ->
+        if (station == null && !wasRadio) return@collect
+        wasRadio = station != null
+        PsysonicMedia.radioNative(station != null)
+        val s = TvPlayer.state.value
+        when (TvRules.session(radioOn = station != null, queuePlaying = s.playing)) {
+          TvRules.Session.ShowStation -> {
+            PsysonicMedia.showNative(station!!.name, TvText.radio, "", 0.0, "")
+            PsysonicMedia.reportNative(true, 0)
+          }
+          TvRules.Session.ShowSong -> s.current?.let { song ->
+            PsysonicMedia.showNative(song.title, song.artist, song.album, song.duration, "")
+            PsysonicMedia.reportNative(true, (s.position * 1000).toLong())
+          }
+          TvRules.Session.Paused -> PsysonicMedia.reportNative(false, 0)
+        }
       }
     }
 

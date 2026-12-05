@@ -237,4 +237,5 @@ export const it = {
   cardPlaying: 'In riproduzione',
   cardPaused: 'In pausa',
   playFailed: 'Impossibile riprodurre il brano',
+  radioLost: 'Stream radio interrotto',
 };

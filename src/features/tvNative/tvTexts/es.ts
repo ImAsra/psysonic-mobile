@@ -237,4 +237,5 @@ export const es = {
   cardPlaying: 'Sonando ahora',
   cardPaused: 'En pausa',
   playFailed: 'No se pudo reproducir la canción',
+  radioLost: 'Se interrumpió la emisión de radio',
 };

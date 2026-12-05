@@ -247,4 +247,5 @@ export const pl = {
   cardPlaying: 'Teraz gra',
   cardPaused: 'Wstrzymano',
   playFailed: 'Nie udało się odtworzyć utworu',
+  radioLost: 'Strumień radia został przerwany',
 };

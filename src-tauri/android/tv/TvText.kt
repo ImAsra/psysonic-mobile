@@ -78,6 +78,7 @@ object TvText {
   val cardPlaying: String get() = s("cardPlaying")
   val cardPaused: String get() = s("cardPaused")
   val playFailed: String get() = s("playFailed")
+  val radioLost: String get() = s("radioLost")
   val random: String get() = s("random")
   val loading: String get() = s("loading")
   val nothingYet: String get() = s("nothingYet")

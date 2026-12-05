@@ -237,4 +237,5 @@ export const nb = {
   cardPlaying: 'Spilles nå',
   cardPaused: 'Satt på pause',
   playFailed: 'Kunne ikke spille av sangen',
+  radioLost: 'Radiostrømmen ble brutt',
 };

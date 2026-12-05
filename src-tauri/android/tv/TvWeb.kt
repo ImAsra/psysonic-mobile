@@ -71,6 +71,12 @@ class TvWeb(private val webView: WebView) {
     TvHubBridge.onCommand(json)
   }
 
+  /** The station went away by itself (`watchTvRadio` in `tvMixPages.ts`). */
+  @JavascriptInterface
+  fun radioGone() {
+    main.post { TvRadio.onGone() }
+  }
+
   @JavascriptInterface
   fun changed(json: String) {
     val o = JSONObject(json)

@@ -7,6 +7,7 @@ import {
 } from '@/features/playback/utils/mixRatingFilter';
 import { filterRandomMixSongs } from '@/features/randomMix/utils/randomMixHelpers';
 import { playRadioStream, stopRadio } from '@/features/playback/store/radioPlayer';
+import { usePlayerStore } from '@/features/playback/store/playerStore';
 
 /**
  * Android TV build only: the random mix and internet radio for the native screens.
@@ -37,11 +38,38 @@ export async function tvRadioPlay(args: Args): Promise<boolean> {
   const url = typeof args.streamUrl === 'string' ? args.streamUrl : '';
   if (!url) return false;
   const resolved = await commands.resolveStreamUrl(url).catch(() => url);
-  await playRadioStream(resolved || url, 1);
+  // The radio player's reconnect after a stall and its error and end paths follow the
+  // store's station; nothing else on the TV's web side listens to the store.
+  usePlayerStore.setState({
+    currentRadio: {
+      id: typeof args.id === 'string' ? args.id : url,
+      name: typeof args.name === 'string' ? args.name : '',
+      streamUrl: url,
+    },
+    isPlaying: true,
+  });
+  try {
+    await playRadioStream(resolved || url, 1);
+  } catch {
+    usePlayerStore.setState({ currentRadio: null, isPlaying: false });
+    return false;
+  }
   return true;
 }
 
 export function tvRadioStop(): boolean {
+  usePlayerStore.setState({ currentRadio: null, isPlaying: false });
   stopRadio();
   return true;
+}
+
+/**
+ * Tells the native screens when the station went away by itself: the stream ended, broke
+ * or stayed dead after the radio player's reconnects. A stop from the screens clears their
+ * own state first, so the report then changes nothing there.
+ */
+export function watchTvRadio(onGone: () => void): () => void {
+  return usePlayerStore.subscribe((state, prev) => {
+    if (prev.currentRadio && !state.currentRadio) onGone();
+  });
 }

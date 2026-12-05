@@ -50,6 +50,9 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -337,17 +340,44 @@ object TvRadio {
   private val _current = MutableStateFlow<TvStation?>(null)
   val current: StateFlow<TvStation?> = _current
 
+  private val _lost = MutableStateFlow(0L)
+  /** When a station last failed or went away by itself (0: never); the screens say so. */
+  val lost: StateFlow<Long> = _lost
+
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+  @Volatile private var web: TvWeb? = null
+
   suspend fun play(web: TvWeb, station: TvStation) {
+    this.web = web
     TvPlayer.pause()
-    val ok = tvAttempt { web.call("radioPlay", JSONObject().put("streamUrl", station.streamUrl)) == true }.getOrDefault(false)
+    val args = JSONObject().put("streamUrl", station.streamUrl).put("id", station.id).put("name", station.name)
+    val ok = tvAttempt { web.call("radioPlay", args) == true }.getOrDefault(false)
     android.util.Log.i("PsysonicTv", "radio ${if (ok) "playing" else "failed"}")
     _current.value = if (ok) station else null
+    if (!ok) _lost.value = System.currentTimeMillis()
   }
 
   suspend fun stop(web: TvWeb) {
     if (_current.value == null) return
     _current.value = null
     tvAttempt { web.call("radioStop", JSONObject()) }
+  }
+
+  /** The media session's stop (remote, assistant), from outside the screens. */
+  fun stopFromSession() {
+    val web = web ?: return
+    scope.launch { stop(web) }
+  }
+
+  /**
+   * The web side's radio player gave the station up: the stream ended, broke or stayed dead
+   * after its reconnects. The page shows Play again instead of a Stop that does nothing.
+   */
+  fun onGone() {
+    if (_current.value == null) return
+    android.util.Log.i("PsysonicTv", "radio gone")
+    _current.value = null
+    _lost.value = System.currentTimeMillis()
   }
 }
 

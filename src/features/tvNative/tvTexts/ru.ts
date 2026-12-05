@@ -247,4 +247,5 @@ export const ru = {
   cardPlaying: 'Сейчас играет',
   cardPaused: 'На паузе',
   playFailed: 'Не удалось воспроизвести трек',
+  radioLost: 'Радиопоток прерван',
 };

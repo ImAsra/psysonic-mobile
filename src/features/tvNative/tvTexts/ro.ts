@@ -242,4 +242,5 @@ export const ro = {
   cardPlaying: 'Se redă acum',
   cardPaused: 'În pauză',
   playFailed: 'Melodia nu a putut fi redată',
+  radioLost: 'Fluxul radio s-a întrerupt',
 };

@@ -247,4 +247,5 @@ export const uk = {
   cardPlaying: 'Зараз грає',
   cardPaused: 'На паузі',
   playFailed: 'Не вдалося відтворити трек',
+  radioLost: 'Радіопотік перервано',
 };

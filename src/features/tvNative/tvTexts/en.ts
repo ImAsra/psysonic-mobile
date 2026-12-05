@@ -237,4 +237,5 @@ export const en = {
   cardPlaying: 'Now playing',
   cardPaused: 'Paused',
   playFailed: "Couldn't play this song",
+  radioLost: 'Radio stream disconnected',
 };

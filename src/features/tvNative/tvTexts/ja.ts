@@ -232,4 +232,5 @@ export const ja = {
   cardPlaying: '再生中',
   cardPaused: '一時停止中',
   playFailed: 'この曲を再生できませんでした',
+  radioLost: 'ラジオのストリームが切断されました',
 };

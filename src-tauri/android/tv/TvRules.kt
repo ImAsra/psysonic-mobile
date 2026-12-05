@@ -32,6 +32,29 @@ object TvRules {
     needsStart -> Toggle.Restart
     else -> Toggle.Resume
   }
+
+  enum class Session { ShowStation, ShowSong, Paused }
+
+  /**
+   * What the media session shows when the radio starts or stops: the station while it plays
+   * (that keeps the service, the wake lock and the remote's buttons), else the queue's song
+   * if that took over, else a pause.
+   */
+  fun session(radioOn: Boolean, queuePlaying: Boolean): Session = when {
+    radioOn -> Session.ShowStation
+    queuePlaying -> Session.ShowSong
+    else -> Session.Paused
+  }
+
+  enum class Command { StopRadio, Queue, Ignore }
+
+  /** A button of the media session (remote, Google Assistant): radio has only "stop". */
+  fun command(name: String, radioOn: Boolean): Command = when {
+    !radioOn -> Command.Queue
+    name == "pause" || name == "stop" -> Command.StopRadio
+    // Next or previous have no meaning for a station; play is what already happens.
+    else -> Command.Ignore
+  }
 }
 
 /**

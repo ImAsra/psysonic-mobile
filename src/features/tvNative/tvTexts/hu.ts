@@ -237,4 +237,5 @@ export const hu = {
   cardPlaying: 'Most szól',
   cardPaused: 'Szüneteltetve',
   playFailed: 'A dal nem játszható le',
+  radioLost: 'A rádióadás megszakadt',
 };
