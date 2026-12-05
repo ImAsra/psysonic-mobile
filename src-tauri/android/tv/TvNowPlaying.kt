@@ -259,21 +259,30 @@ private fun TvSongTitle(song: TvSong?, big: Boolean) {
 @Composable
 private fun TvSeekBar(player: TvPlayer.State, modifier: Modifier = Modifier, seekable: Boolean = true, wave: List<Float>? = null) {
   var focused by remember { mutableStateOf(false) }
+  // Spoken only on focus and on the user's own steps (4.4): TalkBack re-announces every change.
+  val spokenClock = remember { TvSpokenClock() }
+  val clockText = "${clock(player.position)} / ${clock(player.duration)}"
   val share = if (player.duration > 0) (player.position / player.duration).toFloat().coerceIn(0f, 1f) else 0f
   Column(
     modifier
-      .onFocusChanged { focused = it.isFocused }
+      .onFocusChanged {
+        if (it.isFocused && !focused) spokenClock.renew(clockText)
+        focused = it.isFocused
+      }
       .onKeyEvent { e ->
         if (!seekable || e.type != KeyEventType.KeyDown) return@onKeyEvent false
         when (e.key) {
-          Key.DirectionLeft -> { TvPlayer.skipBy(-10.0); true }
-          Key.DirectionRight -> { TvPlayer.skipBy(10.0); true }
+          Key.DirectionLeft, Key.DirectionRight -> {
+            TvPlayer.skipBy(if (e.key == Key.DirectionLeft) -10.0 else 10.0)
+              ?.let { spokenClock.renew("${clock(it)} / ${clock(player.duration)}") }
+            true
+          }
           else -> false
         }
       }
       .semantics {
         contentDescription = "${TvText.seekBar}. ${TvText.seekHint}"
-        stateDescription = "${clock(player.position)} / ${clock(player.duration)}"
+        stateDescription = spokenClock.spoken(clockText)
       }
       .focusable(seekable),
     verticalArrangement = Arrangement.spacedBy(if (wave != null) 14.dp else 6.dp),

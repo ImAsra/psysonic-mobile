@@ -705,10 +705,11 @@ object TvPlayer {
   }
 
   /** Jumps [seconds] forward (or back when negative) within the song. */
-  fun skipBy(seconds: Double) {
+  /** The target it seeks to, or null without a song. */
+  fun skipBy(seconds: Double): Double? {
     val s = _state.value
-    if (s.current == null) return
-    seek(seekAim.next(s.position, seconds, s.duration, SystemClock.elapsedRealtime()))
+    if (s.current == null) return null
+    return seekAim.next(s.position, seconds, s.duration, SystemClock.elapsedRealtime()).also(::seek)
   }
 
   /** Fast steps add up before the engine reports where the last one landed (5.7). */

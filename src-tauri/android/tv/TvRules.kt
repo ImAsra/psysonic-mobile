@@ -418,3 +418,18 @@ class TvSeekAim(private val holdMs: Long = 1_500) {
     return t
   }
 }
+
+/**
+ * The seek bar's state for a screen reader. TalkBack announces a focused node again whenever
+ * its state changes; the time moving on by itself must not count as a change.
+ */
+class TvSpokenClock {
+  private var fixed: String? = null
+
+  /** The bar gained focus or the user moved it: speak [text] from now on. */
+  fun renew(text: String) {
+    fixed = text
+  }
+
+  fun spoken(current: String): String = fixed ?: current
+}
