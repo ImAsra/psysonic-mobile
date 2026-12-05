@@ -246,8 +246,16 @@ object TvPlayer {
     android.util.Log.i("PsysonicTv", "queue from server: ${songs.size} songs, at ${index + 1}")
     writeResumePoint()
     this.server = server
-    source = null
-    qualified = false
+    // A queue of one album is that album: playing on from it keeps a "continue listening"
+    // point, as when it was started from the album (Frank, 05.12.2026: it vanished from the
+    // row once another album started). A mixed queue has no list to return to.
+    val albumId = songs.first().albumId
+    source = if (albumId != null && songs.all { it.albumId == albumId }) {
+      Source("album", albumId, songs.first().album)
+    } else {
+      null
+    }
+    qualified = source != null
     prepared = true
     _state.value = State(queue = songs, index = index, position = position, duration = songs[index].duration)
   }

@@ -260,6 +260,7 @@ export function tvSongFromTrack(t: Track) {
     gainAlbum: t.replayGainAlbumDb ?? null,
     gainPeak: t.replayGainPeak ?? null,
     serverId: t.serverId ?? null,
+    artistId: t.artistId ?? null,
   };
 }
 

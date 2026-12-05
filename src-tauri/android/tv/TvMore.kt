@@ -382,7 +382,14 @@ fun TvRadioPage(web: TvWeb, server: TvServer, memory: TvRadioMemory) {
   val chosen = memory.stations.firstOrNull { it.id == memory.chosen }
   Row(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
     TvSideList(TvText.radio, memory.stations, { it.id }, memory.chosen, entryFocus, playFocus, { memory.chosen = it.id }) { s, isChosen, m ->
-      TvListRow(s.name, null, isChosen, m, marked = keyOf(s) in favorites) { scope.launch { focusWhenReady(playFocus) } }
+      // OK on a station plays it at once; the focus moves to its button, now "Stop" (Frank, 05.12.2026).
+      TvListRow(s.name, null, isChosen, m, marked = keyOf(s) in favorites) {
+        memory.chosen = s.id
+        scope.launch {
+          if (playing?.id != s.id) TvRadio.play(web, s)
+          focusWhenReady(playFocus)
+        }
+      }
     }
     Box(PaneModifier.weight(1f), contentAlignment = Alignment.Center) {
       if (chosen != null) {

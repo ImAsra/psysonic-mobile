@@ -143,6 +143,7 @@ function toTvSong(song: SubsonicSong) {
     gainAlbum: song.replayGain?.albumGain ?? null,
     gainPeak: song.replayGain?.trackPeak ?? null,
     serverId: song.serverId ?? null,
+    artistId: song.artistId ?? null,
   };
 }
 

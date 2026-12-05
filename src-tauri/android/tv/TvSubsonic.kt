@@ -56,6 +56,8 @@ data class TvSong(
   val gainPeak: Double? = null,
   /** The server it streams from when it is not the queue's; null = the queue's. */
   val serverId: String? = null,
+  /** For the artist's photo behind the full-screen player. */
+  val artistId: String? = null,
 )
 
 /**
@@ -287,6 +289,7 @@ object TvSubsonic {
         gainTrack = s.optJSONObject("replayGain")?.takeIf { it.has("trackGain") }?.optDouble("trackGain"),
         gainAlbum = s.optJSONObject("replayGain")?.takeIf { it.has("albumGain") }?.optDouble("albumGain"),
         gainPeak = s.optJSONObject("replayGain")?.takeIf { it.has("trackPeak") }?.optDouble("trackPeak"),
+        artistId = s.optString("artistId").ifEmpty { null },
       )
     }
 

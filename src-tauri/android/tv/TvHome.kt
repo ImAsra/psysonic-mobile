@@ -493,6 +493,14 @@ private fun TvStart(
         coverArt = it.optString("coverArt").ifEmpty { null }.takeIf { _ -> !it.isNull("coverArt") },
       )
     }
+    // Which lists the row holds and which one the "now" card stands for (a list missing from
+    // the row can be traced in logcat).
+    val playingAlbum = player.current?.albumId
+    android.util.Log.i(
+      "PsysonicTv",
+      "continue row: ${memory.points.size} points " +
+        memory.points.joinToString(" ") { "${it.kind}@${it.trackIndex + 1}/${it.trackCount}${if (it.kind == "album" && it.id == playingAlbum) "(now)" else ""}" },
+    )
   }
   LaunchedEffect(server.id, memory) {
     if (memory.loadedFor == server.id) return@LaunchedEffect
@@ -542,10 +550,16 @@ private fun TvStart(
       // A continue card that starts its album goes away (that album is now the "now" card):
       // the focus follows to the now card instead of getting lost.
       var focusNowCard by remember { mutableStateOf(false) }
+      // The card that last had the focus. When its album starts playing without a click (the
+      // queue taken from the server after a cold start), the card goes away as well; the focus
+      // would then fall to the rail and open it.
+      var focusedPoint by remember { mutableStateOf<String?>(null) }
       LaunchedEffect(focusNowCard, player.current?.albumId) {
-        if (focusNowCard && player.current != null) {
+        val hidden = playingAlbum != null && focusedPoint == "album-$playingAlbum"
+        if ((focusNowCard || hidden) && player.current != null) {
           focusWhenReady(firstFocus)
           focusNowCard = false
+          focusedPoint = null
         }
       }
       TvSnapRow(rowState, count = continuePoints.size + (if (player.current != null) 1 else 0), itemWidth = 270.dp) {
@@ -562,6 +576,8 @@ private fun TvStart(
               modifier = Modifier.focusRequester(firstFocus),
               onClick = {
                 memory.lastKey = null
+                // "Continue listening" continues: a paused song plays on as the player opens.
+                TvPlayer.play()
                 onOpenPlayer()
               },
             )
@@ -576,7 +592,8 @@ private fun TvStart(
             subtitle = if (point.kind == "album") TvText.kindAlbum else TvText.kindPlaylist,
             share = if (point.trackCount > 0) ((point.trackIndex + part) / point.trackCount).toFloat() else null,
             line = TvText.trackOf(point.trackIndex + 1, point.trackCount),
-            modifier = if (current == null && index == 0) Modifier.focusRequester(firstFocus) else Modifier,
+            modifier = (if (current == null && index == 0) Modifier.focusRequester(firstFocus) else Modifier)
+              .onFocusChanged { if (it.isFocused) focusedPoint = "${point.kind}-${point.id}" },
             onClick = {
               memory.lastKey = null
               focusNowCard = true
@@ -750,7 +767,7 @@ fun TvAlbumCard(server: TvServer, album: TvAlbum, modifier: Modifier, subtitle: 
 // loaded) swings in. A new track of the same album: a short nod. Never in the grids.
 private const val TILT_Y = 16f
 private const val TILT_X = 3f
-private const val COVER_PX = 600
+internal const val COVER_PX = 600
 
 @Composable
 fun TvTiltedCover(server: TvServer, song: TvSong?, coverSize: Dp = 260.dp) {

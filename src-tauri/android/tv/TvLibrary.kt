@@ -175,6 +175,7 @@ fun tvSongOf(o: JSONObject) = TvSong(
   gainAlbum = o.optNumber("gainAlbum"),
   gainPeak = o.optNumber("gainPeak"),
   serverId = o.optString("serverId").ifEmpty { null }.takeIf { !o.isNull("serverId") },
+  artistId = o.optString("artistId").ifEmpty { null }.takeIf { !o.isNull("artistId") },
 )
 
 private fun JSONObject.optNumber(key: String): Double? =
@@ -643,11 +644,14 @@ fun TvAlbumPage(
       // draft A). Only two round buttons fit beside Play in the cover-wide column (measured),
       // so the favourite then joins "to artist" in the row below.
       val playing = player.current != null
+      val artistFocus = remember { FocusRequester() }
+      // In the row below, "to artist" stands right of the heart: Right goes there, not to the list.
+      val besideArtist = playing && a.artistId != null
       val favorite: @Composable () -> Unit = {
         TvRoundButton(
           if (a.starred) TvText.unfavorite else TvText.favorite,
           TvIconPaths.Favorites,
-          Modifier.focusProperties { right = listFocus },
+          Modifier.focusProperties { right = if (besideArtist) artistFocus else listFocus },
           filledIcon = a.starred,
         ) {
           val next = !a.starred
@@ -668,7 +672,7 @@ fun TvAlbumPage(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           if (playing) favorite()
           if (a.artistId != null) {
-            TvPill(TvText.toArtist, TvIconPaths.Artists, Modifier.focusProperties { right = listFocus }) { onOpenArtist(a.artistId) }
+            TvPill(TvText.toArtist, TvIconPaths.Artists, Modifier.focusRequester(artistFocus).focusProperties { right = listFocus }) { onOpenArtist(a.artistId) }
           }
         }
       }
