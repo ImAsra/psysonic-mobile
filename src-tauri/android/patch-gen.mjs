@@ -40,6 +40,8 @@ const TV_COMPOSE_BOM = 'androidx.compose:compose-bom:2026.06.01';
 const TV_MATERIAL = 'androidx.tv:tv-material:1.1.0';
 const TV_ACTIVITY_COMPOSE = 'androidx.activity:activity-compose:1.13.0';
 const TV_COROUTINES = 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2';
+// The QR code on the TV (the hub guide's address): only the encoder is used.
+const TV_ZXING = 'com.google.zxing:core:3.5.4';
 
 /** Ends every line this script adds to build.gradle.kts (see the Gradle step). */
 const GRADLE_TAG = '// psysonic-gen';
@@ -452,6 +454,7 @@ dependencies {
     implementation("${TV_MATERIAL}")
     implementation("${TV_ACTIVITY_COMPOSE}")
     implementation("${TV_COROUTINES}")
+    implementation("${TV_ZXING}")
 }`);
 }
 writeFileSync(gradleFile, gradle);

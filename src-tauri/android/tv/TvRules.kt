@@ -14,6 +14,10 @@ object TvRules {
   /** How long a failed song's notice stays before the next song starts (as on the phone). */
   const val SKIP_AFTER_FAILURE_MS = 1500L
 
+  /** Where the hub and its setup guide live (Settings › Hub › "What is the hub?"). */
+  const val HUB_GUIDE_URL = "https://github.com/Psysonic/psysonic-hub"
+  const val HUB_GUIDE_SHOWN = "github.com/Psysonic/psysonic-hub"
+
   enum class AfterFailure { SkipToNext, Stop }
 
   /**

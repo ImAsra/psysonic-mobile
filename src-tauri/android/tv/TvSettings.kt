@@ -7,7 +7,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -102,6 +105,8 @@ private sealed class TvSheet {
   /** The player's "Mehr": the sound settings with their values, each opening its choice. */
   class More(val rows: List<TvChoice>, val onOpen: (String) -> Unit) : TvSheet()
   class Confirm(val title: String, val text: String, val action: String, val danger: Boolean = false, val onConfirm: () -> Unit) : TvSheet()
+  /** What the hub is and where to get it (Frank, 05.12.2026, draft C). */
+  object HubInfo : TvSheet()
 }
 
 /** The index state of one server, as `librarySyncStatus` answers it. */
@@ -454,6 +459,15 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
             }
             TvSettingsGroup.Hub -> {
               val h = hub
+              // Nobody knows what a hub is (Frank, 05.12.2026): first what it is and where to get it.
+              val infoFocus = remember { FocusRequester() }
+              TvSettingRow(
+                TvText.hubInfoRow, TvText.hubInfoRowNote, arrow = true, onLeft = groupsEntry,
+                modifier = Modifier.focusRequester(infoFocus),
+              ) {
+                returnTo = infoFocus
+                sheet = TvSheet.HubInfo
+              }
               if (h == null || !h.signedIn) {
                 TvSettingRow(
                   TvText.hubConnect, TvText.hubConnectNote, arrow = true, onLeft = groupsEntry,
@@ -1079,6 +1093,7 @@ private fun TvSheetPanel(
         TvSheetOption(TvText.cancel, null, checked = false, modifier = Modifier.focusRequester(first), onClick = onCancel)
         TvSheetOption(sheet.action, null, checked = false, danger = sheet.danger, onClick = sheet.onConfirm)
       }
+      TvSheet.HubInfo -> TvHubInfo(first, onCancel)
     }
   }
 }
@@ -1228,4 +1243,37 @@ private fun TvSectionLabel(text: String) {
     color = TvColors.Overlay2,
     modifier = Modifier.padding(start = 6.dp, top = 6.dp).semantics { heading() },
   )
+}
+
+/**
+ * The hub explained (draft C): one focusable block that TalkBack reads as a whole and the
+ * remote lands on first, the guide as a QR code and an address, then Close. Back closes too.
+ */
+@Composable
+private fun TvHubInfo(first: FocusRequester, onClose: () -> Unit) {
+  var textFocused by remember { mutableStateOf(false) }
+  Column(
+    Modifier
+      .fillMaxWidth()
+      .border(2.dp, if (textFocused) TvColors.Text else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp))
+      .padding(10.dp)
+      .focusRequester(first)
+      .onFocusChanged { textFocused = it.isFocused }
+      .semantics(mergeDescendants = true) {}
+      .focusable(),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Text(TvText.hubInfoRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+    Text(TvText.hubInfoWhat, fontSize = 15.sp, color = TvColors.Subtext)
+    Text(TvText.hubInfoNotServer, fontSize = 15.sp, color = TvColors.Subtext)
+    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+      TvQrCode(TvRules.HUB_GUIDE_URL, 112.dp, TvText.hubInfoQr)
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(TvText.hubInfoScan, fontSize = 13.sp, color = TvColors.Subtext)
+        Text(TvRules.HUB_GUIDE_SHOWN, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TvColors.Mauve)
+      }
+    }
+  }
+  Spacer(Modifier.height(8.dp))
+  TvSheetOption(TvText.hubInfoClose, null, checked = false, onClick = onClose)
 }
