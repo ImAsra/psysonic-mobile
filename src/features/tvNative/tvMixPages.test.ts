@@ -45,6 +45,17 @@ describe('tvRadioPlay', () => {
     await tvRadioPlay({ streamUrl: 'https://radio.example/direct' });
     expect(mocks.play).toHaveBeenLastCalledWith('https://radio.example/direct', 1);
   });
+
+  it('plays only web streams, also after a playlist was resolved', async () => {
+    mocks.play.mockClear();
+    mocks.resolve.mockClear();
+    expect(await tvRadioPlay({ streamUrl: 'file:///data/data/dev.psysonic.player/x' })).toBe(false);
+    expect(await tvRadioPlay({ streamUrl: 'javascript:alert(1)' })).toBe(false);
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    mocks.resolve.mockResolvedValueOnce('content://evil/stream');
+    expect(await tvRadioPlay({ streamUrl: 'https://radio.example/list.m3u' })).toBe(false);
+    expect(mocks.play).not.toHaveBeenCalled();
+  });
 });
 
 describe('TV radio and the store', () => {

@@ -120,6 +120,16 @@ object TvRules {
   fun bitmapBytes(width: Int, height: Int): Int =
     (width.toLong() * height * 4).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
 
+  /**
+   * A radio station's address as the server lists it: only http(s) with a host. Anyone with
+   * the server's admin rights can enter a station; `file://` or `content://` would reach the
+   * app's own files.
+   */
+  fun webStream(url: String): Boolean {
+    val m = Regex("^(https?)://([^/?#]+)", RegexOption.IGNORE_CASE).find(url.trim()) ?: return false
+    return m.groupValues[2].isNotBlank()
+  }
+
   enum class AgoUnit { JustNow, Minutes, Hours, Days }
 
   /** How long ago a sync was, in the unit the settings show it ([AgoUnit], and the count). */

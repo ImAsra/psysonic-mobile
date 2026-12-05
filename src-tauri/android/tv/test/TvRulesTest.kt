@@ -217,6 +217,19 @@ class TvRulesTest {
     assertEquals(3, TvRules.BACKDROP_CACHE_BYTES / TvRules.bitmapBytes(1920, 1080))
   }
 
+  // ── Radio stream addresses from the server.
+
+  @Test
+  fun aStationPlaysOnlyFromTheWeb() {
+    assertTrue(TvRules.webStream("https://radio.example/live"))
+    assertTrue(TvRules.webStream("HTTP://radio.example:8000/stream"))
+    assertFalse(TvRules.webStream("file:///data/data/dev.psysonic.player/shared_prefs/x.xml"))
+    assertFalse(TvRules.webStream("content://evil/stream"))
+    assertFalse(TvRules.webStream("javascript:alert(1)"))
+    assertFalse(TvRules.webStream("radio.example/live"))
+    assertFalse(TvRules.webStream("https://"))
+  }
+
   // ── How long ago a sync was.
 
   @Test

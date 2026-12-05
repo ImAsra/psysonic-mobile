@@ -356,7 +356,7 @@ object TvSubsonic {
         homePage = s.optString("homePageUrl").ifEmpty { null },
         coverArt = s.optString("coverArt").ifEmpty { null },
       )
-    }.filter { it.streamUrl.isNotEmpty() }
+    }.filter { TvRules.webStream(it.streamUrl) }
   }
 
   /** The server's popular songs of an artist (`getTopSongs`, from Last.fm on Navidrome). */

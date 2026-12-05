@@ -21,7 +21,10 @@ data class TvServer(
   val password: String,
   /** The library index's key for this server. */
   val indexKey: String,
-)
+) {
+  /** Without the password: a server in a log line or a crash report must not carry it. */
+  override fun toString(): String = "TvServer(id=$id, name=$name, url=$url, username=$username)"
+}
 
 data class TvWebState(
   val loggedIn: Boolean,

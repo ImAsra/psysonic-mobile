@@ -33,11 +33,23 @@ export async function tvRandomMix(args: Args): Promise<{ size: number; songs: Su
   return { size, songs: songs.slice(0, size) };
 }
 
+/** A station's address from the server: only http(s), never a local file or another scheme. */
+function isWebStream(url: string): boolean {
+  try {
+    const { protocol, host } = new URL(url);
+    return (protocol === 'http:' || protocol === 'https:') && host !== '';
+  } catch {
+    return false;
+  }
+}
+
 /** Plays a station: playlist links (PLS/M3U) resolved first, as desktop's `playRadio` does. */
 export async function tvRadioPlay(args: Args): Promise<boolean> {
   const url = typeof args.streamUrl === 'string' ? args.streamUrl : '';
-  if (!url) return false;
+  if (!isWebStream(url)) return false;
   const resolved = await commands.resolveStreamUrl(url).catch(() => url);
+  // A playlist can point anywhere: its entry is checked as well.
+  if (resolved && !isWebStream(resolved)) return false;
   // The radio player's reconnect after a stall and its error and end paths follow the
   // store's station; nothing else on the TV's web side listens to the store.
   usePlayerStore.setState({
