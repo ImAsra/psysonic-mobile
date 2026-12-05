@@ -172,6 +172,52 @@ object TvRules {
 }
 
 /**
+ * When the TV reports its player to the hub link: a new song, play/pause, a jump in the song,
+ * a changed queue, and every 5 s while it plays (the remotes' position).
+ */
+class TvHubReport {
+  /** One report; [withQueue]: it carries the whole queue. */
+  data class Report(val withQueue: Boolean, val seeked: Boolean, internal val queueIds: List<String>)
+
+  private var lastKey = ""
+  private var lastQueue: List<String>? = null
+  private var lastPos = 0.0
+  private var lastAt = 0L
+  private var lastSent = 0L
+
+  fun decide(songId: String?, playing: Boolean, index: Int, queueIds: List<String>, position: Double, now: Long): Report? {
+    val key = "$songId|$playing|$index"
+    val queueChanged = queueIds != lastQueue
+    val expected = lastPos + if (playing && lastAt > 0) (now - lastAt) / 1000.0 else 0.0
+    val seeked = key == lastKey && kotlin.math.abs(position - expected) > 3
+    lastPos = position
+    lastAt = now
+    if (key == lastKey && !queueChanged && !seeked && !(playing && now - lastSent > 5000)) return null
+    lastKey = key
+    lastSent = now
+    return Report(queueChanged, seeked, queueIds)
+  }
+
+  /**
+   * The web side took [report]: only now does its queue count as known there. A report that
+   * failed (no answer, a reloaded page) carries the queue again next time; before, the queue
+   * counted as sent at once and the remotes kept the old one until it changed again.
+   */
+  fun delivered(report: Report) {
+    if (report.withQueue) lastQueue = report.queueIds
+  }
+
+  /** A new web view (the activity was recreated): it knows nothing, the next report is whole. */
+  fun reset() {
+    lastKey = ""
+    lastQueue = null
+    lastPos = 0.0
+    lastAt = 0L
+    lastSent = 0L
+  }
+}
+
+/**
  * [runCatching] for the screens' loads: a failure comes back as a [Result], but the
  * coroutine's own cancellation (the page was left while it loaded) is passed on. Caught, it
  * looked like an empty answer, and the page kept "nothing yet" until the app restarted.

@@ -6,7 +6,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.abs
 
 /**
  * The TV as a hub device, native half: reports the player to the web side's hub link
@@ -26,7 +25,7 @@ object TvHubBridge {
     this.web = web
     if (started) return
     started = true
-    scope.launch { reportLoop(web) }
+    scope.launch { reportLoop() }
   }
 
   private fun trackJson(song: TvSong) = JSONObject()
@@ -42,36 +41,27 @@ object TvHubBridge {
    * A report on a new song, play/pause, a jump in the song, a changed queue, and every 5 s
    * while it plays (the position for the remotes). The state flow ticks four times a second.
    */
-  private suspend fun reportLoop(web: TvWeb) {
-    var lastKey = ""
-    var lastQueue: List<String>? = null
-    var lastPos = 0.0
-    var lastAt = 0L
-    var lastSent = 0L
+  private suspend fun reportLoop() {
+    val reporter = TvHubReport()
+    var reportedTo: TvWeb? = null
     TvPlayer.state.collect { s ->
-      val now = System.currentTimeMillis()
+      // Always the current web view: a recreated activity brings a new one, the old is dead.
+      val web = web ?: return@collect
+      if (web !== reportedTo) {
+        reporter.reset()
+        reportedTo = web
+      }
       val song = s.current
-      val key = "${song?.id}|${s.playing}|${s.index}"
-      val ids = s.queue.map { it.id }
-      val queueChanged = ids != lastQueue
-      val expected = lastPos + if (s.playing && lastAt > 0) (now - lastAt) / 1000.0 else 0.0
-      val seeked = key == lastKey && abs(s.position - expected) > 3
-      lastPos = s.position
-      lastAt = now
-      if (key == lastKey && !queueChanged && !seeked && !(s.playing && now - lastSent > 5000)) return@collect
-      lastKey = key
-      lastSent = now
+      val report = reporter.decide(song?.id, s.playing, s.index, s.queue.map { it.id }, s.position, System.currentTimeMillis())
+        ?: return@collect
       val args = JSONObject()
         .put("track", song?.let(::trackJson) ?: JSONObject.NULL)
         .put("positionSec", s.position)
         .put("playing", s.playing)
         .put("index", s.index)
-        .put("seeked", seeked)
-      if (queueChanged) {
-        lastQueue = ids
-        args.put("queue", JSONArray().apply { s.queue.forEach { put(trackJson(it)) } })
-      }
-      runCatching { web.call("hubReport", args, timeoutMs = 5_000) }
+        .put("seeked", report.seeked)
+      if (report.withQueue) args.put("queue", JSONArray().apply { s.queue.forEach { put(trackJson(it)) } })
+      if (tvAttempt { web.call("hubReport", args, timeoutMs = 5_000) }.isSuccess) reporter.delivered(report)
     }
   }
 
