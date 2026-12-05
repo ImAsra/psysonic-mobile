@@ -7,6 +7,7 @@ pub mod backup;
 pub mod carplay;
 pub mod network;
 pub mod orientation;
+pub mod photos;
 pub mod scene;
 pub mod screen;
 pub mod siri;

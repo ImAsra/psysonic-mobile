@@ -8,6 +8,7 @@ mod canonical_migration;
 pub mod cli;
 mod cover_cache;
 pub(crate) mod desktop_palette;
+mod gallery;
 #[cfg(target_os = "ios")]
 mod ios;
 mod lib_commands;
@@ -632,6 +633,7 @@ pub fn run() {
         .on_window_event(startup::window_events::handle)
         .invoke_handler(tauri::generate_handler![
             greet,
+            gallery::save_image_to_photos,
             theme_import::import_theme_zip,
             desktop_palette::read_desktop_palette,
             backup_export_library_db,

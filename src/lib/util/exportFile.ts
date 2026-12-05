@@ -42,6 +42,8 @@ interface AndroidFiles {
   /** Copies into `dir`, named after the document; the answer carries the new path. */
   copyIn(id: number, uri: string, dir: string): void;
   copyOut(id: number, path: string, uri: string): void;
+  /** Moves a PNG into the gallery's "Psysonic" album; the answer carries its address. */
+  saveImageToGallery(id: number, path: string, name: string): void;
 }
 
 declare global {
@@ -87,4 +89,13 @@ function androidCopy(
 export async function localCopyOfPicked(picked: string): Promise<string> {
   if (!IS_ANDROID || !picked.startsWith('content://')) return picked;
   return androidCopy(files => files.copyIn, picked, await appCacheDir());
+}
+
+/**
+ * Android: moves the PNG at `path` (in the app's own folders) into the gallery, album
+ * "Psysonic", named `name`. Rejects with `permission` on Android 9 the first time,
+ * while the system asks for storage access.
+ */
+export function androidSaveImageToGallery(path: string, name: string): Promise<string> {
+  return androidCopy(files => files.saveImageToGallery, path, name);
 }
