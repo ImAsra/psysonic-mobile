@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="notif_previous">Précédent</string>
+  <string name="notif_play">Lecture</string>
+  <string name="notif_pause">Pause</string>
+  <string name="notif_next">Suivant</string>
+  <string name="channel_playback">Lecture</string>
+  <string name="channel_downloads">Téléchargements</string>
+</resources>

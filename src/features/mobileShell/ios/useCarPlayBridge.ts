@@ -60,7 +60,15 @@ export function useCarPlayBridge(): void {
       unlisten.push(offList);
 
       const offPlay = await listen<PlayRequest>('carplay:play', ({ payload }) => {
-        void carPlayPlay(payload.node).catch(() => {});
+        const before = usePlayerStore.getState();
+        void carPlayPlay(payload.node).catch(() => {}).then(() => {
+          // CarPlay opened its now-playing screen with the tap; nothing started, it goes again.
+          const after = usePlayerStore.getState();
+          const started = after.currentTrack !== before.currentTrack
+            || after.currentRadio !== before.currentRadio
+            || (after.isPlaying && !before.isPlaying);
+          if (!started && !after.isPlaying) void emit('carplay:play-failed');
+        });
       });
       if (cancelled) { offPlay(); return; }
       unlisten.push(offPlay);

@@ -47,10 +47,20 @@ pub(crate) fn stream_spill_file_paths(
         .map_err(|e| e.to_string())?
         .join("stream-spill");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok((
-        dir.join(format!("{track_id}.complete")),
-        dir.join(format!("{track_id}.complete.part")),
-    ))
+    Ok(spill_paths_in(&dir, track_id))
+}
+
+/// `{id}.complete` / `.complete.part` under `dir`. The id comes from the server; a `../` or a
+/// separator in it would leave the spill folder, so it is reduced to one safe file name.
+fn spill_paths_in(
+    dir: &std::path::Path,
+    track_id: &str,
+) -> (std::path::PathBuf, std::path::PathBuf) {
+    let name = psysonic_core::cover_cache_layout::sanitize_path_segment(track_id);
+    (
+        dir.join(format!("{name}.complete")),
+        dir.join(format!("{name}.complete.part")),
+    )
 }
 
 /// Atomically write completed stream bytes under `dir` (`{track_id}.complete.part` → rename).
@@ -60,8 +70,7 @@ pub(crate) fn write_stream_spill_bytes_in_dir(
     bytes: &[u8],
 ) -> Result<std::path::PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let path = dir.join(format!("{track_id}.complete"));
-    let part = dir.join(format!("{track_id}.complete.part"));
+    let (path, part) = spill_paths_in(dir, track_id);
     std::fs::write(&part, bytes).map_err(|e| e.to_string())?;
     std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
     Ok(path)
@@ -79,6 +88,53 @@ pub(crate) fn write_stream_spill_file(
         .map_err(|e| e.to_string())?
         .join("stream-spill");
     write_stream_spill_bytes_in_dir(&dir, track_id, bytes)
+}
+
+/// Like `write_stream_spill_file`, from a buffer others read meanwhile (the ranged source's):
+/// copied out a slice at a time, so the lock is never held for the whole write (up to hundreds
+/// of MB, while the decoder waited on the same lock).
+pub(crate) fn write_stream_spill_file_from_shared(
+    app: &AppHandle,
+    track_id: &str,
+    buf: &std::sync::Mutex<Vec<u8>>,
+) -> Result<std::path::PathBuf, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("stream-spill");
+    write_shared_spill_in_dir(&dir, track_id, buf)
+}
+
+const SPILL_COPY_CHUNK: usize = 1024 * 1024;
+
+fn write_shared_spill_in_dir(
+    dir: &std::path::Path,
+    track_id: &str,
+    buf: &std::sync::Mutex<Vec<u8>>,
+) -> Result<std::path::PathBuf, String> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let (path, part) = spill_paths_in(dir, track_id);
+    let mut file = std::fs::File::create(&part).map_err(|e| e.to_string())?;
+    let mut chunk = Vec::with_capacity(SPILL_COPY_CHUNK);
+    let mut offset = 0usize;
+    loop {
+        chunk.clear();
+        {
+            let src = buf.lock().unwrap();
+            if offset >= src.len() {
+                break;
+            }
+            let end = (offset + SPILL_COPY_CHUNK).min(src.len());
+            chunk.extend_from_slice(&src[offset..end]);
+        }
+        file.write_all(&chunk).map_err(|e| e.to_string())?;
+        offset += chunk.len();
+    }
+    drop(file);
+    std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
+    Ok(path)
 }
 
 /// Remove leftover `stream-spill/*.complete*` from prior sessions (best-effort).
@@ -135,6 +191,38 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("scratch dir");
         dir
+    }
+
+    #[test]
+    fn spill_paths_stay_in_the_spill_folder() {
+        let dir = std::path::Path::new("spill");
+        for id in ["../../etc/passwd", "a/b", r"a\b", "..", "", "C:evil"] {
+            let (path, part) = spill_paths_in(dir, id);
+            assert_eq!(path.parent(), Some(dir), "{id}");
+            assert_eq!(part.parent(), Some(dir), "{id}");
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            assert!(
+                !name.contains('/') && !name.contains('\\') && !name.contains(':'),
+                "{id}"
+            );
+        }
+        assert_eq!(
+            spill_paths_in(dir, "track-1").0,
+            dir.join("track-1.complete")
+        );
+    }
+
+    #[test]
+    fn shared_spill_writes_the_whole_buffer_in_slices() {
+        let dir = scratch_dir("shared");
+        let bytes: Vec<u8> = (0..(SPILL_COPY_CHUNK * 2 + 17))
+            .map(|i| (i % 251) as u8)
+            .collect();
+        let buf = std::sync::Mutex::new(bytes.clone());
+        let path = write_shared_spill_in_dir(&dir, "track-2", &buf).expect("write spill");
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert!(!dir.join("track-2.complete.part").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

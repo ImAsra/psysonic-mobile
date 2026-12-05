@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { commands } from '@/generated/bindings';
 
-const EVICT_TICK_MS = 45_000;
+/** Each tick walks the cover folder (~18k files for 4.6k albums), so not too often. */
+const EVICT_TICK_MS = 10 * 60_000;
 
 /** LRU eviction when cover disk cache crosses high watermark (spec §2.3). */
 export function useCoverCacheEvictTick(enabled = true): void {

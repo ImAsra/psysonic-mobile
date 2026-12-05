@@ -65,9 +65,9 @@ class PsysonicDownloadService : Service() {
     private fun ensureChannel(ctx: Context) {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
       val nm = ctx.getSystemService(NotificationManager::class.java)
-      if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+      // Created again each time: that renames an existing channel after a language change.
       nm.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "Downloads", NotificationManager.IMPORTANCE_LOW).apply {
+        NotificationChannel(CHANNEL_ID, ctx.getString(R.string.channel_downloads), NotificationManager.IMPORTANCE_LOW).apply {
           setShowBadge(false)
         },
       )
@@ -100,6 +100,9 @@ class PsysonicDownloadService : Service() {
   // background app (slower, until the app is in front again or music plays).
   override fun onTimeout(startId: Int, fgsType: Int) {
     stop()
+    // The wake lock went with the service: held on, a slow or stuck download kept the CPU up
+    // for hours past Android's limit.
+    PsysonicMedia.releaseDownloadLock()
   }
 
   override fun onDestroy() {

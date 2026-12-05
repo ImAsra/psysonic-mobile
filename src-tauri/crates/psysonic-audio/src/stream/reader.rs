@@ -87,6 +87,7 @@ impl Read for AudioStreamReader {
                     format!("{}: no data received", self.source_tag),
                 ));
             }
+            crate::input_wait::note_input_waiting();
             std::thread::sleep(Duration::from_millis(RADIO_YIELD_MS));
         }
     }

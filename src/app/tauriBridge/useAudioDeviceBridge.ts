@@ -4,6 +4,8 @@ import { usePlayerStore } from '@/features/playback/store/playerStore';
 import { useAuthStore } from '@/store/authStore';
 import { setSeekFallbackVisualTarget } from '@/features/playback/store/seekFallbackState';
 import { getIsAudioPaused } from '@/features/playback/store/engineState';
+import { showToast } from '@/lib/dom/toast';
+import i18n from '@/lib/i18n';
 
 /** Audio output device lifecycle: device switches (Bluetooth headphones, USB
  * DAC, …) and pinned-device-unplugged fallbacks emitted by the Rust
@@ -74,6 +76,19 @@ export function useAudioDeviceBridge() {
       } else {
         resetAudioPause();
       }
+    }).then(u => { unlisten = u; });
+    return () => { unlisten?.(); };
+  }, []);
+
+  // The output kept failing and Rust stopped reopening it: pause (the engine stops writing)
+  // and say so; the next Play takes the cold path and opens the output anew.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen('audio:output-failed', () => {
+      const { isPlaying, pause, resetAudioPause } = usePlayerStore.getState();
+      if (isPlaying) pause();
+      resetAudioPause();
+      showToast(i18n.t('player.outputFailed'), 6000, 'error');
     }).then(u => { unlisten = u; });
     return () => { unlisten?.(); };
   }, []);

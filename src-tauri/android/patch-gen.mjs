@@ -54,6 +54,18 @@ for (const entry of readdirSync(packageDir, { withFileTypes: true })) {
   }
 }
 
+// ── JVM unit tests (`./gradlew :app:testUniversalReleaseUnitTest`): every `*.kt` in ./test.
+// The template brings none of its own, so the folder is ours and mirrors ./test exactly.
+const testSource = join(here, 'test');
+const testTarget = join(appDir, 'src', 'test', 'java', 'dev', 'psysonic', 'player');
+rmSync(testTarget, { recursive: true, force: true });
+if (existsSync(testSource)) {
+  mkdirSync(testTarget, { recursive: true });
+  for (const file of readdirSync(testSource).filter(f => f.endsWith('.kt'))) {
+    copyFileSync(join(testSource, file), join(testTarget, file));
+  }
+}
+
 // ── Resources: everything under ./res (drawables, xml) into the app's res/. The template has
 // files of its own there, so what came from here is listed, and only that list is cleaned up.
 const resSource = join(here, 'res');
@@ -148,6 +160,37 @@ manifest = manifest.replace(internet, match => `${match}${manifestBlock('optiona
   ['android.hardware.camera.any', 'android.hardware.camera']
     .map(name => `    <uses-feature android:name="${name}" android:required="false" tools:replace="android:required" />`)
     .join('\n'))}`);
+// No Android backup: the app's storage holds the server logins (web view storage) and
+// stream addresses that carry them (car-snapshot.json). Settings > Backup exports what a
+// user wants to keep. allowBackup covers Android up to 11, the rules file cloud backup and
+// device transfer from Android 12.
+const backupAttributes = [
+  'android:allowBackup="false"',
+  'android:fullBackupContent="false"',
+  'android:dataExtractionRules="@xml/data_extraction_rules"',
+];
+for (const attribute of backupAttributes) {
+  const name = attribute.split('=')[0];
+  if (!manifest.includes(`${name}=`)) {
+    manifest = manifest.replace(/<application(\r?\n)/, (match, lineEnd) => `${match}        ${attribute}${lineEnd}`);
+  }
+  if (!manifest.includes(attribute)) throw new Error(`AndroidManifest.xml: could not set ${attribute}`);
+}
+// The activity handles these changes itself: recreated, it took the web view and the music
+// down with it (a changed font size or display size stopped playback). The web view picks a
+// new font size up at the next start.
+const extraConfigChanges = ['density', 'fontScale', 'layoutDirection'];
+manifest = manifest.replace(/android:configChanges="([^"]*)"/, (match, list) => {
+  const have = list.split('|');
+  const add = extraConfigChanges.filter(change => !have.includes(change));
+  return add.length ? `android:configChanges="${[...have, ...add].join('|')}"` : match;
+});
+const configChanges = (manifest.match(/android:configChanges="([^"]*)"/)?.[1] ?? '').split('|');
+for (const change of extraConfigChanges) {
+  if (!configChanges.includes(change)) {
+    throw new Error(`AndroidManifest.xml: could not add ${change} to configChanges`);
+  }
+}
 addToApplication('google-cast', `        <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
             android:value="dev.psysonic.player.PsysonicCastOptionsProvider" />`);
@@ -162,6 +205,10 @@ for (const p of RETIRED_PERMISSIONS) {
     console.log(`[patch-gen] manifest: removed ${p}`);
   }
 }
+// A library can bring a retired permission back into the merged manifest (VIBRATE stayed
+// there after the line above went): the merger drops it with tools:node="remove".
+manifest = manifest.replace(internet, match => `${match}${manifestBlock('retired-permissions', '    ',
+  RETIRED_PERMISSIONS.map(p => `    <uses-permission android:name="${p}" tools:node="remove" />`).join('\n'))}`);
 addToApplication('alarm', `        <receiver
             android:name=".PsysonicAlarmReceiver"
             android:exported="false">
@@ -323,13 +370,41 @@ ${indent}    }
 ${indent}}
 ${indent}lint {
 ${indent}    baseline = file("../../../android/lint-baseline.xml")
+${indent}}
+${indent}System.getenv("NDK_HOME")?.let { file(it) }?.takeIf { it.isDirectory }?.let { ndk ->
+${indent}    ndkPath = ndk.path
+${indent}    // AGP strips nothing when ndkVersion (its default) and the NDK at ndkPath differ.
+${indent}    Properties().apply { file("\${ndk.path}/source.properties").inputStream().use { load(it) } }
+${indent}        .getProperty("Pkg.Revision")?.let { ndkVersion = it }
 ${indent}}`)}`);
 for (const type of ['debug', 'release']) {
   const open = new RegExp(`^( *)getByName\\("${type}"\\) \\{\\r?\\n`, 'm');
   if (!open.test(gradle)) throw new Error(`no ${type} build type in build.gradle.kts`);
+  // The CI test APK (PSYSONIC_ANDROID_CI=1) is a release build, so it is not debuggable and
+  // measures like the store build; without our key it signs with the debug key.
+  const symbols = type === 'release'
+    ? [
+      '',
+      '$INDENT    ndk { debugSymbolLevel = "SYMBOL_TABLE" }',
+      '$INDENT    if (System.getenv("PSYSONIC_ANDROID_CI") == "1" && signingConfigs.findByName("psysonic") == null) {',
+      '$INDENT        signingConfig = signingConfigs.getByName("debug")',
+      '$INDENT    }',
+    ].join('\n')
+    : '';
   gradle = gradle.replace(open, (match, indent) =>
-    `${match}${tagged(`${indent}    signingConfigs.findByName("psysonic")?.let { signingConfig = it }`)}`);
+    `${match}${tagged(`${indent}    signingConfigs.findByName("psysonic")?.let { signingConfig = it }${symbols.replaceAll('$INDENT', indent)}`)}`);
 }
+
+// Native symbols. Tauri's template keeps them through `packaging` inside the debug build
+// type, but `packaging` is not per build type: the release APK carried the Rust library
+// unstripped (about 20 MB of symbol tables). Release strips them again; the symbol table
+// goes into the bundle as native debug symbols for Play's crash reports. Stripping uses the
+// NDK named by NDK_HOME (set by CI and the build scripts), see `ndkPath` above.
+const stripRelease = `androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.keepDebugSymbols.set(emptySet())
+    }
+}`;
 
 // The tester APK installs next to the Play version: Play owns `dev.psysonic.player`, an
 // APK with the same id but another signature can only replace it. PSYSONIC_ANDROID_BETA=1
@@ -341,11 +416,17 @@ ${indent}if (System.getenv("PSYSONIC_ANDROID_BETA") == "1") {
 ${indent}    applicationIdSuffix = ".beta"
 ${indent}    manifestPlaceholders["appLabel"] = "Psysonic Beta"
 ${indent}    manifestPlaceholders["activityLabel"] = "Psysonic Beta"
+${indent}} else if (System.getenv("PSYSONIC_ANDROID_CI") == "1") {
+${indent}    // The CI test APK: next to the Play and the tester builds, never in their place.
+${indent}    applicationIdSuffix = ".ci"
+${indent}    manifestPlaceholders["appLabel"] = "Psysonic CI"
+${indent}    manifestPlaceholders["activityLabel"] = "Psysonic CI"
 ${indent}}`)}`);
 // A library that declares a hardware feature as required takes the app away from every device
 // without it on Play (the camera of the QR scan, see the manifest above). The merged manifest
 // may only carry optional features; anything else stops the build.
-gradle = gradle.trimEnd() + gradleEol + tagged(`afterEvaluate {
+gradle = gradle.trimEnd() + gradleEol + tagged(`${stripRelease}
+afterEvaluate {
     tasks.matching { it.name.startsWith("process") && it.name.endsWith("MainManifest") }.configureEach {
         doLast {
             outputs.files.asFileTree.matching { include("**/AndroidManifest.xml") }.forEach { merged ->
@@ -363,4 +444,4 @@ gradle = gradle.trimEnd() + gradleEol + tagged(`afterEvaluate {
     }
 }`);
 writeFileSync(gradleFile, gradle);
-console.log(`[patch-gen] gradle: dependencies (verifier ${verifier.version}), signing, lint baseline, beta build, optional features check`);
+console.log(`[patch-gen] gradle: dependencies (verifier ${verifier.version}), signing, lint baseline, beta build, release symbols stripped, optional features check`);

@@ -119,4 +119,5 @@ export const player = {
   hubJoinHint: 'Oprește aici și controlează {{name}}',
   hubPlayHere: 'Redă aici',
   hubPlayHereHint: '{{name}} intră pe pauză',
+  outputFailed: 'Ieșirea audio cade în continuare. Redarea a fost pusă pe pauză; apasă Redare pentru a încerca din nou.',
 };

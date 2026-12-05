@@ -22,6 +22,8 @@ class PsysonicAutoService : MediaBrowserServiceCompat() {
      * never refreshed (car test 21.10.).
      */
     const val OPEN_ON_PHONE = "open-on-phone"
+    /** The root an unknown client gets: nothing to browse. */
+    private const val EMPTY_ROOT = "empty"
     /** `MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM`. */
     private const val STYLE_LIST = 1
 
@@ -81,6 +83,9 @@ class PsysonicAutoService : MediaBrowserServiceCompat() {
   override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot {
     val recent = rootHints?.getBoolean(BrowserRoot.EXTRA_RECENT) == true
     android.util.Log.i("PsysonicAuto", "browser root for $clientPackageName${if (recent) " (recent)" else ""}")
+    // The service is exported for the car; any other installed app could bind it too and read
+    // the library. Those get an empty root: they can still control playback through the session.
+    if (!trusted(clientPackageName, clientUid)) return BrowserRoot(EMPTY_ROOT, null)
     if (!recent && clientPackageName in CAR_CLIENTS && !carBrowsing) {
       carBrowsing = true
       PsysonicMedia.onCarConnected(true)
@@ -92,7 +97,29 @@ class PsysonicAutoService : MediaBrowserServiceCompat() {
     })
   }
 
+  /** The car, the app itself and system apps (the system's media resumption) browse. */
+  private fun trusted(clientPackageName: String, clientUid: Int): Boolean =
+    PsysonicRules.trustedBrowser(
+      client = clientPackageName,
+      clientUid = clientUid,
+      ownPackage = packageName,
+      ownUid = android.os.Process.myUid(),
+      systemUid = android.os.Process.SYSTEM_UID,
+      carClients = CAR_CLIENTS,
+    ) {
+      // A client that binds this service is visible to the app (package visibility), so its
+      // flags can be read without a <queries> entry.
+      runCatching {
+        packageManager.getApplicationInfo(clientPackageName, 0).flags and
+          android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+      }.getOrDefault(false)
+    }
+
   override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaItem>>) {
+    if (parentId == EMPTY_ROOT) {
+      result.sendResult(mutableListOf())
+      return
+    }
     if (!PsysonicMedia.webReady()) {
       // Started by the car with no Psysonic open on the phone: there is no web view yet to
       // build the lists. Without a copy (an app that never ran this far), the tabs come from
@@ -100,12 +127,19 @@ class PsysonicAutoService : MediaBrowserServiceCompat() {
       // of showing an empty screen.
       waiting += parentId
       // The copy the app left (androidAutoSnapshot.ts): its lists, played by PsysonicCarPlayer.
-      PsysonicCarSnapshot.list(this, parentId)?.let { json ->
-        result.sendResult(PsysonicMedia.carItems(json).toMutableList())
+      // Their covers are decoded off the main thread (`carItemsAsync`).
+      val snapshot = PsysonicCarSnapshot.list(this, parentId)
+      val json = snapshot ?: if (parentId == ROOT) PsysonicMedia.cachedCarTabsJson() else null
+      if (json == null) {
+        result.sendResult(mutableListOf(openOnPhoneItem()))
         return
       }
-      val tabs = if (parentId == ROOT) PsysonicMedia.cachedCarTabs() else null
-      result.sendResult((tabs ?: listOf(openOnPhoneItem())).toMutableList())
+      result.detach()
+      PsysonicMedia.carItemsAsync(json) { items ->
+        // The copy's lists as they are; cached tabs only when there are some.
+        val rows = if (snapshot != null || items.isNotEmpty()) items else listOf(openOnPhoneItem())
+        result.sendResult(rows.toMutableList())
+      }
       return
     }
     result.detach()

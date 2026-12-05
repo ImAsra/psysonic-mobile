@@ -39,7 +39,7 @@ export function BackupSection() {
     try {
       await waitForPaint();
       await exportBackupToPath(exportMode, path);
-      await offerExportFile(path);
+      if (!await offerExportFile(path, { removeAfter: true })) return;
       const successKey = exportMode === 'full'
         ? 'settings.backupFullExportSuccess'
         : exportMode === 'library'

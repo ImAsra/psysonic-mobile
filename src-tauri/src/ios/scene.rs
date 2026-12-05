@@ -10,6 +10,10 @@
 //! tao too. tao 0.35 then puts the new window on the first connected scene, which is the
 //! CarPlay scene and cannot hold windows; such a window is set aside here and joins the
 //! phone scene once that connects (tao 0.37 does the same itself).
+//!
+//! Checked against the locked tao 0.37.2: its `configurationForConnectingSceneSession`
+//! keeps the signature called here (three object arguments) and autoreleases its answer,
+//! so handing over to it stays safe; the window set-aside is then a no-op.
 
 use std::cell::RefCell;
 use std::ptr::NonNull;

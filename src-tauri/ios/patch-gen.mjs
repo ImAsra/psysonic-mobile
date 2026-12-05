@@ -6,7 +6,8 @@
 // - the widget extension (`widgets/Extension` + `widgets/Shared`), embedded in the app,
 //   with the App Group the app writes the widget state to;
 // - the app target compiles `widgets/App` + `widgets/Shared` (the intent the widgets'
-//   buttons run, the bridge to Rust), with `PSYSONIC_APP` set and the bridging header.
+//   buttons run, the bridge to Rust), with `PSYSONIC_APP` set and the bridging header;
+// - a privacy manifest (`privacy/App`, `privacy/Extension`) in each bundle.
 //
 // The app's own App Group entitlement is added in `ios.yml`, next to CarPlay and Siri.
 
@@ -29,6 +30,8 @@ const EXTENSION_ID = `${iosConfig.identifier}.widgets`;
 const EXTENSION_IOS = '17.0';
 /** Paths in `project.yml` are relative to `gen/apple`. */
 const WIDGETS = '../../ios/widgets';
+/** Privacy manifests (required-reason APIs) for the app and the extension. */
+const PRIVACY = '../../ios/privacy';
 const MARKER = '# psysonic: widgets';
 
 // The extension's version must match the app's (`--build-number` in `ios.yml`).
@@ -56,6 +59,8 @@ if (yml.includes(MARKER)) {
   app = insertAfter(app, '\n    sources:\n', [
     `      - path: ${WIDGETS}/Shared`,
     `      - path: ${WIDGETS}/App`,
+    `      - path: ${PRIVACY}/App/PrivacyInfo.xcprivacy`,
+    '        buildPhase: resources',
     '',
   ].join('\n'));
   app = insertAfter(app, '\n    settings:\n      base:\n', [
@@ -83,6 +88,8 @@ if (yml.includes(MARKER)) {
     '    sources:',
     `      - path: ${WIDGETS}/Shared`,
     `      - path: ${WIDGETS}/Extension`,
+    `      - path: ${PRIVACY}/Extension/PrivacyInfo.xcprivacy`,
+    '        buildPhase: resources',
     '    info:',
     `      path: ${EXTENSION}/Info.plist`,
     '      properties:',

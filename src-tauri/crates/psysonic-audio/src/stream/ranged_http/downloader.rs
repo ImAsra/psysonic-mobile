@@ -12,7 +12,7 @@ use crate::analysis_dispatch::{
     TrackAnalysisOrigin,
 };
 use crate::engine::PlaybackHttpHeaders;
-use crate::helpers::{install_stream_completed_spill_if, write_stream_spill_file};
+use crate::helpers::{install_stream_completed_spill_if, write_stream_spill_file_from_shared};
 use crate::state::{PreloadedTrack, StreamCompletedSpill};
 use crate::stream::{AnalysisSeedHoldGuard, StreamDownloadControl, TRACK_STREAM_PROMOTE_MAX_BYTES};
 
@@ -288,13 +288,15 @@ pub(crate) async fn ranged_download_task(
             if gen_arc.load(Ordering::SeqCst) != gen {
                 return;
             }
-            let spill_result = {
-                let spill_bytes = buf.lock().unwrap();
-                if gen_arc.load(Ordering::SeqCst) != gen {
-                    return;
-                }
-                write_stream_spill_file(&app, &format!("{track_id}-ranged-{gen}"), &spill_bytes)
-            };
+            // Off the async workers, and the buffer locked a slice at a time only.
+            let spill_app = app.clone();
+            let spill_buf = buf.clone();
+            let spill_key = format!("{track_id}-ranged-{gen}");
+            let spill_result = tokio::task::spawn_blocking(move || {
+                write_stream_spill_file_from_shared(&spill_app, &spill_key, &spill_buf)
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
             match spill_result {
                 Ok(path) => {
                     crate::app_deprintln!(

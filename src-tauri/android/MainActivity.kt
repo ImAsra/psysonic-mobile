@@ -25,7 +25,7 @@ class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
     allowLandscape(false)
     PsysonicAlarm.onActivityIntent(this, intent)
-    PsysonicWidgets.onActivityIntent(intent)
+    PsysonicWidgets.onActivityIntent(this, intent)
     // Last in the back chain: wry's callback (added later, so asked first) steps the web view
     // back through its history and hands on once there is nothing left. Closing the activity
     // would end the process and the music; a music player goes to the background instead.
@@ -43,7 +43,7 @@ class MainActivity : TauriActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     PsysonicAlarm.onActivityIntent(this, intent)
-    PsysonicWidgets.onActivityIntent(intent)
+    PsysonicWidgets.onActivityIntent(this, intent)
   }
 
   // Lock screen, notification and headset buttons (see PsysonicMedia), the theme's

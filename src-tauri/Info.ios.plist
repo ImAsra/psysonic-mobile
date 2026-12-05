@@ -24,8 +24,21 @@
 		<string>audio</string>
 	</array>
 	<!-- The app's Documents folder appears in the Files app as "Psysonic": exported logs and
-	     backups are written there first (src/lib/util/exportFile.ts). Downloads live in
+	     backups are written there first (src/lib/util/exportFile.ts). Backups carry the server
+	     logins and are removed again once the picker has its copy. Downloads live in
 	     Application Support and stay out of it. -->
+	<!-- Plain-HTTP servers and radio streams load in the web view only. Info.plist (shared
+	     with macOS) allows arbitrary loads; with these keys present iOS ignores that one, so
+	     native code keeps App Transport Security. The audio engine uses its own TLS (Rust). -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Psysonic connects to your music server and to players on your local network.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

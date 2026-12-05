@@ -20,6 +20,9 @@ import { useAuthStore } from '@/store/authStore';
 import { getSeekFallbackVisualTarget, setSeekFallbackVisualTarget } from '@/features/playback/store/seekFallbackState';
 import { setIsAudioPaused } from '@/features/playback/store/engineState';
 import { useAudioDeviceBridge } from '@/app/tauriBridge/useAudioDeviceBridge';
+import { showToast } from '@/lib/dom/toast';
+
+vi.mock('@/lib/dom/toast', () => ({ showToast: vi.fn() }));
 
 const track = makeTrack({ id: 't1', duration: 300 });
 
@@ -158,5 +161,35 @@ describe('audio:device-reset', () => {
       trackId: track.id,
       seconds: 90.0,
     });
+  });
+});
+
+// ─── audio:output-failed ────────────────────────────────────────────────────
+
+describe('audio:output-failed', () => {
+  it('pauses, arms the cold path and tells the user', async () => {
+    const pause = vi.fn();
+    const resetAudioPause = vi.fn();
+    usePlayerStore.setState({ pause, resetAudioPause } as never);
+    vi.mocked(showToast).mockClear();
+    mountBridge();
+    await Promise.resolve();
+
+    emitTauriEvent('audio:output-failed', null);
+
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(resetAudioPause).toHaveBeenCalledTimes(1);
+    expect(showToast).toHaveBeenCalledWith(expect.any(String), 6000, 'error');
+  });
+
+  it('does not pause twice when playback already stopped', async () => {
+    const pause = vi.fn();
+    usePlayerStore.setState({ isPlaying: false, pause, resetAudioPause: vi.fn() } as never);
+    mountBridge();
+    await Promise.resolve();
+
+    emitTauriEvent('audio:output-failed', null);
+
+    expect(pause).not.toHaveBeenCalled();
   });
 });

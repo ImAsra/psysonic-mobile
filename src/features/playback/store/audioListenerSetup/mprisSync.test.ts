@@ -18,9 +18,15 @@ vi.mock('@/cover/resolveEntryLibrary', () => ({
 vi.mock('@/cover/integrations/mpris', () => ({
   coverArtUrlForMpris: vi.fn(() => Promise.resolve('')),
 }));
+const progress = vi.hoisted(() => ({
+  listener: null as null | ((p: { currentTime: number }) => void),
+}));
 vi.mock('@/features/playback/store/playbackProgress', () => ({
   getPlaybackProgressSnapshot: () => ({ currentTime: 0 }),
-  subscribePlaybackProgress: () => () => {},
+  subscribePlaybackProgress: (fn: (p: { currentTime: number }) => void) => {
+    progress.listener = fn;
+    return () => { progress.listener = null; };
+  },
 }));
 
 import { setupMprisSync } from './mprisSync';
@@ -103,12 +109,71 @@ describe('setupMprisSync track metadata', () => {
     });
     usePlayerStore.setState({ currentTrack: track('a', 'Old') as never });
     usePlayerStore.setState({ currentTrack: track('b', 'New') as never });
-    await vi.waitFor(() => expect(hoisted.mprisSetMetadata).toHaveBeenCalledTimes(1));
+    // Both titles go out at once, the new one's cover follows.
+    await vi.waitFor(() => expect(hoisted.mprisSetMetadata).toHaveBeenCalledTimes(3));
     releaseSlowCover('file:///a.webp');
     await new Promise(resolve => setTimeout(resolve, 0));
 
+    expect(hoisted.mprisSetMetadata).toHaveBeenCalledTimes(3);
+    expect(hoisted.mprisSetMetadata).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'New', coverUrl: 'file:///b.webp' }),
+    );
+    expect(hoisted.mprisSetMetadata).not.toHaveBeenCalledWith(
+      expect.objectContaining({ coverUrl: 'file:///a.webp' }),
+    );
+    cleanup();
+  });
+
+  it('pushes the title even when no cover is found', async () => {
+    vi.mocked(resolveTrackCoverRefFromLibrary).mockImplementation((async () => null) as never);
+    const cleanup = setupMprisSync();
+    usePlayerStore.setState({
+      currentTrack: {
+        id: 'c', title: 'Lonely', artist: 'Band', album: 'Record', albumId: 'al-c', coverArt: 'c-c', duration: 100,
+      } as never,
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+
     expect(hoisted.mprisSetMetadata).toHaveBeenCalledTimes(1);
-    expect(hoisted.mprisSetMetadata).toHaveBeenCalledWith(expect.objectContaining({ title: 'New' }));
+    expect(hoisted.mprisSetMetadata).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Lonely', coverUrl: undefined }),
+    );
+    cleanup();
+  });
+
+  it('pushes the title when the cover lookup fails', async () => {
+    vi.mocked(resolveTrackCoverRefFromLibrary).mockImplementation((async () => {
+      throw new Error('library unavailable');
+    }) as never);
+    const cleanup = setupMprisSync();
+    usePlayerStore.setState({
+      currentTrack: {
+        id: 'd', title: 'Still Here', artist: 'Band', album: 'Record', albumId: 'al-d', coverArt: 'c-d', duration: 100,
+      } as never,
+    });
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(hoisted.mprisSetMetadata).toHaveBeenCalledWith(expect.objectContaining({ title: 'Still Here' }));
+    cleanup();
+  });
+});
+
+describe('setupMprisSync paused position', () => {
+  beforeEach(() => {
+    resetPlayerStore();
+    hoisted.mprisSetPlayback.mockClear();
+  });
+
+  it('tells the OS about a seek while paused, once per position', () => {
+    const cleanup = setupMprisSync();
+    usePlayerStore.setState({ isPlaying: false });
+    hoisted.mprisSetPlayback.mockClear();
+
+    progress.listener?.({ currentTime: 42 });
+    progress.listener?.({ currentTime: 42.3 });
+
+    expect(hoisted.mprisSetPlayback).toHaveBeenCalledTimes(1);
+    expect(hoisted.mprisSetPlayback).toHaveBeenCalledWith({ playing: false, positionSecs: 42 });
     cleanup();
   });
 });

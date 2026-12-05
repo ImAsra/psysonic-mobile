@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="notif_previous">Forrige</string>
+  <string name="notif_play">Spill av</string>
+  <string name="notif_pause">Pause</string>
+  <string name="notif_next">Neste</string>
+  <string name="channel_playback">Avspilling</string>
+  <string name="channel_downloads">Nedlastinger</string>
+</resources>

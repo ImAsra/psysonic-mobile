@@ -18,25 +18,56 @@ use linux::{
     linux_resolve_default_via_pipewire, linux_wpctl_default_sink_id, pick_listed_device_name,
 };
 
+/// stderr goes to /dev/null while at least one of these lives. Counted under one lock: each
+/// caller saving and restoring fd 2 on its own let two threads interleave, and the second
+/// one restored /dev/null for good (every later log line lost).
+#[cfg(unix)]
+pub(crate) struct StderrSilence(());
+
+#[cfg(unix)]
+static STDERR_SILENCE: std::sync::Mutex<(usize, i32)> = std::sync::Mutex::new((0, -1));
+
+#[cfg(unix)]
+impl StderrSilence {
+    pub(crate) fn new() -> Self {
+        let mut state = STDERR_SILENCE.lock().unwrap_or_else(|e| e.into_inner());
+        if state.0 == 0 {
+            unsafe {
+                let saved = libc::dup(2);
+                let devnull = libc::open(c"/dev/null".as_ptr(), libc::O_WRONLY);
+                if saved >= 0 && devnull >= 0 {
+                    libc::dup2(devnull, 2);
+                }
+                if devnull >= 0 {
+                    libc::close(devnull);
+                }
+                state.1 = saved;
+            }
+        }
+        state.0 += 1;
+        Self(())
+    }
+}
+
+#[cfg(unix)]
+impl Drop for StderrSilence {
+    fn drop(&mut self) {
+        let mut state = STDERR_SILENCE.lock().unwrap_or_else(|e| e.into_inner());
+        state.0 = state.0.saturating_sub(1);
+        if state.0 == 0 && state.1 >= 0 {
+            unsafe {
+                libc::dup2(state.1, 2);
+                libc::close(state.1);
+            }
+            state.1 = -1;
+        }
+    }
+}
+
 /// ALSA probes noisy plugins during device queries — suppress stderr on Unix.
 #[cfg(unix)]
 pub(crate) fn with_suppressed_alsa_stderr<R>(f: impl FnOnce() -> R) -> R {
-    struct StderrGuard(i32);
-    impl Drop for StderrGuard {
-        fn drop(&mut self) {
-            unsafe {
-                libc::dup2(self.0, 2);
-                libc::close(self.0);
-            }
-        }
-    }
-    let _guard = unsafe {
-        let saved = libc::dup(2);
-        let devnull = libc::open(c"/dev/null".as_ptr(), libc::O_WRONLY);
-        libc::dup2(devnull, 2);
-        libc::close(devnull);
-        StderrGuard(saved)
-    };
+    let _guard = StderrSilence::new();
     f()
 }
 

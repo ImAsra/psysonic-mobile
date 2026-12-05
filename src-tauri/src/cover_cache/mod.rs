@@ -7,6 +7,7 @@ mod disk;
 mod dto;
 mod encode;
 mod ensure;
+mod evict;
 mod external;
 mod external_ensure;
 mod fetch;
@@ -377,6 +378,7 @@ pub async fn cover_cache_stats(app: AppHandle) -> Result<CoverCacheStatsDto, Str
             .map_err(|e| e.to_string())?;
     let st = state(&app)?;
     let guard = st.lock().await;
+    guard.note_bytes(bytes);
     let (pressure, auto_download_enabled) = guard.pressure_from_bytes(bytes);
     Ok(CoverCacheStatsDto {
         bytes,
@@ -387,10 +389,54 @@ pub async fn cover_cache_stats(app: AppHandle) -> Result<CoverCacheStatsDto, Str
     })
 }
 
+/// Measures the cover cache and, past its budget, removes the covers written longest ago
+/// down to the resume watermark. Returns how many cover dirs went.
 #[tauri::command]
 #[specta::specta]
-pub async fn cover_cache_evict_tick(_app: AppHandle) -> Result<u32, String> {
-    Ok(0)
+pub async fn cover_cache_evict_tick(app: AppHandle) -> Result<u32, String> {
+    let st = state(&app)?;
+    let (root, max_bytes, target) = {
+        let guard = st.lock().await;
+        (guard.root.clone(), guard.max_bytes, guard.resume_bytes())
+    };
+    let measure_root = root.clone();
+    let (bytes, _) = tauri::async_runtime::spawn_blocking(move || dir_usage_at_root(&measure_root))
+        .await
+        .map_err(|e| e.to_string())?;
+    if bytes <= max_bytes {
+        st.lock().await.note_bytes(bytes);
+        return Ok(0);
+    }
+    let st_busy = st.clone();
+    let (removed, left) = tauri::async_runtime::spawn_blocking(move || {
+        let busy = |dir: &std::path::Path| {
+            let guard = st_busy.blocking_lock();
+            let flights = guard.inflight_dirs.lock().unwrap();
+            flights.get(dir).is_some_and(|w| w.strong_count() > 0)
+        };
+        evict::evict_oldest(&root, bytes, target, &busy)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    clear_dir_usage_cache();
+    st.lock().await.note_bytes(left);
+    for entry in &removed {
+        let _ = app.emit(
+            "cover:evicted",
+            serde_json::json!({
+                "serverIndexKey": entry.server_dir,
+                "cacheKind": entry.cache_kind,
+                "cacheEntityId": entry.cache_entity_id,
+            }),
+        );
+    }
+    crate::app_eprintln!(
+        "[cover-cache] evicted {} cover dirs ({} MB over a {} MB budget)",
+        removed.len(),
+        bytes.saturating_sub(max_bytes) / (1024 * 1024),
+        max_bytes / (1024 * 1024)
+    );
+    Ok(removed.len() as u32)
 }
 
 #[tauri::command]

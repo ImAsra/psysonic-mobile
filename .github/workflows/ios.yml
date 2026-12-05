@@ -13,8 +13,10 @@ on:
         type: string
         default: ''
 
+# testflight and symbols both make a development certificate and revoke the ones that
+# appeared during their run: run side by side, one revoked the other's. They share a group.
 concurrency:
-  group: psysonic-ios-${{ inputs.mode }}
+  group: psysonic-ios-${{ (inputs.mode == 'testflight' || inputs.mode == 'symbols') && 'signing' || inputs.mode }}
   cancel-in-progress: true
 
 permissions:
@@ -32,7 +34,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Select Xcode
         run: |
@@ -45,11 +47,13 @@ jobs:
           sudo xcode-select -s "$app"
           xcodebuild -version
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          # The tested Rust, not whatever stable is today.
+          toolchain: 1.98.1
           targets: aarch64-apple-ios
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
 
@@ -90,7 +94,7 @@ jobs:
             grep -E "could not compile" "$log" | sort -u || true
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: psysonic-ios-check-log
@@ -105,18 +109,20 @@ jobs:
       APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
       APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
+          # The tested Rust, not whatever stable is today.
+          toolchain: 1.98.1
           targets: aarch64-apple-ios
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
 
@@ -195,6 +201,9 @@ jobs:
         env:
           # Touch shell; TAURI_ENV_PLATFORM=ios selects it too, this keeps it explicit.
           PSY_MOBILE_SHELL: '1'
+          # symbols: line tables, so the offsets resolve to functions and lines. Release
+          # strips debug info by default, and the resolve step then found no symbols.
+          CARGO_PROFILE_RELEASE_DEBUG: ${{ inputs.mode == 'symbols' && 'line-tables-only' || 'false' }}
         run: npx tauri ios build --ci --export-method app-store-connect --build-number ${{ github.run_number }}
 
       # The widgets read what the app writes to the App Group: without the entitlement in
@@ -266,7 +275,7 @@ jobs:
             done
           } 2>&1 | tee symbols.txt
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: inputs.mode == 'symbols'
         with:
           name: symbols
@@ -282,6 +291,11 @@ jobs:
           API_KEY_ID="$APPLE_API_KEY" API_ISSUER="$APPLE_API_ISSUER" API_KEY_PATH="$APPLE_API_KEY_PATH" \
             "$RUNNER_TEMP/asc/bin/python" .github/scripts/asc_certs.py revoke-new "$before" \
             || echo "::warning::This run's development certificate could not be revoked"
+
+      # Before the actions' post steps (rust-cache saves the cache last): the key is gone by then.
+      - name: Remove the App Store Connect key
+        if: always()
+        run: rm -rf ~/private_keys
 
   crashlogs:
     if: inputs.mode == 'crashlogs'
@@ -334,7 +348,7 @@ jobs:
           JS
           node fetch.mjs
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: testflight-crashlogs
           path: crashlogs
@@ -409,7 +423,7 @@ jobs:
           JS
           node fetch.mjs
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: testflight-feedback
           path: feedback

@@ -29,6 +29,20 @@ describe('useSiriBridge', () => {
     expect(tauriMockListenerCount('siri:play')).toBe(0);
   });
 
+  it('reports the outcome to Siri’s waiting answer', async () => {
+    const { unmount } = renderHook(() => useSiriBridge());
+    await waitFor(() => expect(tauriMockListenerCount('siri:play')).toBe(1));
+    await act(async () => { emitTauriEvent('siri:play', { mediaName: 'Song', mediaType: 1, answerId: 7 }); });
+    await waitFor(() => expect(emitMock).toHaveBeenCalledWith('siri:played', { answerId: 7, played: true }));
+    siri.playSiriRequest.mockImplementationOnce(async () => false);
+    await act(async () => { emitTauriEvent('siri:play', { mediaName: 'Nothing', mediaType: 1, answerId: 8 }); });
+    await waitFor(() => expect(emitMock).toHaveBeenCalledWith('siri:played', { answerId: 8, played: false }));
+    siri.playSiriRequest.mockImplementationOnce(async () => { throw new Error('offline'); });
+    await act(async () => { emitTauriEvent('siri:play', { mediaName: 'Offline', mediaType: 1, answerId: 9 }); });
+    await waitFor(() => expect(emitMock).toHaveBeenCalledWith('siri:played', { answerId: 9, played: false }));
+    unmount();
+  });
+
   it('hands Siri the library’s artist names once listening', async () => {
     const { unmount } = renderHook(() => useSiriBridge());
     await waitFor(() => expect(emitMock).toHaveBeenCalledWith('siri:vocabulary', ['Motorjesus', 'Insomnium']));

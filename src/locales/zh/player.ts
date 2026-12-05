@@ -119,4 +119,5 @@ export const player = {
   hubJoinHint: '在此停止并控制 {{name}}',
   hubPlayHere: '在此播放',
   hubPlayHereHint: '{{name}} 将暂停',
+  outputFailed: '音频输出反复失败。播放已暂停，按播放重试。',
 };

@@ -119,4 +119,5 @@ export const player = {
   hubJoinHint: 'ここを止めて {{name}} を操作',
   hubPlayHere: 'ここで再生',
   hubPlayHereHint: '{{name}} は一時停止します',
+  outputFailed: 'オーディオ出力が繰り返し失敗しています。再生を一時停止しました。再生を押してもう一度お試しください。',
 };

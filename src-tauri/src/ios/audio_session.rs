@@ -35,7 +35,7 @@ use objc2_avf_audio::{
     AVAudioSessionPortBuiltInReceiver, AVAudioSessionPortBuiltInSpeaker,
     AVAudioSessionPortCarAudio, AVAudioSessionPortHeadphones, AVAudioSessionPortLineOut,
     AVAudioSessionPortUSBAudio, AVAudioSessionRouteChangeNotification,
-    AVAudioSessionRouteChangeReasonKey,
+    AVAudioSessionRouteChangeReasonKey, AVAudioSessionSetActiveOptions,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSNumber, NSString};
 use tauri::{AppHandle, Emitter, Listener};
@@ -54,10 +54,70 @@ const ROUTE_OLD_DEVICE_UNAVAILABLE: usize = 2;
 /// silently until something activates the session again.
 static SESSION_ACTIVE: AtomicBool = AtomicBool::new(false);
 
+/// The session is wanted: the engine's output is open (music plays or is paused for a while)
+/// or the web layer asked for it. Until then nothing activates it: an active, non-mixable
+/// session stops other apps' audio, and it was active from process start (opening the app or
+/// connecting CarPlay stopped a podcast in another app).
+static SESSION_WANTED: AtomicBool = AtomicBool::new(false);
+
+/// The app handle for retries started from the engine's hooks.
+static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
+/// At process start: the category only, so the first activation plays through the lock screen.
+pub(crate) fn prepare_playback() {
+    // SAFETY: AVAudioSession is a process-wide singleton; the category may be set from any thread.
+    let result = unsafe {
+        let session = AVAudioSession::sharedInstance();
+        match AVAudioSessionCategoryPlayback {
+            Some(category) => session
+                .setCategory_error(category)
+                .map_err(|e| format!("{e:?}")),
+            None => Err("playback category unavailable".to_string()),
+        }
+    };
+    if let Err(e) = result {
+        crate::app_eprintln!("[audio] iOS audio session category failed: {e}");
+    }
+}
+
+/// Engine hook: the output stream is about to open (stream thread).
+pub(crate) fn output_opening() {
+    SESSION_WANTED.store(true, Ordering::Relaxed);
+    if SESSION_ACTIVE.load(Ordering::Relaxed) || activate_playback() {
+        return;
+    }
+    // Started in the background by CarPlay: keep trying, it reopens once through.
+    if let Some(app) = APP.get() {
+        retry_activation(app);
+    }
+}
+
+/// Engine hook: the idle output was released. The session goes too, and other apps are told
+/// they may play again.
+pub(crate) fn output_released() {
+    SESSION_WANTED.store(false, Ordering::Relaxed);
+    if !SESSION_ACTIVE.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    // SAFETY: as in `activate_playback`.
+    let result = unsafe {
+        AVAudioSession::sharedInstance().setActive_withOptions_error(
+            false,
+            AVAudioSessionSetActiveOptions::NotifyOthersOnDeactivation,
+        )
+    };
+    if let Err(e) = result {
+        crate::app_eprintln!("[audio] iOS audio session deactivation failed: {e:?}");
+    }
+}
+
 /// Activates the session again, with pauses, until iOS lets it through, then reopens the
 /// output the way a system resume does (the engine may have opened it while inactive).
 /// Does nothing while the session is active.
 pub(crate) fn retry_activation(app: &AppHandle) {
+    if !SESSION_WANTED.load(Ordering::Relaxed) {
+        return;
+    }
     if SESSION_ACTIVE.load(Ordering::Relaxed) || RETRY_RUNNING.swap(true, Ordering::Relaxed) {
         return;
     }
@@ -66,6 +126,9 @@ pub(crate) fn retry_activation(app: &AppHandle) {
         for pause_s in [0u64, 1, 2, 4, 8, 15] {
             if pause_s > 0 {
                 tokio::time::sleep(std::time::Duration::from_secs(pause_s)).await;
+            }
+            if !SESSION_WANTED.load(Ordering::Relaxed) {
+                break;
             }
             if SESSION_ACTIVE.load(Ordering::Relaxed) || activate_playback() {
                 crate::app_eprintln!("[audio] iOS audio session active again");
@@ -89,6 +152,10 @@ pub(crate) fn car_connected(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        // Nothing playing: the car starts playback itself, which opens the output.
+        if !SESSION_WANTED.load(Ordering::Relaxed) {
+            return;
+        }
         let active = activate_playback();
         crate::app_eprintln!(
             "[audio] CarPlay connected: session active={} outputs={}",
@@ -111,6 +178,11 @@ pub(crate) fn car_connected(app: &AppHandle) {
 /// reopen a moment earlier ran against the dead server.
 fn media_services_reset(app: &AppHandle) {
     SESSION_ACTIVE.store(false, Ordering::Relaxed);
+    prepare_playback();
+    if !SESSION_WANTED.load(Ordering::Relaxed) {
+        let _ = app.emit("ios-audio:output", current_output());
+        return;
+    }
     let active = activate_playback();
     crate::app_eprintln!(
         "[audio] iOS media services were reset: session active={} outputs={}",
@@ -161,7 +233,8 @@ struct InterruptionPayload {
 /// Forwards session interruptions and lost / new output routes to the web layer.
 /// The observers live as long as the app.
 pub(crate) fn observe_interruptions(app: &AppHandle) {
-    // The activation in `run()` may have failed before the app handle existed.
+    let _ = APP.set(app.clone());
+    // An activation by the engine may have failed before the app handle existed.
     retry_activation(app);
     let output_app = app.clone();
     app.listen_any("ios-audio:output-request", move |_| {
@@ -172,6 +245,7 @@ pub(crate) fn observe_interruptions(app: &AppHandle) {
         // Only on this request: a station's own audio also reports as an interruption, and a
         // route change must not take the session back from it.
         SESSION_ACTIVE.store(false, Ordering::Relaxed);
+        SESSION_WANTED.store(true, Ordering::Relaxed);
         retry_activation(&reactivate_app);
     });
     let center = NSNotificationCenter::defaultCenter();
@@ -197,9 +271,10 @@ pub(crate) fn observe_interruptions(app: &AppHandle) {
                 should_resume,
                 current_outputs()
             );
-            if !began {
-                // The session has to be active again before the player resumes.
-                activate_playback();
+            if !began && SESSION_WANTED.load(Ordering::Relaxed) && !activate_playback() {
+                // The session has to be active again before the player resumes; refused
+                // right at the end (another app still holding it), it is tried again.
+                retry_activation(&interruption_app);
             }
             let _ = interruption_app.emit(
                 "ios-audio:interruption",

@@ -36,6 +36,7 @@ import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.RemoteViews
+import androidx.core.content.edit
 import java.io.File
 import java.util.concurrent.Executors
 import org.json.JSONArray
@@ -74,11 +75,36 @@ object PsysonicWidgets {
   }
 
   /** The app was opened by a widget or tile tap. */
-  fun onActivityIntent(intent: Intent?) {
+  fun onActivityIntent(ctx: Context, intent: Intent?) {
     val action = intent?.getStringExtra(EXTRA_ACTION) ?: return
+    val token = intent.getStringExtra(EXTRA_TOKEN)
     intent.removeExtra(EXTRA_ACTION)
+    intent.removeExtra(EXTRA_TOKEN)
+    // MainActivity is exported (the launcher starts it), so any app could send an action;
+    // only the app's own widgets and tiles know the token.
+    if (!PsysonicRules.actionAllowed(token, tokenOf(ctx))) return
     run(action)
   }
+
+  private const val EXTRA_TOKEN = "dev.psysonic.player.WIDGET_TOKEN"
+  private const val TOKEN_PREFS = "psysonic-widgets"
+  @Volatile private var token: String? = null
+
+  /** A random secret per installation, carried by the app's own widget and tile intents. */
+  private fun tokenOf(ctx: Context): String {
+    token?.let { return it }
+    synchronized(this) {
+      token?.let { return it }
+      val prefs = ctx.getSharedPreferences(TOKEN_PREFS, Context.MODE_PRIVATE)
+      val stored = prefs.getString("token", null)
+        ?: java.util.UUID.randomUUID().toString().also { prefs.edit { putString("token", it) } }
+      token = stored
+      return stored
+    }
+  }
+
+  /** Adds the token to an intent that opens MainActivity with an action. */
+  fun signed(ctx: Context, intent: Intent): Intent = intent.putExtra(EXTRA_TOKEN, tokenOf(ctx))
 
   /** Runs the action in the web view once it listens; until then it waits. */
   fun run(action: String) {
@@ -242,6 +268,8 @@ object PsysonicWidgets {
       setTextColor(R.id.widget_label, accent(s))
       setOnClickPendingIntent(R.id.widget_previous, actionIntent(ctx, "previous"))
       setOnClickPendingIntent(R.id.widget_next, actionIntent(ctx, "next"))
+      setContentDescription(R.id.widget_previous, s.label("previous").ifEmpty { "Previous" })
+      setContentDescription(R.id.widget_next, s.label("next").ifEmpty { "Next" })
       setOnClickPendingIntent(android.R.id.background, openApp(ctx))
       if (layout == R.layout.widget_now_large) upNext(ctx, s)
     }
@@ -303,6 +331,11 @@ object PsysonicWidgets {
     setTextViewText(R.id.widget_artist, now?.let { it.text("artist") ?: it.text("album") } ?: "")
     val playing = now?.optBoolean("playing") == true
     setImageViewResource(R.id.widget_toggle, if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
+    // Screen readers name the button by what it does now.
+    setContentDescription(
+      R.id.widget_toggle,
+      if (playing) s.label("pause").ifEmpty { "Pause" } else s.label("play").ifEmpty { "Play" },
+    )
     tintButton(R.id.widget_toggle, s)
     setOnClickPendingIntent(R.id.widget_toggle, actionIntent(ctx, "toggle"))
   }
@@ -344,10 +377,10 @@ object PsysonicWidgets {
   private fun actionIntent(ctx: Context, action: String): PendingIntent {
     val opensApp = action == "mix" || action.startsWith("album:")
     val target = if (opensApp) MainActivity::class.java else PsysonicWidgetActivity::class.java
-    val intent = Intent(ctx, target)
+    val intent = signed(ctx, Intent(ctx, target)
       .setData(Uri.fromParts("psysonic-widget", action, null))
       .putExtra(EXTRA_ACTION, action)
-      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     if (!opensApp) intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
     return PendingIntent.getActivity(
       ctx, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -365,9 +398,9 @@ object PsysonicWidgets {
       run(action)
       return
     }
-    val intent = Intent(service, MainActivity::class.java)
+    val intent = signed(service, Intent(service, MainActivity::class.java)
       .putExtra(EXTRA_ACTION, action)
-      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       service.startActivityAndCollapse(
         PendingIntent.getActivity(

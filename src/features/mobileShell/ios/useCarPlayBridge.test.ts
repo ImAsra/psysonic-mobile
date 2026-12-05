@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { emit } from '@tauri-apps/api/event';
 import { emitTauriEvent, tauriMockListenerCount } from '@/test/mocks/tauri';
+import { usePlayerStore } from '@/features/playback';
 import { useCarPlayBridge } from './useCarPlayBridge';
 
 const content = vi.hoisted(() => ({
@@ -86,5 +87,26 @@ describe('useCarPlayBridge', () => {
     unmount();
     expect(tauriMockListenerCount('carplay:list')).toBe(0);
     expect(tauriMockListenerCount('carplay:play')).toBe(0);
+  });
+
+  it('tells CarPlay to leave its now-playing screen when a tap starts nothing', async () => {
+    usePlayerStore.setState({ isPlaying: false });
+    const { unmount } = renderHook(() => useCarPlayBridge());
+    await waitFor(() => expect(tauriMockListenerCount('carplay:play')).toBe(1));
+    await act(async () => { emitTauriEvent('carplay:play', { node: 'empty-playlist' }); });
+    await waitFor(() => expect(emitMock).toHaveBeenCalledWith('carplay:play-failed'));
+    unmount();
+  });
+
+  it('stays on the now-playing screen when the tap started playback', async () => {
+    usePlayerStore.setState({ isPlaying: false });
+    content.carPlayPlay.mockImplementationOnce(async () => { usePlayerStore.setState({ isPlaying: true }); });
+    const { unmount } = renderHook(() => useCarPlayBridge());
+    await waitFor(() => expect(tauriMockListenerCount('carplay:play')).toBe(1));
+    await act(async () => { emitTauriEvent('carplay:play', { node: 'random' }); });
+    expect(content.carPlayPlay).toHaveBeenCalledWith('random');
+    expect(emitMock).not.toHaveBeenCalledWith('carplay:play-failed');
+    usePlayerStore.setState({ isPlaying: false });
+    unmount();
   });
 });

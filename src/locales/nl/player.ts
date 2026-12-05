@@ -119,4 +119,5 @@ export const player = {
   hubJoinHint: 'Hier stoppen en {{name}} bedienen',
   hubPlayHere: 'Hier afspelen',
   hubPlayHereHint: '{{name}} pauzeert',
+  outputFailed: 'De audio-uitvoer valt steeds weg. Afspelen gepauzeerd; druk op Afspelen om het opnieuw te proberen.',
 };
