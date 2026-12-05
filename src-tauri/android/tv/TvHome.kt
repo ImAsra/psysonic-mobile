@@ -83,6 +83,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -134,7 +135,11 @@ fun TvHome(web: TvWeb, server: TvServer) {
   var addingServer by remember { mutableStateOf(false) }
   var scopeKey by remember { mutableStateOf("") }
   val sourceChipFocus = remember { FocusRequester() }
-  val startMemory = remember(scopeKey) { TvStartMemory() }
+  // The start page keeps its memory when the first choice arrives after a cold start (else the
+  // continue row would empty for a moment and drop the focus to the rail); only a changed
+  // choice starts it afresh. Its album rows load again for the choice (`listsScope`).
+  var startKey by remember { mutableStateOf(0) }
+  val startMemory = remember(startKey) { TvStartMemory() }
   val albumsMemory = remember(scopeKey) { TvGridMemory<TvAlbum>() }
   val artistsMemory = remember(scopeKey) { TvGridMemory<TvArtist>() }
   val searchMemory = remember(scopeKey) { TvSearchMemory() }
@@ -162,7 +167,9 @@ fun TvHome(web: TvWeb, server: TvServer) {
     TvSubsonic.folders = next.groups.associate { it.serverId to it.scope }
     // The active server first; a browsed server not (yet) in the sign-in state is left out.
     TvSubsonic.browsed = next.groups.mapNotNull { g -> if (g.serverId == server.id) server else TvServers.byId[g.serverId] }
+    if (scopeKey.isNotEmpty() && scopeKey != next.key) startKey++
     scopeKey = next.key
+    startMemory.listsScope = next.key
   }
   LaunchedEffect(server.id) {
     applySource(TvSource.of(runCatching { web.call("sourceState") }.getOrNull()))
@@ -453,6 +460,7 @@ data class TvResumePoint(
 
 class TvStartMemory {
   var loadedFor: String? = null
+  var listsScope by mutableStateOf("")
   var points by mutableStateOf<List<TvResumePoint>>(emptyList())
   var recent by mutableStateOf<List<TvAlbum>?>(null)
   var newest by mutableStateOf<List<TvAlbum>?>(null)
@@ -481,6 +489,9 @@ private fun TvStart(
   // The points change while something plays: read them every time the page shows.
   LaunchedEffect(server.id, player.current?.id, memory) {
     val list = runCatching { web.call("resumePoints", JSONObject().put("serverId", server.id)) as? JSONArray }.getOrNull()
+      // No answer (or this run was replaced by a newer one, which runCatching would swallow):
+      // keep the cards that are there. An emptied row drops the focus to the rail.
+      ?: return@LaunchedEffect
     memory.points = list.mapObjects {
       TvResumePoint(
         kind = it.optString("kind"),
@@ -503,12 +514,13 @@ private fun TvStart(
         memory.points.joinToString(" ") { "${it.kind}@${it.trackIndex + 1}/${it.trackCount}${if (it.kind == "album" && it.id == playingAlbum) "(now)" else ""}" },
     )
   }
-  LaunchedEffect(server.id, memory) {
-    if (memory.loadedFor == server.id) return@LaunchedEffect
-    memory.loadedFor = server.id
-    launch { memory.recent = runCatching { TvSubsonic.albumList(server, "recent", 24) }.getOrDefault(emptyList()) }
-    launch { memory.newest = runCatching { TvSubsonic.albumList(server, "newest", 24) }.getOrDefault(emptyList()) }
-    launch { memory.random = runCatching { TvSubsonic.albumList(server, "random", 24) }.getOrDefault(emptyList()) }
+  LaunchedEffect(server.id, memory, memory.listsScope) {
+    val loadKey = "${server.id}|${memory.listsScope}"
+    if (memory.loadedFor == loadKey) return@LaunchedEffect
+    memory.loadedFor = loadKey
+    launch { memory.recent = runCatching { TvSubsonic.albumList(server, "recent", 24) }.getOrElse { if (!isActive) return@launch; emptyList() } }
+    launch { memory.newest = runCatching { TvSubsonic.albumList(server, "newest", 24) }.getOrElse { if (!isActive) return@launch; emptyList() } }
+    launch { memory.random = runCatching { TvSubsonic.albumList(server, "random", 24) }.getOrElse { if (!isActive) return@launch; emptyList() } }
   }
   val recent = memory.recent
   val firstFocus = remember { FocusRequester() }

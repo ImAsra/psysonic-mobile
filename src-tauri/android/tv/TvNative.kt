@@ -35,6 +35,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalWindowInfo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -54,6 +57,8 @@ object TvNative {
     val host = activity as? ComponentActivity ?: return
     // Before the page loads, so the web side starts in its TV mode (`IS_TV_NATIVE`).
     val web = TvWeb(webView).also { it.install() }
+    TvHotCache.init(activity)
+    TvLook.init(activity)
     TvPlayer.start()
     TvHubBridge.start(web)
     TvMedia.start(activity) { TvPlayer.currentServer }
@@ -88,8 +93,26 @@ object TvNative {
 @Composable
 private fun TvApp(activity: ComponentActivity, web: TvWeb) {
   val state by web.state.collectAsState()
-  // The outermost Back: to the background, as a TV app does; playback goes on.
-  BackHandler { activity.moveTaskToBack(true) }
+  val scope = rememberCoroutineScope()
+  var askQuit by remember { mutableStateOf(false) }
+
+  /** Quits for good: music off, the queue saved for the other devices, the process gone. */
+  fun quit() {
+    scope.launch {
+      TvPlayer.pause()
+      runCatching { TvRadio.stop(web) }
+      runCatching { withTimeoutOrNull(3_000) { TvPlayer.saveQueueNow() } }
+      delay(400) // the resume point and the engine's pause on their way
+      activity.finishAndRemoveTask()
+      android.os.Process.killProcess(android.os.Process.myPid())
+    }
+  }
+
+  // The outermost Back (draft 05.12.2026): with music playing a question, keep listening in
+  // the background or quit; with nothing playing the app quits.
+  BackHandler {
+    if (TvPlayer.state.value.playing || TvRadio.current.value != null) askQuit = true else quit()
+  }
 
   // Fixed rule: whenever the window has the focus and nothing on the screen does (the app
   // started under the screen saver, came back to the front, a focused button went away),
@@ -119,6 +142,19 @@ private fun TvApp(activity: ComponentActivity, web: TvWeb) {
       s == null -> TvSplash()
       !s.loggedIn || server == null -> TvLogin(web)
       else -> TvHome(web, server)
+    }
+    if (askQuit) {
+      TvQuitSheet(
+        onBackground = {
+          askQuit = false
+          activity.moveTaskToBack(true)
+        },
+        onQuit = {
+          askQuit = false
+          quit()
+        },
+        onCancel = { askQuit = false },
+      )
     }
   }
 }

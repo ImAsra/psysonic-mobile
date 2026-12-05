@@ -143,6 +143,7 @@ object TvPlayer {
         maybeChainNext()
         maybeBlendNext()
         maybeAnalyseNext()
+        maybePrefetch()
       }
       "audio:ended" -> {
         val s = _state.value
@@ -195,6 +196,7 @@ object TvPlayer {
     qualified = source != null
     prepared = false
     analysedAhead = -1
+    prefetchedFor = -1
     _state.value = State(queue = songs, index = start.coerceIn(0, songs.lastIndex))
     playAt(_state.value.index, startSecs = startSecs)
   }
@@ -346,7 +348,7 @@ object TvPlayer {
     setSuppress(false)
     _state.update { it.copy(index = index, position = startSecs, duration = song.duration, buffering = true) }
     val args = withAnalysis(withGain(JSONObject(), index), index)
-      .put("url", TvSubsonic.streamUrl(server.forItem(song.serverId), song))
+      .put("url", TvHotCache.urlFor(server.forItem(song.serverId), song))
       .put("duration", song.duration)
       .put("suffix", song.suffix ?: JSONObject.NULL)
       .put("manual", manual)
@@ -383,7 +385,7 @@ object TvPlayer {
     if (preloaded != next && remaining < preloadAt) {
       preloaded = next
       val args = withAnalysis(JSONObject(), next)
-        .put("url", TvSubsonic.streamUrl(server.forItem(nextSong.serverId), nextSong))
+        .put("url", TvHotCache.urlFor(server.forItem(nextSong.serverId), nextSong))
         .put("duration", nextSong.duration)
       scope.launch { runCatching { TvCore.call("preload", args) } }
     }
@@ -466,6 +468,18 @@ object TvPlayer {
     scope.launch { runCatching { sink(args) } }
   }
 
+  @Volatile private var prefetchedFor = -1
+
+  /** Hot cache: the next songs onto the device once the playing one is 10 s in, once per song. */
+  private fun maybePrefetch() {
+    val s = _state.value
+    if (!s.playing || s.buffering || s.position < 10 || prefetchedFor == s.index) return
+    if (s.index + 1 >= s.queue.size) return
+    val server = server ?: return
+    prefetchedFor = s.index
+    TvHotCache.prefetch(server, s.queue, s.index)
+  }
+
   /** Gapless: in the last 30 s, hands the next song to the engine once. */
   private fun maybeChainNext() {
     if (audio.transition != "gapless") return
@@ -481,7 +495,7 @@ object TvPlayer {
         TvCore.call(
           "chain",
           withAnalysis(withGain(JSONObject(), next), next)
-            .put("url", TvSubsonic.streamUrl(server.forItem(song.serverId), song))
+            .put("url", TvHotCache.urlFor(server.forItem(song.serverId), song))
             .put("duration", song.duration),
         )
       }.onFailure { chained = -1 }

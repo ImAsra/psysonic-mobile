@@ -147,6 +147,11 @@ fun TvNowPlaying(web: TvWeb, server: TvServer, player: TvPlayer.State) {
   }
 
   Box(Modifier.fillMaxSize()) {
+    // The backdrop the settings chose (Personalisierung): blurred cover, band photo or grey.
+    val look by TvLook.backdrop.collectAsState()
+    if (look != TvLook.Backdrop.Off) {
+      TvCoverBackdrop(server, current?.coverArt, COVER_PX, current?.artistId, artistPhoto = look == TvLook.Backdrop.Artist)
+    }
     // Playing on another device while the TV is quiet: the title says where.
     val elsewhere = playOn.activeName?.takeIf { !player.playing }
     TvNowPlayingBody(server, player, view, current, lyrics, toggleFocus, controls, rememberTvWaveform(web, server, current), elsewhere, eightButtons = playOn.connected)

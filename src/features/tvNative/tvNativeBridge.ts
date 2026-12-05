@@ -26,7 +26,7 @@ import { loadStarredFromAllLibraryIndexes, loadStarredFromAllServersOnline } fro
 import { getPlaylistForServer, getPlaylistsForServer } from '@/lib/api/subsonicPlaylists';
 import type { SubsonicAlbum, SubsonicArtist, SubsonicSong } from '@/lib/api/subsonicTypes';
 import i18n from '@/lib/i18n';
-import { applyTvLanguage, tvTexts } from './tvTexts';
+import { applyTvLanguage, setTvLanguage, tvLanguageState, tvTexts } from './tvTexts';
 import { tvServerList, tvServerRemove, tvServerSwitch, tvServerUpdate } from './tvServers';
 
 /**
@@ -438,6 +438,8 @@ const handlers: Record<string, (args: Args) => unknown> = {
   serverSwitch: (args: Args) => tvServerSwitch(args),
   serverRemove: (args: Args) => tvServerRemove(args),
   serverUpdate: (args: Args) => tvServerUpdate(args),
+  languages: () => tvLanguageState(),
+  setLanguage: (args: Args) => setTvLanguage(args),
   logout,
 };
 

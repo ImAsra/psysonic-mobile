@@ -40,14 +40,41 @@ export function tvDeviceLanguage(languages: readonly string[]): string {
   return 'en';
 }
 
+function savedTvLanguage(): string | null {
+  try {
+    return normalizeLanguageCode(localStorage.getItem(TV_LANGUAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
 /** Puts the app in the TV's language: a saved TV choice, else the device language. */
 export function applyTvLanguage(): void {
-  let saved: string | null;
-  try {
-    saved = normalizeLanguageCode(localStorage.getItem(TV_LANGUAGE_KEY));
-  } catch {
-    saved = null;
-  }
-  const lang = saved ?? tvDeviceLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]);
+  const lang = savedTvLanguage() ?? tvDeviceLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]);
   if (i18n.language !== lang) void i18n.changeLanguage(lang);
+}
+
+/** The language choice as the TV settings show it: "" is the system language. */
+export function tvLanguageState(): { current: string; languages: { code: string; name: string }[] } {
+  const languages = Object.keys(TV_TEXTS)
+    .map(code => ({ code, name: i18n.t(`settings.language${code.charAt(0).toUpperCase()}${code.slice(1)}`) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { current: savedTvLanguage() ?? '', languages };
+}
+
+/** [code]: one of the TV's languages, or "" for the system language. */
+export function setTvLanguage(args: { code?: unknown }): ReturnType<typeof tvLanguageState> {
+  const code = typeof args.code === 'string' ? args.code : '';
+  try {
+    if (code && TV_TEXTS[code]) localStorage.setItem(TV_LANGUAGE_KEY, code);
+    else localStorage.removeItem(TV_LANGUAGE_KEY);
+  } catch {
+    // Storage blocked: the choice holds until the app restarts.
+  }
+  if (code && TV_TEXTS[code]) {
+    if (i18n.language !== code) void i18n.changeLanguage(code);
+  } else {
+    applyTvLanguage();
+  }
+  return tvLanguageState();
 }

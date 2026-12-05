@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
@@ -198,6 +199,191 @@ object TvCovers {
           }
         }.getOrNull()?.also { cache.put(key(server, coverArt, size), it) }
       }
+    }
+  }
+}
+
+/**
+ * The full-screen player's background: the cover, blurred and darkened, worked out once per
+ * cover off the main thread and then shown as a still picture (Frank, 05.12.2026: "einfach nur
+ * ein starres Bild. Das muss vorberechnet sein."). Small on purpose: the screen scales it up,
+ * which also adds to the softness.
+ */
+object TvBackdrops {
+  private const val SIDE = 48
+  private const val PASSES = 3
+  private const val RADIUS = 3
+  /**
+   * How much of the base colour is mixed in, per picture: just enough that its brightest part
+   * stays at or below [MAX_BRIGHT], where the player's grey subtext still reads at 4.5:1 and
+   * its white text at 7:1. Dark and colourful covers keep more of their colour that way.
+   */
+  private const val MAX_BRIGHT = 64f
+  private const val DARKEN_MIN = 0.45f
+  private const val DARKEN_MAX = 0.9f
+
+  private fun darkenFor(brightest: Float): Float {
+    val base = 0.2126f * 0x11 + 0.7152f * 0x11 + 0.0722f * 0x1B
+    if (brightest <= MAX_BRIGHT) return DARKEN_MIN
+    return ((brightest - MAX_BRIGHT) / (brightest - base)).coerceIn(DARKEN_MIN, DARKEN_MAX)
+  }
+
+  private fun brightness(r: Float, g: Float, b: Float) = 0.2126f * r + 0.7152f * g + 0.0722f * b
+  private val cache = LruCache<String, ImageBitmap>(12)
+
+  fun cached(server: TvServer, coverArt: String): ImageBitmap? = cache.get("${server.id}:$coverArt")
+
+  /** Artists with no photo of their own, or one too small for the screen: the cover stands in. */
+  private val noPhoto = HashSet<String>()
+  private const val PHOTO_W = 960
+  private const val PHOTO_H = 540
+  /** Below this width a photo would show its pixels on the screen. */
+  private const val PHOTO_MIN_W = 640
+
+  fun cachedArtist(server: TvServer, artistId: String): ImageBitmap? = cache.get("${server.id}:artist:$artistId")
+
+  fun hasNoPhoto(server: TvServer, artistId: String) = synchronized(noPhoto) { "${server.id}:$artistId" in noPhoto }
+
+  /**
+   * The artist's photo from the server (as desktop's "navidrome" backdrop source), cut to
+   * the screen's shape at [PHOTO_W] × [PHOTO_H] and darkened, once per artist. Null when the
+   * server has none (or Last.fm's empty placeholder) or it is too small.
+   */
+  suspend fun loadArtist(server: TvServer, artistId: String): ImageBitmap? {
+    cachedArtist(server, artistId)?.let { return it }
+    if (hasNoPhoto(server, artistId)) return null
+    val made = withContext(Dispatchers.IO) {
+      runCatching {
+        val conn = URL(TvSubsonic.coverUrl(server, artistId, 1280)).openConnection() as HttpURLConnection
+        val bytes = try {
+          conn.connectTimeout = 8000
+          conn.readTimeout = 15000
+          if (conn.responseCode != 200) null else conn.inputStream.use { it.readBytes() }
+        } finally {
+          conn.disconnect()
+        }
+        bytes?.let(::makePhoto)
+      }.getOrNull()
+    }
+    if (made == null) synchronized(noPhoto) { noPhoto += "${server.id}:$artistId" }
+    else cache.put("${server.id}:artist:$artistId", made)
+    return made
+  }
+
+  private fun makePhoto(bytes: ByteArray): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth < PHOTO_MIN_W) return null
+    var step = 1
+    while (bounds.outWidth / (step * 2) >= PHOTO_W && bounds.outHeight / (step * 2) >= PHOTO_H) step *= 2
+    val full = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = step }) ?: return null
+    // Cut to 16:9, a little above the middle: faces sit in the upper part of band photos.
+    val scale = maxOf(PHOTO_W.toFloat() / full.width, PHOTO_H.toFloat() / full.height)
+    val cropW = (PHOTO_W / scale).toInt().coerceAtMost(full.width)
+    val cropH = (PHOTO_H / scale).toInt().coerceAtMost(full.height)
+    val left = (full.width - cropW) / 2
+    val top = ((full.height - cropH) * 0.3f).toInt()
+    val cut = android.graphics.Bitmap.createBitmap(full, left, top, cropW, cropH)
+    val out = android.graphics.Bitmap.createScaledBitmap(cut, PHOTO_W, PHOTO_H, true)
+    if (cut !== full) cut.recycle()
+    if (out !== full) full.recycle()
+    // A photo has small bright spots; its 98th percentile counts as its brightest part.
+    val sample = ArrayList<Int>()
+    for (y in 0 until out.height step 4) for (x in 0 until out.width step 4) {
+      val c = out.getPixel(x, y)
+      sample += brightness((c shr 16 and 0xFF).toFloat(), (c shr 8 and 0xFF).toFloat(), (c and 0xFF).toFloat()).toInt()
+    }
+    sample.sort()
+    val darken = darkenFor(sample[(sample.size * 0.98).toInt().coerceAtMost(sample.lastIndex)].toFloat())
+    val canvas = android.graphics.Canvas(out)
+    canvas.drawColor(android.graphics.Color.argb((darken * 255).toInt(), 0x11, 0x11, 0x1B))
+    return out.asImageBitmap()
+  }
+
+  suspend fun load(server: TvServer, coverArt: String, coverPx: Int): ImageBitmap? {
+    cached(server, coverArt)?.let { return it }
+    val cover = TvCovers.load(server, coverArt, coverPx) ?: return null
+    return withContext(Dispatchers.Default) {
+      runCatching { make(cover.asAndroidBitmap()) }.getOrNull()?.also { cache.put("${server.id}:$coverArt", it) }
+    }
+  }
+
+  private fun make(source: android.graphics.Bitmap): ImageBitmap {
+    val small = android.graphics.Bitmap.createScaledBitmap(source, SIDE, SIDE, true)
+    val px = IntArray(SIDE * SIDE)
+    small.getPixels(px, 0, SIDE, 0, 0, SIDE, SIDE)
+    if (small !== source) small.recycle()
+    val r = FloatArray(px.size) { (px[it] shr 16 and 0xFF).toFloat() }
+    val g = FloatArray(px.size) { (px[it] shr 8 and 0xFF).toFloat() }
+    val b = FloatArray(px.size) { (px[it] and 0xFF).toFloat() }
+    repeat(PASSES) { for (ch in arrayOf(r, g, b)) blur(ch) }
+    val base = TvColors.Crust
+    val br = base.red * 255f
+    val bg = base.green * 255f
+    val bb = base.blue * 255f
+    var brightest = 0f
+    for (i in px.indices) brightest = maxOf(brightest, brightness(r[i], g[i], b[i]))
+    val darken = darkenFor(brightest)
+    val out = IntArray(px.size) { i ->
+      val rr = (r[i] * (1 - darken) + br * darken).toInt().coerceIn(0, 255)
+      val gg = (g[i] * (1 - darken) + bg * darken).toInt().coerceIn(0, 255)
+      val bl = (b[i] * (1 - darken) + bb * darken).toInt().coerceIn(0, 255)
+      (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bl
+    }
+    return android.graphics.Bitmap.createBitmap(out, SIDE, SIDE, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+  }
+
+  /** One box blur pass, rows then columns, edges clamped. */
+  private fun blur(ch: FloatArray) {
+    val tmp = FloatArray(ch.size)
+    val n = RADIUS * 2 + 1
+    for (y in 0 until SIDE) for (x in 0 until SIDE) {
+      var sum = 0f
+      for (k in -RADIUS..RADIUS) sum += ch[y * SIDE + (x + k).coerceIn(0, SIDE - 1)]
+      tmp[y * SIDE + x] = sum / n
+    }
+    for (y in 0 until SIDE) for (x in 0 until SIDE) {
+      var sum = 0f
+      for (k in -RADIUS..RADIUS) sum += tmp[(y + k).coerceIn(0, SIDE - 1) * SIDE + x]
+      ch[y * SIDE + x] = sum / n
+    }
+  }
+}
+
+/**
+ * The player's background picture: the artist's photo when [artistPhoto] is on and the server
+ * has a fitting one, else the blurred cover; plain base colour until it is ready.
+ */
+@Composable
+fun TvCoverBackdrop(
+  server: TvServer,
+  coverArt: String?,
+  coverPx: Int,
+  artistId: String? = null,
+  artistPhoto: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val wantPhoto = artistPhoto && artistId != null
+  var image by remember(server.id, coverArt, artistId, wantPhoto) {
+    mutableStateOf(
+      (if (wantPhoto) TvBackdrops.cachedArtist(server, artistId!!) else null)
+        ?: coverArt?.takeIf { !wantPhoto || TvBackdrops.hasNoPhoto(server, artistId!!) }?.let { TvBackdrops.cached(server, it) },
+    )
+  }
+  LaunchedEffect(server.id, coverArt, artistId, wantPhoto) {
+    if (image != null) return@LaunchedEffect
+    val photo = if (wantPhoto) TvBackdrops.loadArtist(server, artistId!!) else null
+    image = photo ?: coverArt?.let { TvBackdrops.load(server, it, coverPx) }
+  }
+  Box(modifier.fillMaxSize().background(TvColors.Base)) {
+    image?.let {
+      Image(
+        it,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+        modifier = Modifier.fillMaxSize(),
+      )
     }
   }
 }
