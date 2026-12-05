@@ -413,6 +413,11 @@ fun TvCoverBackdrop(
 }
 
 /** The pixel size to ask for a cover shown at [size] (`TvRules.coverRequestPx`). */
+/** A box's width at the user's font size (4.9): see TvRules.textWidth. */
+@Composable
+fun textWidth(base: Dp, textPart: Dp): Dp =
+  TvRules.textWidth(base.value, textPart.value, LocalDensity.current.fontScale).dp
+
 @Composable
 fun coverPx(size: Dp): Int = TvRules.coverRequestPx(with(LocalDensity.current) { size.roundToPx() })
 

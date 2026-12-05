@@ -220,6 +220,13 @@ object TvRules {
   }
 
   /**
+   * The width in dp of a box with text at the user's font size: [textPart] of [base] holds
+   * text and grows with the font (up to double), the rest (icons, padding) stays.
+   */
+  fun textWidth(base: Float, textPart: Float, fontScale: Float): Float =
+    base + textPart * (fontScale.coerceIn(1f, 2f) - 1f)
+
+  /**
    * Back on the page level: on a page first into the rail, from the rail to the start page.
    * The player opened from a page goes back there. Null: the start page with the rail open,
    * where the activity's own Back sends the app to the background.

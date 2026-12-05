@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -432,13 +435,15 @@ private fun TvRail(
   onOpenChange: (Boolean) -> Unit,
   onPick: (TvPage) -> Unit,
 ) {
-  val width by animateDpAsState(if (open) RailOpen else RailClosed, label = "rail")
+  val width by animateDpAsState(if (open) textWidth(RailOpen, 150.dp) else RailClosed, label = "rail")
   val entries = TvPage.entries.filter { (it != TvPage.NowPlaying || showNowPlaying) && (it != TvPage.Lucky || showLucky) }
   Column(
     Modifier
       .width(width)
       .fillMaxHeight()
       .background(TvColors.Mantle)
+      // With large text the entries are taller than the screen: the focus scrolls them along.
+      .verticalScroll(rememberScrollState())
       .padding(horizontal = 12.dp, vertical = 14.dp)
       .semantics { contentDescription = TvText.library }
       .onFocusChanged { onOpenChange(it.hasFocus) }
@@ -458,7 +463,7 @@ private fun TvRail(
         onClick = { onPick(entry) },
         modifier = Modifier
           .fillMaxWidth()
-          .height(if (entry == TvPage.NowPlaying && open) 40.dp else 32.dp)
+          .heightIn(min = if (entry == TvPage.NowPlaying && open) 40.dp else 32.dp)
           .then(if (active) Modifier.focusRequester(activeFocus) else Modifier)
           // The open page is "selected" for TalkBack, not only coloured.
           .semantics {
@@ -474,14 +479,14 @@ private fun TvRail(
         scale = TvFocus.scale(),
       ) {
         Row(
-          Modifier.fillMaxSize().padding(horizontal = 6.dp),
+          Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           TvIcon(entry.icon, tint = LocalContentColor.current, size = 18.dp)
           if (open) {
             Column {
-              Text(entry.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+              Text(entry.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
               if (entry == TvPage.NowPlaying && nowPlayingLine != null) {
                 Text(nowPlayingLine, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = LocalContentColor.current.copy(alpha = 0.8f))
               }
@@ -762,7 +767,7 @@ private fun TvContinueCard(
   val shape = RoundedCornerShape(12.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.width(270.dp).height(100.dp),
+    modifier = modifier.width(textWidth(270.dp, 150.dp)).heightIn(min = 100.dp),
     shape = ClickableShape(12),
     colors = TvFocus.colors(container = TvColors.Surface0),
     border = TvFocus.border(shape),
@@ -770,7 +775,7 @@ private fun TvContinueCard(
   ) {
     val content = LocalContentColor.current
     val focusedLook = content == TvColors.Base
-    Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
       TvCover(server, coverArt, coverPx(84.dp), RoundedCornerShape(8.dp), null, Modifier.size(84.dp))
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

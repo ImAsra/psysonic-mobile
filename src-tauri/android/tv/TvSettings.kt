@@ -316,7 +316,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
       Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         // Groups: the focus picks the group, Right goes into its rows.
         Column(
-          Modifier.width(220.dp).focusRestorer(groupsEntry).focusGroup(),
+          Modifier.width(textWidth(220.dp, 150.dp)).focusRestorer(groupsEntry).focusGroup(),
           verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           for (g in TvSettingsGroup.entries) {
@@ -771,22 +771,24 @@ private fun TvGroupItem(label: String, selected: Boolean, modifier: Modifier, hi
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.fillMaxWidth().height(48.dp).semantics { this.selected = selected },
+    modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { this.selected = selected },
     shape = ClickableShape(10),
     colors = TvFocus.colors(container = if (selected) TvColors.Surface0 else androidx.compose.ui.graphics.Color.Transparent),
     border = TvFocus.border(shape),
     scale = TvFocus.scale(),
   ) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Text(
         label,
         fontSize = 16.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         color = if (selected || LocalContentColor.current == TvColors.Base) LocalContentColor.current else TvColors.Subtext,
         modifier = Modifier.weight(1f),
       )
       if (hint != null) {
-        Text(hint, fontSize = 13.sp, color = if (LocalContentColor.current == TvColors.Base) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.padding(end = 6.dp))
+        Text(hint, fontSize = 13.sp, maxLines = 1, color = if (LocalContentColor.current == TvColors.Base) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.padding(start = 8.dp, end = 6.dp))
       }
       // Not colour alone: the chosen group also carries an arrow toward its rows.
       if (selected) Text("›", fontSize = 20.sp, color = if (LocalContentColor.current == TvColors.Base) TvColors.MauveDeep else TvColors.Mauve)
