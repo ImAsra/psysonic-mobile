@@ -924,9 +924,7 @@ fun TvQuitSheet(onBackground: () -> Unit, onQuit: () -> Unit, onCancel: () -> Un
         .fillMaxHeight()
         .background(TvColors.Mantle)
         .padding(horizontal = 24.dp, vertical = 32.dp)
-        // A modal panel: the remote's focus never leaves it for the page behind.
-        .focusProperties { onExit = { cancelFocusChange() } }
-        .focusGroup(),
+        .tvModalPanel(),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Text(TvText.quitTitle, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
@@ -958,7 +956,7 @@ private fun TvSheetPanel(
       // The equalizer's presets are longer than the screen: the focus scrolls them along.
       .verticalScroll(rememberScrollState())
       .padding(horizontal = 24.dp, vertical = 32.dp)
-      .focusGroup(),
+      .tvModalPanel(),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     when (sheet) {

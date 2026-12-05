@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -138,7 +137,7 @@ fun TvPlayOnSheet(web: TvWeb, state: TvPlayOn, onClose: () -> Unit) {
         .background(TvColors.Mantle)
         .verticalScroll(rememberScrollState())
         .padding(horizontal = 22.dp, vertical = 30.dp)
-        .focusGroup(),
+        .tvModalPanel(),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Text(TvText.playOn, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })

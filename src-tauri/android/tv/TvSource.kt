@@ -142,7 +142,8 @@ fun TvSourcePanel(
   Box(Modifier.fillMaxSize().background(TvColors.Crust.copy(alpha = 0.6f))) {
     Column(
       Modifier.align(Alignment.CenterEnd).width(340.dp).fillMaxHeight().background(TvColors.Mantle)
-        .padding(start = 22.dp, end = 22.dp, top = 22.dp),
+        .padding(start = 22.dp, end = 22.dp, top = 22.dp)
+        .tvModalPanel(),
     ) {
       Text(TvText.source, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
       LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = 27.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

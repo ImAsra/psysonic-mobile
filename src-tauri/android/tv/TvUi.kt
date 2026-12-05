@@ -5,6 +5,7 @@ import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -16,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -67,6 +69,9 @@ object TvColors {
   /** Red dark enough to read on the light focused surface (Latte red). */
   val RedDeep = Color(0xFFD20F39)
 }
+
+/** A panel over a dimmed page: the remote's focus never leaves it for the page behind. */
+fun Modifier.tvModalPanel(): Modifier = focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
 
 @Composable
 fun TvTheme(content: @Composable () -> Unit) {
