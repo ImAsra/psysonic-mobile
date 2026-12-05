@@ -43,8 +43,8 @@ object TvText {
   }
 
   /** Shown before the web side has sent anything: the device language decides. */
-  val starting: String
-    get() = s("starting").ifEmpty { if (Locale.getDefault().language == "de") "Psysonic startet …" else "Psysonic is starting …" }
+  /** Before the web side sent its texts the splash passes the resource (`tv_starting`). */
+  fun starting(fallback: String): String = TvRules.orFallback(s("starting"), fallback)
 
   val loginTitle: String get() = s("loginTitle")
   val address: String get() = s("address")

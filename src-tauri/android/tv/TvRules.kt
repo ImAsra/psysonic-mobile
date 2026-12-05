@@ -135,6 +135,10 @@ object TvRules {
   /** What TalkBack reads for a row: its label and its note, the empty parts left out. */
   fun spoken(vararg parts: String?): String = parts.filterNot { it.isNullOrBlank() }.joinToString(", ")
 
+  /** A text from the web side, or [fallback] (a resource) before the web side sent its texts. */
+  fun orFallback(text: String, fallback: String): String = text.ifBlank { fallback }
+
+
   /**
    * Where a handed-over song goes on: the server only has the position the other device last
    * saved, the hub where it stopped (plus the time since, if it played). Only for the same song,

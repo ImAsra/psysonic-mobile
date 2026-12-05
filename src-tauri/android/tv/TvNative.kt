@@ -34,6 +34,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -192,7 +195,14 @@ private fun TvSplash() {
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Image(TvWordmark, contentDescription = "Psysonic", modifier = Modifier.width(260.dp))
-    Text(TvText.starting, fontSize = 14.sp, color = TvColors.Subtext)
+    // The motto is shown; a screen reader hears that the app is starting.
+    val starting = TvText.starting(stringResource(R.string.tv_starting))
+    Text(
+      stringResource(R.string.tv_motto),
+      fontSize = 14.sp,
+      color = TvColors.Subtext,
+      modifier = Modifier.semantics { contentDescription = starting },
+    )
   }
 }
 
