@@ -71,6 +71,9 @@ object TvPlayer {
   /** Called before the queue plays (the home screen stops the internet radio there). */
   @Volatile var beforePlay: (() -> Unit)? = null
   @Volatile private var source: Source? = null
+
+  /** The album or playlist the queue plays from, null for a mixed queue. */
+  val currentSource: Source? get() = source
   /** The list has played: leaving it leaves a point. */
   @Volatile private var qualified = false
   /** The queue came from the server and the engine has not loaded it yet: Play starts it there. */

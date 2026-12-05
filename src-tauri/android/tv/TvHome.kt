@@ -577,15 +577,24 @@ private fun TvStart(
       }
       TvSnapRow(rowState, count = continuePoints.size + (if (player.current != null) 1 else 0), itemWidth = 270.dp) {
         val current = player.current
+        val nowSource = TvPlayer.currentSource
         if (current != null) {
           item(key = "now") {
             TvContinueCard(
               server = server,
               coverArt = current.coverArt,
-              title = current.album.ifEmpty { current.title },
-              subtitle = current.artist,
-              share = if (player.duration > 0) (player.position / player.duration).toFloat() else 0f,
-              line = "${current.title} · ${if (player.playing) TvText.playing else TvText.paused}",
+              // Like the continue cards (Frank, 05.12.2026): the list, its kind and how far in.
+              title = nowSource?.name?.ifEmpty { null } ?: current.album.ifEmpty { current.title },
+              subtitle = when (nowSource?.kind) {
+                "album" -> TvText.kindAlbum
+                "playlist" -> TvText.kindPlaylist
+                else -> current.artist
+              },
+              share = run {
+                val part = if (player.duration > 0) (player.position / player.duration).coerceIn(0.0, 1.0) else 0.0
+                ((player.index + part) / player.queue.size.coerceAtLeast(1)).toFloat()
+              },
+              line = TvText.trackOf(player.index + 1, player.queue.size),
               modifier = Modifier.focusRequester(firstFocus),
               onClick = {
                 memory.lastKey = null
