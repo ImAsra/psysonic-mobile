@@ -764,7 +764,7 @@ private fun TvContinueCard(
     val content = LocalContentColor.current
     val focusedLook = content == TvColors.Base
     Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-      TvCover(server, coverArt, 200, RoundedCornerShape(8.dp), null, Modifier.size(84.dp))
+      TvCover(server, coverArt, coverPx(84.dp), RoundedCornerShape(8.dp), null, Modifier.size(84.dp))
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(subtitle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
@@ -825,7 +825,7 @@ fun TvAlbumCard(server: TvServer, album: TvAlbum, modifier: Modifier, subtitle: 
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
     Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      TvCover(server.forItem(album.serverId), album.coverArt, 300, RoundedCornerShape(8.dp), null, Modifier.size(116.dp))
+      TvCover(server.forItem(album.serverId), album.coverArt, coverPx(116.dp), RoundedCornerShape(8.dp), null, Modifier.size(116.dp))
       Text(album.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
       Text(subtitle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.padding(horizontal = 2.dp, vertical = 0.dp))
     }

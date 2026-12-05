@@ -33,6 +33,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalDensity
+import android.app.ActivityManager
+import android.content.Context
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -175,8 +178,17 @@ val TvMark: ImageVector by lazy {
 
 // ── Covers: the server's cover art, kept in memory while the app runs.
 object TvCovers {
-  private val cache = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
-    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+  /** The app's memory class in MB (`ActivityManager.memoryClass`), set before the first cover. */
+  private var memoryClassMb = 0
+
+  fun init(context: Context) {
+    memoryClassMb = (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass
+  }
+
+  private val cache by lazy {
+    object : LruCache<String, ImageBitmap>(TvRules.coverCacheBytes(memoryClassMb)) {
+      override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+    }
   }
   private val gate = Semaphore(4)
 
@@ -394,6 +406,10 @@ fun TvCoverBackdrop(
     }
   }
 }
+
+/** The pixel size to ask for a cover shown at [size] (`TvRules.coverRequestPx`). */
+@Composable
+fun coverPx(size: Dp): Int = TvRules.coverRequestPx(with(LocalDensity.current) { size.roundToPx() })
 
 @Composable
 fun TvCover(

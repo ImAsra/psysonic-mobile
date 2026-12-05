@@ -429,7 +429,7 @@ private fun TvQueuePanel(player: TvPlayer.State, onLeave: FocusRequester) {
 private fun TvLyricsStage(server: TvServer, player: TvPlayer.State, lyrics: TvLyrics?, controls: @Composable (Modifier) -> Unit) {
   Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 27.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-      TvCover(server, player.current?.coverArt, 300, RoundedCornerShape(10.dp), player.current?.album ?: "", Modifier.size(96.dp))
+      TvCover(server, player.current?.coverArt, coverPx(96.dp), RoundedCornerShape(10.dp), player.current?.album ?: "", Modifier.size(96.dp))
       TvSongTitle(player.current, big = false)
     }
     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

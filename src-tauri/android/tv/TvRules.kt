@@ -135,6 +135,12 @@ object TvRules {
   /** What TalkBack reads for a row: its label and its note, the empty parts left out. */
   fun spoken(vararg parts: String?): String = parts.filterNot { it.isNullOrBlank() }.joinToString(", ")
 
+  /** Bytes for decoded covers: an eighth of the app's memory class (MB), 16 to 48 MiB. */
+  fun coverCacheBytes(memoryClassMb: Int): Int = (memoryClassMb / 8).coerceIn(16, 48) * 1024 * 1024
+
+  /** The cover size to ask the server for: the shown size in pixels, rounded up to 40 px steps. */
+  fun coverRequestPx(shownPx: Int): Int = ((shownPx.coerceAtLeast(1) + 39) / 40) * 40
+
   /** A text from the web side, or [fallback] (a resource) before the web side sent its texts. */
   fun orFallback(text: String, fallback: String): String = text.ifBlank { fallback }
 

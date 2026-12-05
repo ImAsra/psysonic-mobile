@@ -435,7 +435,7 @@ fun TvRadioPage(web: TvWeb, server: TvServer, memory: TvRadioMemory) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(28.dp)) {
           Box(Modifier.size(190.dp).background(TvColors.Surface0, CircleShape), contentAlignment = Alignment.Center) {
             if (chosen.coverArt != null) {
-              TvCover(server, chosen.coverArt, 400, CircleShape, chosen.name, Modifier.size(190.dp))
+              TvCover(server, chosen.coverArt, coverPx(190.dp), CircleShape, chosen.name, Modifier.size(190.dp))
             } else {
               TvIcon(TvIconPaths.Fresh, TvColors.Mauve, size = 72.dp)
             }

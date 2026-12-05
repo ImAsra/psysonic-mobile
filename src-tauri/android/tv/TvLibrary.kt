@@ -603,7 +603,7 @@ fun TvArtistCard(server: TvServer, artist: TvArtist, modifier: Modifier, onClick
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
     Column(Modifier.padding(6.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-      TvCover(server.forItem(artist.serverId), artist.coverArt, 300, CircleShape, null, Modifier.size(108.dp))
+      TvCover(server.forItem(artist.serverId), artist.coverArt, coverPx(108.dp), CircleShape, null, Modifier.size(108.dp))
       Text(artist.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
       // Search answers may come without a count; no "0 albums" then.
       Text(if (artist.albumCount > 0) TvText.albumCount(artist.albumCount) else "", fontSize = 12.sp, maxLines = 1, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
@@ -654,7 +654,7 @@ fun TvAlbumPage(
   }
   Row(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
     Column(Modifier.width(208.dp).focusGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      TvCover(server, a.coverArt, 600, RoundedCornerShape(10.dp), a.name, Modifier.size(208.dp))
+      TvCover(server, a.coverArt, coverPx(208.dp), RoundedCornerShape(10.dp), a.name, Modifier.size(208.dp))
       Spacer(Modifier.height(4.dp))
       Text(a.name, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
       Text(

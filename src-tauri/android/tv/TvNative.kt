@@ -64,6 +64,7 @@ object TvNative {
     // Before the page loads, so the web side starts in its TV mode (`IS_TV_NATIVE`).
     val web = TvWeb(webView).also { it.install() }
     TvHotCache.init(activity)
+    TvCovers.init(activity)
     TvLook.init(activity)
     TvPlayer.start()
     TvHubBridge.start(web)
