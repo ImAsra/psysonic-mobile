@@ -17,6 +17,8 @@ import type { Track } from '@/lib/media/trackTypes';
 const PROTOCOL = 1;
 const HEARTBEAT_MS = 5_000;
 const PING_MS = 25_000;
+/** Nothing from the hub for this long (two unanswered pings): the connection is dead. */
+const DEAD_AFTER_MS = 2 * PING_MS + 10_000;
 const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 /** Tracks before the current one in the queue window (as the app sends it). */
 const QUEUE_BEFORE = 20;
@@ -308,6 +310,8 @@ export function installTvHubLink(): () => void {
   let retry: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let ping: ReturnType<typeof setInterval> | undefined;
+  /** When the hub was last heard from (any message, `pong` included). */
+  let lastHeard = 0;
   /** The server keys the hub last got (hello or `server`). */
   let lastServerKeys = '';
   const setRuntime = useHubStore.getState().setRuntime;
@@ -346,6 +350,7 @@ export function installTvHubLink(): () => void {
     };
 
     sock.onmessage = ev => {
+      lastHeard = Date.now();
       const m = readHubFrame(ev.data);
       if (!m) {
         if (typeof ev.data === 'string' && ev.data.length > MAX_HUB_FRAME_CHARS) console.error('[psysonic-tv-hub] dropped an oversized message');
@@ -368,7 +373,12 @@ export function installTvHubLink(): () => void {
             clearInterval(heartbeat);
             heartbeat = setInterval(() => { if (report.playing) sendStateIfChanged(true); }, HEARTBEAT_MS);
             clearInterval(ping);
-            ping = setInterval(() => send({ t: 'ping' }), PING_MS);
+            ping = setInterval(() => {
+              // The hub answers every ping. Nothing heard for two rounds: the connection is
+              // dead without a close (a router dropped it, Wi-Fi changed), so it is rebuilt.
+              if (Date.now() - lastHeard > DEAD_AFTER_MS) return lost(sock, 1006);
+              send({ t: 'ping' });
+            }, PING_MS);
             break;
           case 'devices':
             setRuntime({ devices: readHubDevices(m.devices) });
@@ -400,19 +410,26 @@ export function installTvHubLink(): () => void {
       }
     };
 
-    sock.onclose = ev => {
-      if (stopped || ws !== sock) return;
-      resetPlayOn();
-      clearInterval(heartbeat);
-      clearInterval(ping);
-      sendFn = null;
-      if (ev.code === 4005) return setRuntime({ status: 'unauthorized', devices: [] });
-      if (ev.code === 4004) return setRuntime({ status: 'incompatible', devices: [] });
-      setRuntime({ status: 'error', devices: [] });
-      const refused = ev.code === 4011 || ev.code === 4010;
-      retry = setTimeout(connect, refused ? 60_000 : BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)]);
-    };
+    sock.onclose = ev => lost(sock, ev.code);
     sock.onerror = () => { /* onclose retries */ };
+  };
+
+  /** [sock] closed (or went silent): status, and a new attempt unless the hub refused this TV. */
+  const lost = (sock: WebSocket, code: number) => {
+    if (stopped || ws !== sock) return;
+    resetPlayOn();
+    clearInterval(heartbeat);
+    clearInterval(ping);
+    sendFn = null;
+    // A silent socket may never fire its own close: it is let go here.
+    sock.onopen = sock.onmessage = sock.onclose = sock.onerror = null;
+    try { sock.close(); } catch { /* already closed */ }
+    ws = null;
+    if (code === 4005) return setRuntime({ status: 'unauthorized', devices: [] });
+    if (code === 4004) return setRuntime({ status: 'incompatible', devices: [] });
+    setRuntime({ status: 'error', devices: [] });
+    const refused = code === 4011 || code === 4010;
+    retry = setTimeout(connect, refused ? 60_000 : BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)]);
   };
 
   // Another music server or account on the TV: the hub compares server keys before a handoff.

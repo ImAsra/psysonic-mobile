@@ -98,6 +98,40 @@ describe('tvHubLink', () => {
     expect(commands(native)[0]).toMatchObject({ action: 'pause' });
   });
 
+  it('a connection that stopped answering is dropped and built anew', async () => {
+    vi.useFakeTimers();
+    try {
+      stop = installTvHubLink();
+      const sock = FakeSocket.last!;
+      sock.open();
+      await vi.advanceTimersByTimeAsync(0);
+      sock.receive({ t: 'welcome', devices: [] });
+      // No pong, nothing at all: after a few pings the link gives up on this socket.
+      await vi.advanceTimersByTimeAsync(80_000);
+      expect(FakeSocket.last).not.toBe(sock);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a connection that answers its pings stays', async () => {
+    vi.useFakeTimers();
+    try {
+      stop = installTvHubLink();
+      const sock = FakeSocket.last!;
+      sock.open();
+      await vi.advanceTimersByTimeAsync(0);
+      sock.receive({ t: 'welcome', devices: [] });
+      for (let i = 0; i < 6; i++) {
+        await vi.advanceTimersByTimeAsync(25_000);
+        sock.receive({ t: 'pong' });
+      }
+      expect(FakeSocket.last).toBe(sock);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a yield goes to the native player, its answer back to the hub', async () => {
     stop = installTvHubLink();
     const sock = FakeSocket.last!;
