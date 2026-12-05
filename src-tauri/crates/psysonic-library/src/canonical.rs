@@ -25,17 +25,17 @@ pub fn resolve_canonical_id(
     now: i64,
 ) -> rusqlite::Result<String> {
     let canonical_id = format!("{kind}:{value}");
-    tx.execute(
+    tx.prepare_cached(
         "INSERT INTO canonical_track (id, created_at, updated_at) VALUES (?1, ?2, ?2) \
          ON CONFLICT(id) DO NOTHING",
-        params![canonical_id, now],
-    )?;
-    tx.execute(
+    )?
+    .execute(params![canonical_id, now])?;
+    tx.prepare_cached(
         "INSERT INTO canonical_identity (canonical_id, kind, value, confidence) \
          VALUES (?1, ?2, ?3, 1.0) \
          ON CONFLICT(kind, value) DO NOTHING",
-        params![canonical_id, kind, value],
-    )?;
+    )?
+    .execute(params![canonical_id, kind, value])?;
     Ok(canonical_id)
 }
 
@@ -60,7 +60,9 @@ pub fn link_track(
     };
 
     let canonical_id = resolve_canonical_id(tx, kind, value, now)?;
-    tx.execute(
+    // An unchanged link keeps its row: a full resync re-links every track, and
+    // rewriting identical rows only grew the WAL.
+    tx.prepare_cached(
         "INSERT INTO track_canonical_link \
          (server_id, track_id, canonical_id, match_method, confidence, linked_at) \
          VALUES (?1, ?2, ?3, ?4, 1.0, ?5) \
@@ -68,22 +70,33 @@ pub fn link_track(
            canonical_id = excluded.canonical_id, \
            match_method = excluded.match_method, \
            confidence   = excluded.confidence, \
-           linked_at    = excluded.linked_at",
-        params![server_id, track_id, canonical_id, kind, now],
-    )?;
+           linked_at    = excluded.linked_at \
+         WHERE track_canonical_link.canonical_id IS NOT excluded.canonical_id \
+            OR track_canonical_link.match_method IS NOT excluded.match_method \
+            OR track_canonical_link.confidence IS NOT excluded.confidence",
+    )?
+    .execute(params![server_id, track_id, canonical_id, kind, now])?;
     Ok(Some(canonical_id))
 }
 
+/// Tracks linked per write in [`link_all_tracks_for_server`].
+const LINK_CHUNK: usize = 5_000;
+
 /// Link every track on `server_id` that carries a strong identity key.
 /// Used once after IS-3 bulk ingest instead of per-row inline linking.
+///
+/// The keys are read on the read connection and linked in chunks of
+/// [`LINK_CHUNK`], each in its own write: in one transaction a large library
+/// held the write lock for half a minute on a TV box. Linking is idempotent,
+/// so a stop between chunks only leaves the rest for the next run.
 pub fn link_all_tracks_for_server(
     store: &crate::store::LibraryStore,
     server_id: &str,
     now: i64,
 ) -> Result<u32, String> {
-    store.with_conn_mut("canonical.link_all_tracks", |conn| {
-        let tx = conn.transaction()?;
-        let mut stmt = tx.prepare(
+    type Keys = (String, Option<String>, Option<String>);
+    let rows: Vec<Keys> = store.with_read_conn(|conn| {
+        let mut stmt = conn.prepare(
             "SELECT id, isrc, mbid_recording FROM track \
              WHERE server_id = ?1 AND deleted = 0 \
                AND (\
@@ -91,30 +104,38 @@ pub fn link_all_tracks_for_server(
                  OR (mbid_recording IS NOT NULL AND mbid_recording != '')\
                )",
         )?;
-        let rows: Vec<(String, Option<String>, Option<String>)> = stmt
+        let rows = stmt
             .query_map(params![server_id], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        drop(stmt);
-        let mut linked = 0u32;
-        for (track_id, isrc, mbid) in rows {
-            if link_track(
-                &tx,
-                server_id,
-                &track_id,
-                isrc.as_deref(),
-                mbid.as_deref(),
-                now,
-            )?
-            .is_some()
-            {
-                linked = linked.saturating_add(1);
-            }
-        }
-        tx.commit()?;
-        Ok(linked)
-    })
+        Ok(rows)
+    })?;
+    let mut linked = 0u32;
+    for chunk in rows.chunks(LINK_CHUNK) {
+        linked =
+            linked.saturating_add(store.with_conn_mut("canonical.link_all_tracks", |conn| {
+                let tx = conn.transaction()?;
+                let mut linked = 0u32;
+                for (track_id, isrc, mbid) in chunk {
+                    if link_track(
+                        &tx,
+                        server_id,
+                        track_id,
+                        isrc.as_deref(),
+                        mbid.as_deref(),
+                        now,
+                    )?
+                    .is_some()
+                    {
+                        linked = linked.saturating_add(1);
+                    }
+                }
+                tx.commit()?;
+                Ok(linked)
+            })?);
+    }
+    Ok(linked)
 }
 
 /// Read a track's canonical id, if linked. Convenience for tests / callers.
@@ -272,5 +293,52 @@ mod tests {
             })
             .unwrap();
         assert_eq!(link_count, 1, "re-link updates in place, no duplicate");
+    }
+
+    #[test]
+    fn relink_with_the_same_key_keeps_the_row() {
+        let store = LibraryStore::open_in_memory();
+        with_tx(&store, |tx| {
+            seed_track(tx, "s1", "t1");
+            link_track(tx, "s1", "t1", Some("USRC1"), None, 1).unwrap();
+            // A full resync links every track again; an unchanged link stays as it was.
+            link_track(tx, "s1", "t1", Some("USRC1"), None, 2).unwrap();
+        });
+        let linked_at: i64 = store
+            .with_conn("misc", |c| {
+                c.query_row(
+                    "SELECT linked_at FROM track_canonical_link \
+                     WHERE server_id = 's1' AND track_id = 't1'",
+                    [],
+                    |r| r.get(0),
+                )
+            })
+            .unwrap();
+        assert_eq!(linked_at, 1);
+    }
+
+    #[test]
+    fn link_all_tracks_links_in_chunks() {
+        let store = LibraryStore::open_in_memory();
+        with_tx(&store, |tx| {
+            for i in 0..(LINK_CHUNK + 3) {
+                tx.execute(
+                    "INSERT INTO track (server_id, id, title, synced_at, raw_json, isrc) \
+                     VALUES ('s1', ?1, 'T', 1, '{}', ?2)",
+                    params![format!("t{i}"), format!("USRC{i}")],
+                )
+                .unwrap();
+            }
+        });
+        let linked = link_all_tracks_for_server(&store, "s1", 7).unwrap();
+        assert_eq!(linked as usize, LINK_CHUNK + 3);
+        let links: i64 = store
+            .with_conn("misc", |c| {
+                c.query_row("SELECT COUNT(*) FROM track_canonical_link", [], |r| {
+                    r.get(0)
+                })
+            })
+            .unwrap();
+        assert_eq!(links as usize, LINK_CHUNK + 3);
     }
 }

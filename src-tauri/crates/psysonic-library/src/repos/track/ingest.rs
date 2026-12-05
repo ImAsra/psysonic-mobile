@@ -150,15 +150,15 @@ pub(super) fn normalize_sparse_album_version_provenance(
         return Ok(());
     };
     if incoming.contains_key("albumVersion") {
-        tx.execute(
+        tx.prepare_cached(
             "UPDATE track SET raw_json = json_remove( \
                json_patch('{}', raw_json), \
                '$.tags.albumversion', \
                '$._psysonicAlbumVersionFromList', \
                '$._psysonicAlbumVersionNeedsListRefresh' \
              ) WHERE server_id = ?1 AND id = ?2 AND json_valid(raw_json)",
-            params![server_id, track_id],
-        )?;
+        )?
+        .execute(params![server_id, track_id])?;
         return Ok(());
     }
     let albumversion = incoming
@@ -166,7 +166,7 @@ pub(super) fn normalize_sparse_album_version_provenance(
         .and_then(serde_json::Value::as_object)
         .and_then(|tags| tags.get("albumversion"));
     let Some(albumversion) = albumversion else {
-        tx.execute(
+        tx.prepare_cached(
             "UPDATE track SET raw_json = json_set( \
                raw_json, \
                '$.albumVersion', \
@@ -213,8 +213,8 @@ pub(super) fn normalize_sparse_album_version_provenance(
                      AND NULLIF(TRIM(tag.value), '') IS NOT NULL \
                  ) \
                )",
-            params![server_id, track_id],
-        )?;
+        )?
+        .execute(params![server_id, track_id])?;
         return Ok(());
     };
     let version = match albumversion {
@@ -230,7 +230,7 @@ pub(super) fn normalize_sparse_album_version_provenance(
     .map(str::trim)
     .filter(|version| !version.is_empty());
     if let Some(version) = version {
-        tx.execute(
+        tx.prepare_cached(
             "UPDATE track SET raw_json = json_set( \
                json_remove( \
                  json_patch('{}', raw_json), \
@@ -240,18 +240,18 @@ pub(super) fn normalize_sparse_album_version_provenance(
                ), \
                '$.albumVersion', ?3 \
              ) WHERE server_id = ?1 AND id = ?2 AND json_valid(raw_json)",
-            params![server_id, track_id, version],
-        )?;
+        )?
+        .execute(params![server_id, track_id, version])?;
     } else {
-        tx.execute(
+        tx.prepare_cached(
             "UPDATE track SET raw_json = json_remove( \
                json_patch('{}', raw_json), \
                '$.albumVersion', \
                '$._psysonicAlbumVersionFromList', \
                '$._psysonicAlbumVersionNeedsListRefresh' \
              ) WHERE server_id = ?1 AND id = ?2 AND json_valid(raw_json)",
-            params![server_id, track_id],
-        )?;
+        )?
+        .execute(params![server_id, track_id])?;
     }
     Ok(())
 }
