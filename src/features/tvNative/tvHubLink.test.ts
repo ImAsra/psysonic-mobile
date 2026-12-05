@@ -134,6 +134,18 @@ describe('tvHubLink', () => {
     }
   });
 
+  it('a takeover hands the hub position and its age to the native player', async () => {
+    stop = installTvHubLink();
+    const sock = FakeSocket.last!;
+    sock.open();
+    await tick();
+    sock.receive({ t: 'welcome', devices: [] });
+    sock.receive({ t: 'takeover', from: 'desk-1', fresh: false, ageMs: 1500, state: { trackId: 't7', positionSec: 81.5, playing: true } });
+    expect(commands(native)[0]).toEqual({
+      action: 'takeover', from: 'desk-1', fresh: false, trackId: 't7', positionSec: 81.5, playing: true, ageMs: 1500,
+    });
+  });
+
   it('a connection that answers its pings stays', async () => {
     vi.useFakeTimers();
     try {

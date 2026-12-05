@@ -237,6 +237,41 @@ class TvRulesTest {
     assertFalse(TvRules.webStream("https://"))
   }
 
+  // ── Where a handed-over song goes on.
+
+  private fun handover(
+    fresh: Boolean = false,
+    hubTrackId: String? = "t1",
+    hubSec: Double? = 100.0,
+    hubPlaying: Boolean = true,
+    ageMs: Long = 2_000,
+    trackId: String? = "t1",
+    duration: Double = 240.0,
+  ) = TvRules.handoverPosition(fresh, hubTrackId, hubSec, hubPlaying, ageMs, trackId, duration)
+
+  @Test
+  fun aPlayingSongGoesOnWhereTheHubSawItPlusTheTimeSince() {
+    assertEquals(102.0, handover()!!, 0.001)
+  }
+
+  @Test
+  fun aPausedSongGoesOnExactlyWhereItStopped() {
+    assertEquals(100.0, handover(hubPlaying = false)!!, 0.001)
+  }
+
+  @Test
+  fun theServersPositionStaysForAnotherSongOrAFreshStart() {
+    assertEquals(null, handover(trackId = "t2"))
+    assertEquals(null, handover(fresh = true))
+    assertEquals(null, handover(hubSec = null))
+  }
+
+  @Test
+  fun theHandoverPositionStaysInsideTheSong() {
+    assertEquals(239.5, handover(hubSec = 239.0, ageMs = 5_000)!!, 0.001)
+    assertEquals(100.0, handover(ageMs = -3_000)!!, 0.001)
+  }
+
   // ── The hub code page.
 
   @Test

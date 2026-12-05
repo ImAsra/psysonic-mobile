@@ -132,6 +132,25 @@ object TvRules {
     return m.groupValues[2].isNotBlank()
   }
 
+  /**
+   * Where a handed-over song goes on: the server only has the position the other device last
+   * saved, the hub where it stopped (plus the time since, if it played). Only for the same song,
+   * not for a fresh start; null keeps the server's position (as the app's `handleTakeover`).
+   */
+  fun handoverPosition(
+    fresh: Boolean,
+    hubTrackId: String?,
+    hubSec: Double?,
+    hubPlaying: Boolean,
+    ageMs: Long,
+    trackId: String?,
+    duration: Double,
+  ): Double? {
+    if (fresh || hubTrackId == null || hubTrackId != trackId || hubSec == null || hubSec.isNaN() || duration <= 0) return null
+    val sec = hubSec + if (hubPlaying) ageMs.coerceAtLeast(0) / 1000.0 else 0.0
+    return sec.coerceIn(0.0, duration - 0.5)
+  }
+
   enum class HubPoll { Done, NewCode, Wait }
 
   /**

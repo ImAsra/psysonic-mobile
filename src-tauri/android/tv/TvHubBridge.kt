@@ -123,7 +123,23 @@ object TvHubBridge {
         val server = web.state.value?.activeServer
         tvTakeover(
           fresh = o.optBoolean("fresh"),
-          load = { server != null && TvPlayer.takeOverServerQueue(server) },
+          load = {
+            val loaded = server != null && TvPlayer.takeOverServerQueue(server)
+            if (loaded) {
+              // The hub's position over the server's older one, for the same song.
+              val s = TvPlayer.state.value
+              TvRules.handoverPosition(
+                fresh = o.optBoolean("fresh"),
+                hubTrackId = o.optString("trackId").ifEmpty { null },
+                hubSec = o.optDouble("positionSec").takeIf { !it.isNaN() },
+                hubPlaying = o.optBoolean("playing"),
+                ageMs = o.optLong("ageMs", 0),
+                trackId = s.current?.id,
+                duration = s.current?.duration ?: 0.0,
+              )?.let(TvPlayer::seek)
+            }
+            loaded
+          },
           hasSong = { TvPlayer.state.value.current != null },
           jumpToStart = { TvPlayer.jumpTo(0) },
           play = { TvPlayer.play() },

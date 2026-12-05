@@ -397,7 +397,19 @@ export function installTvHubLink(): () => void {
             toNative({ action: 'yield', to: m.to });
             break;
           case 'takeover':
-            toNative({ action: 'takeover', from: m.from, fresh: m.fresh === true });
+            {
+              // Where the other device stopped and how long ago: the server only has its last save.
+              const st = (typeof m.state === 'object' && m.state !== null ? m.state : {}) as Record<string, unknown>;
+              toNative({
+                action: 'takeover',
+                from: m.from,
+                fresh: m.fresh === true,
+                trackId: typeof st.trackId === 'string' ? st.trackId : null,
+                positionSec: typeof st.positionSec === 'number' && Number.isFinite(st.positionSec) ? st.positionSec : null,
+                playing: st.playing === true,
+                ageMs: typeof m.ageMs === 'number' && Number.isFinite(m.ageMs) ? m.ageMs : 0,
+              });
+            }
             break;
           case 'browse':
             void answerBrowse(send, m.rid, m.req);
