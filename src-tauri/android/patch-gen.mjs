@@ -82,6 +82,12 @@ if (TV_BUILD) {
     .replace(hookAt, (match, indent) => `${match}${indent}  TvNative.attach(this, webView)${nl}`)
     .replace(lockAt, (match, indent) => `${match}${indent}  if (TvNative.isTv(this)) return${nl}`));
 }
+// The TV screens' own ART profile (`tv/baseline-prof.txt`, every Tv* class hot and startup):
+// the libraries bring theirs, the app's Compose code ran interpreted or JIT until the device's
+// background dexopt got to it. Only the TV build carries it.
+const appProfile = join(appDir, 'src', 'main', 'baseline-prof.txt');
+if (TV_BUILD) copyFileSync(join(here, 'tv', 'baseline-prof.txt'), appProfile);
+else rmSync(appProfile, { force: true });
 for (const entry of readdirSync(packageDir, { withFileTypes: true })) {
   if (entry.isFile() && entry.name.endsWith('.kt') && !kotlinSources.includes(entry.name)) {
     rmSync(join(packageDir, entry.name));
