@@ -34,6 +34,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
@@ -101,7 +104,11 @@ private fun TvApp(activity: ComponentActivity, web: TvWeb) {
     scope.launch {
       TvPlayer.pause()
       runCatching { TvRadio.stop(web) }
-      runCatching { withTimeoutOrNull(3_000) { TvPlayer.saveQueueNow() } }
+      // The save blocks in the network call (up to 8 s connect + 15 s read against a server
+      // that does not answer), and a timeout around it waited for that. Waiting on a detached
+      // save gives up after 3 s; the process goes either way.
+      val save = CoroutineScope(Dispatchers.IO).async { runCatching { TvPlayer.saveQueueNow() } }
+      withTimeoutOrNull(QUIT_SAVE_WAIT_MS) { save.await() }
       delay(400) // the resume point and the engine's pause on their way
       activity.finishAndRemoveTask()
       android.os.Process.killProcess(android.os.Process.myPid())
@@ -186,3 +193,6 @@ private fun TvSplash() {
     Text(TvText.starting, fontSize = 14.sp, color = TvColors.Subtext)
   }
 }
+
+/** How long quitting waits for the queue to reach the server. */
+private const val QUIT_SAVE_WAIT_MS = 3_000L

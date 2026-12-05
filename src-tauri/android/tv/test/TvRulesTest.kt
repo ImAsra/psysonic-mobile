@@ -167,4 +167,39 @@ class TvRulesTest {
   fun theSameAlbumAtRestNods() {
     assertEquals(TvRules.CoverStep.Nod, TvRules.coverStep(artChanged = false, atRest = true))
   }
+
+  // ── Pause while a song loads.
+
+  @Test
+  fun aPauseWhileASongLoadsHoldsIt() {
+    assertEquals(Toggle.Hold, TvRules.toggle(playing = false, needsStart = false, starting = true))
+    assertEquals(Toggle.Hold, TvRules.toggle(playing = true, needsStart = false, starting = true))
+  }
+
+  @Test
+  fun playAfterAHoldLetsItGo() {
+    assertEquals(Toggle.Release, TvRules.toggle(playing = false, needsStart = false, starting = true, held = true))
+  }
+
+  // ── "Play next" in gapless.
+
+  @Test
+  fun playNextFollowsTheSongTheEngineAlreadyHolds() {
+    assertEquals(3, TvRules.insertNextAt(index = 1, chained = 2, size = 5))
+  }
+
+  @Test
+  fun playNextWithoutAChainGoesRightAfter() {
+    assertEquals(2, TvRules.insertNextAt(index = 1, chained = -1, size = 5))
+    assertEquals(2, TvRules.insertNextAt(index = 1, chained = 2, size = 2))
+  }
+
+  // ── Lucky Mix note.
+
+  @Test
+  fun aFailedLuckyMixNeverHidesWhatPlays() {
+    assertTrue(TvRules.showLuckyNote(building = true, failed = false, hasSong = true))
+    assertTrue(TvRules.showLuckyNote(building = false, failed = true, hasSong = false))
+    assertFalse(TvRules.showLuckyNote(building = false, failed = true, hasSong = true))
+  }
 }

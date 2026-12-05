@@ -21,17 +21,33 @@ object TvRules {
   fun afterFailure(failuresInRow: Int, hasNext: Boolean): AfterFailure =
     if (hasNext && failuresInRow < MAX_FAILURES_IN_ROW) AfterFailure.SkipToNext else AfterFailure.Stop
 
-  enum class Toggle { Pause, Resume, Restart }
+  enum class Toggle { Pause, Resume, Restart, Hold, Release }
 
   /**
    * Play/Pause. The engine holds nothing to resume after a failed song or for a queue taken
    * from the server ([needsStart]): Play then starts the song anew at its position.
+   * While a song loads ([starting]) a pause holds it: the engine would start it anyway once
+   * loaded (and a station started meanwhile played alongside). [held]: Play lets it go.
    */
-  fun toggle(playing: Boolean, needsStart: Boolean): Toggle = when {
+  fun toggle(playing: Boolean, needsStart: Boolean, starting: Boolean = false, held: Boolean = false): Toggle = when {
+    held -> Toggle.Release
+    starting -> Toggle.Hold
     playing -> Toggle.Pause
     needsStart -> Toggle.Restart
     else -> Toggle.Resume
   }
+
+  /**
+   * Where "play next" goes in the queue. In gapless the engine already holds the next song
+   * ([chained]) once the playing one is in its last 30 s and plays it whatever the queue says;
+   * the new songs then follow that one, so the screen shows what is heard.
+   */
+  fun insertNextAt(index: Int, chained: Int, size: Int): Int =
+    (if (chained == index + 1) index + 2 else index + 1).coerceIn(0, size)
+
+  /** The Lucky Mix note: while it builds; a failure only while nothing plays to show instead. */
+  fun showLuckyNote(building: Boolean, failed: Boolean, hasSong: Boolean): Boolean =
+    building || (failed && !hasSong)
 
   /**
    * Removing a server stops the queue when it plays from that server, its own or a song of

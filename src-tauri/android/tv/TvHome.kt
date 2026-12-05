@@ -135,6 +135,16 @@ fun TvHome(web: TvWeb, server: TvServer) {
   /** While a Lucky Mix is put together (or failed): the player page says so. */
   var luckyNote by remember { mutableStateOf<String?>(null) }
   val player by TvPlayer.state.collectAsState()
+  // A failure note goes by itself after a moment, or when something starts playing.
+  LaunchedEffect(luckyNote, player.current?.id) {
+    if (luckyNote != TvText.luckyMixFailed) return@LaunchedEffect
+    if (player.current != null) {
+      luckyNote = null
+      return@LaunchedEffect
+    }
+    delay(LUCKY_FAILED_SHOWN_MS)
+    if (luckyNote == TvText.luckyMixFailed) luckyNote = null
+  }
   val radioLost by TvRadio.lost.collectAsState()
   var radioLostShown by remember { mutableStateOf(false) }
   LaunchedEffect(radioLost) {
@@ -167,7 +177,8 @@ fun TvHome(web: TvWeb, server: TvServer) {
   val newMemory = remember(scopeKey) { TvGridMemory<TvAlbum>() }
   val genresMemory = remember(scopeKey) { TvGenresMemory() }
   val randomMixMemory = remember(scopeKey) { TvRandomMixMemory() }
-  val radioMemory = remember { TvRadioMemory() }
+  // Stations belong to the active server: another server lists its own.
+  val radioMemory = remember(server.id) { TvRadioMemory() }
 
   // The queue picks transition and ReplayGain per song from these; the settings page keeps them current.
   LaunchedEffect(Unit) {
@@ -225,7 +236,7 @@ fun TvHome(web: TvWeb, server: TvServer) {
     if (luckyNote == TvText.luckyMixBuilding) return
     luckyNote = TvText.luckyMixBuilding
     scope.launch {
-      val started = runCatching { web.call("luckyMixStart", JSONObject().put("serverId", server.id)) as? JSONObject }.getOrNull()
+      val started = tvAttempt { web.call("luckyMixStart", JSONObject().put("serverId", server.id)) as? JSONObject }.getOrNull()
       val first = started?.optJSONObject("first")
       if (started == null || first == null) {
         android.util.Log.w("PsysonicTv", "lucky mix failed: ${started?.optString("failed") ?: "no answer"}")
@@ -234,7 +245,7 @@ fun TvHome(web: TvWeb, server: TvServer) {
       }
       TvPlayer.playQueue(server, listOf(tvSongOf(first)))
       luckyNote = null
-      val rest = runCatching {
+      val rest = tvAttempt {
         (web.call("luckyMixFill", JSONObject().put("runId", started.optInt("runId"))) as? JSONArray).mapObjects(::tvSongOf)
       }.getOrDefault(emptyList())
       // Only if the mix is still what plays (not replaced by another pick meanwhile).
@@ -299,7 +310,13 @@ fun TvHome(web: TvWeb, server: TvServer) {
           )
           TvPage.NowPlaying -> {
             val note = luckyNote
-            if (note != null) TvCenteredNote(note) else TvNowPlaying(web, server, player)
+            // A failed mix says so while nothing plays; it never hides a song that does.
+            val showNote = note != null && TvRules.showLuckyNote(
+              building = note == TvText.luckyMixBuilding,
+              failed = note == TvText.luckyMixFailed,
+              hasSong = player.current != null,
+            )
+            if (showNote) TvCenteredNote(note!!) else TvNowPlaying(web, server, player)
           }
           TvPage.Albums -> TvAlbumsPage(web, server, albumsMemory, onOpen = { details.add(TvDetail.Album(it.id, it.serverId)) })
           TvPage.Settings -> TvSettingsPage(web, server)
@@ -943,3 +960,4 @@ private fun TvNotice(text: String, title: String?) {
 }
 
 private const val RADIO_LOST_SHOWN_MS = 4000L
+private const val LUCKY_FAILED_SHOWN_MS = 5000L

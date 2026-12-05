@@ -53,6 +53,8 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -347,8 +349,9 @@ object TvRadio {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
   @Volatile private var web: TvWeb? = null
 
-  suspend fun play(web: TvWeb, station: TvStation) {
-    this.web = web
+  /** Not cancelled with the page that asked (leaving it at once left a station untracked). */
+  suspend fun play(web: TvWeb, station: TvStation) = withContext(NonCancellable) {
+    this@TvRadio.web = web
     TvPlayer.pause()
     val args = JSONObject().put("streamUrl", station.streamUrl).put("id", station.id).put("name", station.name)
     val ok = tvAttempt { web.call("radioPlay", args) == true }.getOrDefault(false)
@@ -360,7 +363,7 @@ object TvRadio {
   suspend fun stop(web: TvWeb) {
     if (_current.value == null) return
     _current.value = null
-    tvAttempt { web.call("radioStop", JSONObject()) }
+    withContext(NonCancellable) { tvAttempt { web.call("radioStop", JSONObject()) } }
   }
 
   /** The media session's stop (remote, assistant), from outside the screens. */

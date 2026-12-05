@@ -82,6 +82,10 @@ object TvPlayer {
   @Volatile private var failed = false
   /** Songs that failed one after another (reset once one plays). */
   @Volatile private var failuresInRow = 0
+  /** Paused while its song loaded: the engine's start is paused again when it comes. */
+  @Volatile private var heldStart = false
+  /** The held start came and was paused: Play resumes the engine. */
+  @Volatile private var heldPaused = false
   /** The next song after a failed one, started once the notice was seen. */
   private var skipJob: Job? = null
   private var syncJob: Job? = null
@@ -136,7 +140,12 @@ object TvPlayer {
 
   private fun onEvent(e: JSONObject) {
     when (e.optString("event")) {
-      "audio:playing" -> _state.update { s ->
+      "audio:playing" -> if (heldStart) {
+        // Paused while it loaded: the engine started it anyway, so it pauses here.
+        heldPaused = true
+        scope.launch { tvAttempt { TvCore.call("pause", JSONObject()) } }
+        _state.update { it.copy(playing = false, buffering = false, error = null) }
+      } else _state.update { s ->
         failuresInRow = 0
         val d = e.optDouble("payload", 0.0)
         s.copy(playing = true, error = null, duration = if (d > 0) d else s.duration)
@@ -253,7 +262,7 @@ object TvPlayer {
     if (songs.isEmpty()) return
     _state.update { s ->
       if (s.queue.isEmpty()) return@update s
-      val at = (s.index + 1).coerceIn(0, s.queue.size)
+      val at = TvRules.insertNextAt(s.index, chained, s.queue.size)
       s.copy(queue = s.queue.take(at) + songs + s.queue.drop(at))
     }
     syncSoon()
@@ -388,6 +397,8 @@ object TvPlayer {
     val song = _state.value.queue.getOrNull(index) ?: return
     prepared = false
     failed = false
+    heldStart = false
+    heldPaused = false
     skipJob?.cancel()
     beforePlay?.invoke()
     chained = -1
@@ -583,10 +594,44 @@ object TvPlayer {
     if (s.current == null) return
     // A queue taken from the server, or a song that failed: the engine has nothing to
     // resume, so the song starts anew at its position.
-    val action = TvRules.toggle(s.playing, needsStart = prepared || failed)
-    if (action == TvRules.Toggle.Restart) {
-      playAt(s.index, startSecs = s.position)
-      return
+    val action = TvRules.toggle(
+      s.playing,
+      needsStart = prepared || failed,
+      starting = s.buffering && !failed && !prepared,
+      held = heldStart,
+    )
+    when (action) {
+      TvRules.Toggle.Restart -> {
+        playAt(s.index, startSecs = s.position)
+        return
+      }
+      TvRules.Toggle.Hold -> {
+        heldStart = true
+        heldPaused = false
+        _state.update { it.copy(playing = false) }
+        scope.launch { tvAttempt { TvCore.call("pause", JSONObject()) } }
+        writeResumePoint()
+        syncSoon()
+        return
+      }
+      TvRules.Toggle.Release -> {
+        heldStart = false
+        beforePlay?.invoke()
+        // Paused once it came: resume it. Still loading: the start goes on by itself.
+        if (heldPaused) {
+          heldPaused = false
+          scope.launch {
+            tvAttempt { TvCore.call("resume", JSONObject()) }
+              .onSuccess { _state.update { it.copy(playing = true) } }
+              .onFailure { if (_state.value.index == s.index) playAt(s.index, startSecs = _state.value.position) }
+          }
+        } else {
+          scope.launch { tvAttempt { TvCore.call("resume", JSONObject()) } }
+        }
+        syncSoon()
+        return
+      }
+      else -> {}
     }
     if (!s.playing) beforePlay?.invoke()
     scope.launch {
@@ -600,7 +645,7 @@ object TvPlayer {
   }
 
   fun play() {
-    if (!_state.value.playing) toggle()
+    if (!_state.value.playing || heldStart) toggle()
   }
 
   /**
@@ -616,6 +661,8 @@ object TvPlayer {
     prepared = false
     failed = false
     failuresInRow = 0
+    heldStart = false
+    heldPaused = false
     chained = -1
     plan = null
     _state.value = State()
@@ -629,8 +676,11 @@ object TvPlayer {
     if (TvRules.removalStopsQueue(serverId, server?.id, s.queue.map { it.serverId })) stop()
   }
 
+  /** Also while a song loads: it must not start after the pause (a station would play alongside). */
   fun pause() {
-    if (_state.value.playing) toggle()
+    val s = _state.value
+    if (heldStart) return
+    if (s.playing || (s.buffering && s.current != null && !failed && !prepared)) toggle()
   }
 
   /** Jumps [seconds] forward (or back when negative) within the song. */
