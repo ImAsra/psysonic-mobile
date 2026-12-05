@@ -33,3 +33,24 @@ object TvRules {
     else -> Toggle.Resume
   }
 }
+
+/**
+ * [runCatching] for the screens' loads: a failure comes back as a [Result], but the
+ * coroutine's own cancellation (the page was left while it loaded) is passed on. Caught, it
+ * looked like an empty answer, and the page kept "nothing yet" until the app restarted.
+ * [retries]: further tries after a failure, [retryDelayMs] apart (one network hiccup no
+ * longer ends a list).
+ */
+suspend inline fun <T> tvAttempt(retries: Int = 0, retryDelayMs: Long = 1000, block: () -> T): Result<T> {
+  var left = retries
+  while (true) {
+    try {
+      return Result.success(block())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      throw e
+    } catch (e: Throwable) {
+      if (left-- <= 0) return Result.failure(e)
+      kotlinx.coroutines.delay(retryDelayMs)
+    }
+  }
+}

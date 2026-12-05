@@ -203,23 +203,31 @@ fun TvAlbumsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvAlbum>, on
     val sort = memory.sort
     val offset = memory.items.size
     scope.launch {
-      // The server first (A–Z from the local index took about 8 s on the projector); the index
-      // only steps in for A–Z when the server cannot be reached.
-      val size = if (sort == TvAlbumSort.Random) RANDOM_SIZE else PAGE
-      val (page, more) = runCatching {
-        val list = TvSubsonic.albumList(server, sort.serverType, size, offset)
-        list to (sort != TvAlbumSort.Random && list.size == size)
-      }.recoverCatching {
-        if (sort != TvAlbumSort.AZ) throw it
-        val o = web.call("albums", JSONObject().put("serverId", server.id).put("offset", offset).put("size", PAGE)) as? JSONObject
-        o?.optJSONArray("albums").mapObjects(::tvAlbumOf) to (o?.optBoolean("hasMore") ?: false)
-      }.getOrDefault(emptyList<TvAlbum>() to false)
-      if (sort == memory.sort) {
-        val known = memory.items.mapTo(HashSet()) { it.key }
-        memory.items.addAll(page.filter { known.add(it.key) })
-        memory.hasMore = more && page.isNotEmpty()
+      // Left while loading: the next visit loads again instead of finding it "busy" forever.
+      try {
+        // The server first (A–Z from the local index took about 8 s on the projector); the
+        // index only steps in for A–Z when the server cannot be reached.
+        val size = if (sort == TvAlbumSort.Random) RANDOM_SIZE else PAGE
+        val fromServer = tvAttempt(retries = 1) {
+          val list = TvSubsonic.albumList(server, sort.serverType, size, offset)
+          list to (sort != TvAlbumSort.Random && list.size == size)
+        }
+        val (page, more) = fromServer.getOrNull() ?: if (sort == TvAlbumSort.AZ) {
+          tvAttempt {
+            val o = web.call("albums", JSONObject().put("serverId", server.id).put("offset", offset).put("size", PAGE)) as? JSONObject
+            o?.optJSONArray("albums").mapObjects(::tvAlbumOf) to (o?.optBoolean("hasMore") ?: false)
+          }.getOrDefault(emptyList<TvAlbum>() to false)
+        } else {
+          emptyList<TvAlbum>() to false
+        }
+        if (sort == memory.sort) {
+          val known = memory.items.mapTo(HashSet()) { it.key }
+          memory.items.addAll(page.filter { known.add(it.key) })
+          memory.hasMore = more && page.isNotEmpty()
+        }
+      } finally {
+        memory.loading = false
       }
-      memory.loading = false
     }
   }
 
@@ -304,32 +312,35 @@ fun TvArtistsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvArtist>, 
     memory.loading = true
     val offset = memory.all.size
     scope.launch {
-      // The server answers the whole list at once; the local index (slow on a weak TV CPU)
-      // only steps in when the server cannot be reached.
-      val fromServer = if (offset == 0) runCatching { TvSubsonic.artists(server) }.getOrNull() else null
-      if (fromServer != null) {
-        memory.all = fromServer
+      // Left while loading: the next visit loads again instead of finding it "busy" forever.
+      try {
+        // The server answers the whole list at once; the local index (slow on a weak TV CPU)
+        // only steps in when the server cannot be reached.
+        val fromServer = if (offset == 0) tvAttempt(retries = 1) { TvSubsonic.artists(server) }.getOrNull() else null
+        if (fromServer != null) {
+          memory.all = fromServer
+          show()
+          memory.hasMore = false
+          return@launch
+        }
+        val o = tvAttempt {
+          web.call("artists", JSONObject().put("serverId", server.id).put("offset", offset).put("size", PAGE)) as? JSONObject
+        }.getOrNull()
+        val page = o?.optJSONArray("artists").mapObjects {
+          TvArtist(
+            id = it.getString("id"),
+            name = it.optString("name"),
+            coverArt = it.optString("coverArt").ifEmpty { null }.takeIf { _ -> !it.isNull("coverArt") },
+            albumCount = it.optInt("albumCount"),
+          )
+        }
+        val known = memory.all.mapTo(HashSet()) { it.key }
+        memory.all = memory.all + page.filter { known.add(it.key) }
         show()
-        memory.hasMore = false
+        memory.hasMore = (o?.optBoolean("hasMore") ?: false) && page.isNotEmpty()
+      } finally {
         memory.loading = false
-        return@launch
       }
-      val o = runCatching {
-        web.call("artists", JSONObject().put("serverId", server.id).put("offset", offset).put("size", PAGE)) as? JSONObject
-      }.getOrNull()
-      val page = o?.optJSONArray("artists").mapObjects {
-        TvArtist(
-          id = it.getString("id"),
-          name = it.optString("name"),
-          coverArt = it.optString("coverArt").ifEmpty { null }.takeIf { _ -> !it.isNull("coverArt") },
-          albumCount = it.optInt("albumCount"),
-        )
-      }
-      val known = memory.all.mapTo(HashSet()) { it.key }
-      memory.all = memory.all + page.filter { known.add(it.key) }
-      show()
-      memory.hasMore = (o?.optBoolean("hasMore") ?: false) && page.isNotEmpty()
-      memory.loading = false
     }
   }
 
@@ -608,7 +619,7 @@ fun TvAlbumPage(
   val playFocus = remember { FocusRequester() }
 
   LaunchedEffect(albumId) {
-    val o = runCatching { web.call("album", JSONObject().put("serverId", server.id).put("albumId", albumId)) as? JSONObject }.getOrNull()
+    val o = tvAttempt { web.call("album", JSONObject().put("serverId", server.id).put("albumId", albumId)) as? JSONObject }.getOrNull()
     if (o == null) {
       failed = true
       return@LaunchedEffect
@@ -661,7 +672,7 @@ fun TvAlbumPage(
           val next = !a.starred
           album = a.copy(starred = next)
           scope.launch {
-            val ok = runCatching { web.call("setAlbumStarred", JSONObject().put("serverId", server.id).put("albumId", a.id).put("starred", next)) }.isSuccess
+            val ok = tvAttempt { web.call("setAlbumStarred", JSONObject().put("serverId", server.id).put("albumId", a.id).put("starred", next)) }.isSuccess
             if (!ok) album = album?.copy(starred = !next)
           }
         }
@@ -720,7 +731,7 @@ fun TvArtistPage(web: TvWeb, server: TvServer, detail: TvDetail.Artist, player: 
   val albumFocus = remember { FocusRequester() }
 
   LaunchedEffect(detail.id) {
-    val o = runCatching { web.call("artist", JSONObject().put("serverId", server.id).put("artistId", detail.id)) as? JSONObject }.getOrNull()
+    val o = tvAttempt { web.call("artist", JSONObject().put("serverId", server.id).put("artistId", detail.id)) as? JSONObject }.getOrNull()
     if (o == null) {
       failed = true
       return@LaunchedEffect
@@ -729,7 +740,7 @@ fun TvArtistPage(web: TvWeb, server: TvServer, detail: TvDetail.Artist, player: 
     albums.addAll(o.optJSONArray("albums").mapObjects(::tvAlbumOf).sortedByDescending { it.year ?: 0 })
     name = o.optString("name")
     top.clear()
-    top.addAll(runCatching { TvSubsonic.topSongs(server, o.optString("name"), 5) }.getOrDefault(emptyList()))
+    top.addAll(tvAttempt { TvSubsonic.topSongs(server, o.optString("name"), 5) }.getOrDefault(emptyList()))
   }
   LaunchedEffect(name != null) {
     if (name == null) return@LaunchedEffect
@@ -741,7 +752,7 @@ fun TvArtistPage(web: TvWeb, server: TvServer, detail: TvDetail.Artist, player: 
     busy = true
     scope.launch {
       val all = mutableListOf<TvSong>()
-      for (album in albums.take(30)) all += runCatching { tvAlbumTracks(web, server, album.id) }.getOrDefault(emptyList())
+      for (album in albums.take(30)) all += tvAttempt { tvAlbumTracks(web, server, album.id) }.getOrDefault(emptyList())
       if (all.isNotEmpty()) TvPlayer.playQueue(server, if (shuffle) all.shuffled() else all)
       busy = false
     }
@@ -766,7 +777,7 @@ fun TvArtistPage(web: TvWeb, server: TvServer, detail: TvDetail.Artist, player: 
         TvPill(TvText.shuffle, TvIconPaths.Shuffle, Modifier) { playAll(true) }
         TvPill(TvText.similar, TvIconPaths.Radio, Modifier) {
           scope.launch {
-            val songs = runCatching { TvSubsonic.similarSongs(server, detail.id, 50) }.getOrDefault(emptyList())
+            val songs = tvAttempt { TvSubsonic.similarSongs(server, detail.id, 50) }.getOrDefault(emptyList())
             if (songs.isNotEmpty()) TvPlayer.playQueue(server, songs)
           }
         }

@@ -118,7 +118,7 @@ fun TvSearchPage(
     delay(350)
     searching = true
     val asked = System.currentTimeMillis()
-    val o = runCatching { web.call("search", JSONObject().put("serverId", server.id).put("q", q)) as? JSONObject }.getOrNull()
+    val o = tvAttempt { web.call("search", JSONObject().put("serverId", server.id).put("q", q)) as? JSONObject }.getOrNull()
     android.util.Log.i("PsysonicTv", "search answered after ${System.currentTimeMillis() - asked} ms")
     memory.lists = tvListsOf(o)
     searching = false
@@ -264,7 +264,7 @@ fun TvFavoritesPage(
   val tabFocus = remember { FocusRequester() }
   // Fresh each visit: a heart set elsewhere shows up here.
   LaunchedEffect(Unit) {
-    val o = runCatching { web.call("starred", JSONObject().put("serverId", server.id)) as? JSONObject }.getOrNull()
+    val o = tvAttempt { web.call("starred", JSONObject().put("serverId", server.id)) as? JSONObject }.getOrNull()
     memory.lists = tvListsOf(o)
   }
   LaunchedEffect(Unit) { focusWhenReady(tabFocus) }
@@ -362,7 +362,7 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
   val scope = rememberCoroutineScope()
 
   LaunchedEffect(Unit) {
-    val list = runCatching { web.call("playlists", JSONObject().put("serverId", server.id)) as? JSONArray }.getOrNull()
+    val list = tvAttempt { web.call("playlists", JSONObject().put("serverId", server.id)) as? JSONArray }.getOrNull()
     memory.playlists.clear()
     if (list != null) {
       for (i in 0 until list.length()) {
@@ -382,7 +382,7 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
     val id = memory.chosen ?: return@LaunchedEffect
     delay(250)
     val from = memory.playlists.firstOrNull { it.id == id }?.serverId ?: server.id
-    val list = runCatching { web.call("playlist", JSONObject().put("serverId", from).put("playlistId", id)) as? JSONArray }.getOrNull()
+    val list = tvAttempt { web.call("playlist", JSONObject().put("serverId", from).put("playlistId", id)) as? JSONArray }.getOrNull()
     songs.clear()
     if (list != null) for (i in 0 until list.length()) songs += tvSongOf(list.getJSONObject(i))
     songsFor = id

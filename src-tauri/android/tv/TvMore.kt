@@ -139,11 +139,15 @@ fun TvNewPage(server: TvServer, memory: TvGridMemory<TvAlbum>, onOpen: (TvAlbum)
     memory.loading = true
     val offset = memory.items.size
     scope.launch {
-      val page = runCatching { TvSubsonic.albumList(server, "newest", 60, offset) }.getOrDefault(emptyList())
-      val known = memory.items.mapTo(HashSet()) { it.key }
-      memory.items.addAll(page.filter { known.add(it.key) })
-      memory.hasMore = page.size == 60
-      memory.loading = false
+      // Left while loading: the next visit loads again instead of finding it "busy" forever.
+      try {
+        val page = tvAttempt(retries = 1) { TvSubsonic.albumList(server, "newest", 60, offset) }.getOrDefault(emptyList())
+        val known = memory.items.mapTo(HashSet()) { it.key }
+        memory.items.addAll(page.filter { known.add(it.key) })
+        memory.hasMore = page.size == 60
+      } finally {
+        memory.loading = false
+      }
     }
   }
   LaunchedEffect(Unit) { if (memory.items.isEmpty()) loadMore() }
@@ -188,7 +192,7 @@ fun TvGenresPage(
 
   LaunchedEffect(Unit) {
     if (!memory.loaded) {
-      val list = runCatching { TvSubsonic.genres(server) }.getOrDefault(emptyList())
+      val list = tvAttempt { TvSubsonic.genres(server) }.getOrDefault(emptyList())
       memory.genres.clear()
       memory.genres.addAll(list.filter { it.albumCount > 0 }.sortedByDescending { it.albumCount })
       memory.loaded = true
@@ -199,7 +203,7 @@ fun TvGenresPage(
   LaunchedEffect(memory.chosen) {
     val genre = memory.chosen ?: return@LaunchedEffect
     delay(250)
-    val list = runCatching { TvSubsonic.albumList(server, "byGenre", 60, 0, genre) }.getOrDefault(emptyList())
+    val list = tvAttempt { TvSubsonic.albumList(server, "byGenre", 60, 0, genre) }.getOrDefault(emptyList())
     albums.clear()
     albums.addAll(list)
     albumsFor = genre
@@ -207,7 +211,7 @@ fun TvGenresPage(
   fun play(shuffle: Boolean) {
     val genre = memory.chosen ?: return
     scope.launch {
-      val songs = runCatching { TvSubsonic.songsByGenre(server, genre) }.getOrDefault(emptyList())
+      val songs = tvAttempt { TvSubsonic.songsByGenre(server, genre) }.getOrDefault(emptyList())
       if (songs.isEmpty()) return@launch
       TvPlayer.playQueue(server, if (shuffle) songs.shuffled() else songs)
       onOpenPlayer()
@@ -268,7 +272,7 @@ fun TvRandomMixPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
 
   LaunchedEffect(Unit) {
     if (!memory.loaded) {
-      val list = runCatching { TvSubsonic.genres(server) }.getOrDefault(emptyList())
+      val list = tvAttempt { TvSubsonic.genres(server) }.getOrDefault(emptyList())
       memory.genres.clear()
       memory.genres.addAll(list.sortedByDescending { it.songCount })
       memory.loaded = true
@@ -281,7 +285,7 @@ fun TvRandomMixPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
     if (memory.songsFor == genre && round == 0) return@LaunchedEffect
     delay(250)
     memory.songsFor = null
-    val o = runCatching { web.call("randomMix", JSONObject().put("serverId", server.id).put("genre", genre)) as? JSONObject }.getOrNull()
+    val o = tvAttempt { web.call("randomMix", JSONObject().put("serverId", server.id).put("genre", genre)) as? JSONObject }.getOrNull()
     memory.size = o?.optInt("size", memory.size) ?: memory.size
     memory.songs.clear()
     memory.songs.addAll((o?.optJSONArray("songs") as JSONArray?).mapObjects(::tvSongOf))
@@ -335,7 +339,7 @@ object TvRadio {
 
   suspend fun play(web: TvWeb, station: TvStation) {
     TvPlayer.pause()
-    val ok = runCatching { web.call("radioPlay", JSONObject().put("streamUrl", station.streamUrl)) == true }.getOrDefault(false)
+    val ok = tvAttempt { web.call("radioPlay", JSONObject().put("streamUrl", station.streamUrl)) == true }.getOrDefault(false)
     android.util.Log.i("PsysonicTv", "radio ${if (ok) "playing" else "failed"}")
     _current.value = if (ok) station else null
   }
@@ -343,7 +347,7 @@ object TvRadio {
   suspend fun stop(web: TvWeb) {
     if (_current.value == null) return
     _current.value = null
-    runCatching { web.call("radioStop", JSONObject()) }
+    tvAttempt { web.call("radioStop", JSONObject()) }
   }
 }
 
@@ -368,7 +372,7 @@ fun TvRadioPage(web: TvWeb, server: TvServer, memory: TvRadioMemory) {
 
   LaunchedEffect(Unit) {
     if (!memory.loaded) {
-      val list = runCatching { TvSubsonic.radioStations(server) }.getOrDefault(emptyList())
+      val list = tvAttempt { TvSubsonic.radioStations(server) }.getOrDefault(emptyList())
       memory.stations.clear()
       memory.stations.addAll(list.sortedWith(compareBy({ keyOf(it) !in favorites }, { it.name.lowercase() })))
       memory.loaded = true
