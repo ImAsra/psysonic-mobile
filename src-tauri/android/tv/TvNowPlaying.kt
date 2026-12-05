@@ -266,8 +266,8 @@ private fun TvSeekBar(player: TvPlayer.State, modifier: Modifier = Modifier, see
       .onKeyEvent { e ->
         if (!seekable || e.type != KeyEventType.KeyDown) return@onKeyEvent false
         when (e.key) {
-          Key.DirectionLeft -> { TvPlayer.seek(player.position - 10); true }
-          Key.DirectionRight -> { TvPlayer.seek((player.position + 10).coerceAtMost(player.duration)); true }
+          Key.DirectionLeft -> { TvPlayer.skipBy(-10.0); true }
+          Key.DirectionRight -> { TvPlayer.skipBy(10.0); true }
           else -> false
         }
       }

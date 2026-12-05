@@ -1,5 +1,6 @@
 package dev.psysonic.player
 
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -707,9 +708,11 @@ object TvPlayer {
   fun skipBy(seconds: Double) {
     val s = _state.value
     if (s.current == null) return
-    val target = (s.position + seconds).coerceIn(0.0, if (s.duration > 0) s.duration else Double.MAX_VALUE)
-    seek(target)
+    seek(seekAim.next(s.position, seconds, s.duration, SystemClock.elapsedRealtime()))
   }
+
+  /** Fast steps add up before the engine reports where the last one landed (5.7). */
+  private val seekAim = TvSeekAim()
 
   fun next() {
     val s = _state.value

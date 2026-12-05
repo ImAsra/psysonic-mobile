@@ -401,3 +401,20 @@ object TvBridge {
     return if (ARITY[name] == args.size) Call(name, args) else null
   }
 }
+
+/**
+ * Where a seek step lands. The engine reports the new position only after a moment, so a step
+ * pressed before that counts from the last step's target, not from the stale position.
+ */
+class TvSeekAim(private val holdMs: Long = 1_500) {
+  private var target: Double? = null
+  private var at = 0L
+
+  fun next(position: Double, step: Double, duration: Double, now: Long): Double {
+    val base = target?.takeIf { now - at < holdMs } ?: position
+    val t = (base + step).coerceIn(0.0, if (duration > 0) duration else Double.MAX_VALUE)
+    target = t
+    at = now
+    return t
+  }
+}
