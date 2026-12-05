@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.contentDescription
@@ -66,7 +67,8 @@ fun TvQrCode(text: String, size: Dp, description: String, modifier: Modifier = M
     val w = markSize.width * scale
     val h = markSize.height * scale
     translate(start + box.first * cell + (boxSide - w) / 2, start + box.first * cell + (boxSide - h) / 2) {
-      with(mark) { draw(Size(w, h)) }
+      // One dark mauve on the white ground: the mark's light gradient was faint there (seen on the projector).
+      with(mark) { draw(Size(w, h), colorFilter = ColorFilter.tint(TvColors.MauveDeep)) }
     }
   }
 }
