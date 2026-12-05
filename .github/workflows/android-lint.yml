@@ -2,11 +2,14 @@ name: Android lint
 
 # Android lint on the app's Kotlin, manifest and resources. Findings that were there when
 # lint came in stay in src-tauri/android/lint-baseline.xml; any new error fails the run
-# (for example a call that needs a newer Android than minSdk).
+# (for example a call that needs a newer Android than minSdk). The TV build runs the same lint
+# on its own sources (Cargo feature `tv`, PSYSONIC_ANDROID_TV=1) and its Kotlin unit tests.
 on:
   pull_request:
     paths:
       - 'src-tauri/android/**'
+      - 'src-tauri/src/android/**'
+      - 'src-tauri/src/lib.rs'
       - 'src-tauri/tauri.conf.json'
       - 'src-tauri/tauri.android.conf.json'
       - 'package.json'
@@ -18,6 +21,8 @@ on:
     branches: [main]
     paths:
       - 'src-tauri/android/**'
+      - 'src-tauri/src/android/**'
+      - 'src-tauri/src/lib.rs'
       - 'src-tauri/tauri.conf.json'
       - 'src-tauri/tauri.android.conf.json'
       - 'package.json'
@@ -36,8 +41,16 @@ permissions:
 
 jobs:
   lint:
+    name: lint (${{ matrix.build }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [phone, tv]
+    env:
+      PSYSONIC_ANDROID_TV: ${{ matrix.build == 'tv' && '1' || '' }}
+      CARGO_FEATURES: ${{ matrix.build == 'tv' && '--features tv' || '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -100,7 +113,7 @@ jobs:
           WRY_ANDROID_PACKAGE=dev.psysonic.player \
           WRY_ANDROID_LIBRARY=psysonic_lib \
           WRY_ANDROID_KOTLIN_FILES_OUT_DIR="$kotlin" \
-            cargo check -p psysonic --lib --target aarch64-linux-android --message-format short
+            cargo check -p psysonic --lib $CARGO_FEATURES --target aarch64-linux-android --message-format short
           test -f gen/android/tauri.settings.gradle
           test -f "$kotlin/TauriActivity.kt"
 
@@ -108,12 +121,17 @@ jobs:
         working-directory: src-tauri/gen/android
         run: ./gradlew :app:lintUniversalRelease --console=plain
 
+      - name: TV unit tests
+        if: matrix.build == 'tv'
+        working-directory: src-tauri/gen/android
+        run: ./gradlew :app:testUniversalReleaseUnitTest --console=plain
+
       - name: Summary
         if: always()
         run: |
           report=$(find src-tauri/gen/android/app/build -name 'lint-results-universalRelease.txt' | head -n 1)
           {
-            echo "## Android lint"
+            echo "## Android lint (${{ matrix.build }})"
             echo
             if [ -z "$report" ]; then
               echo "No lint report (lint did not run)."
@@ -128,7 +146,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: android-lint-report
+          name: android-lint-report-${{ matrix.build }}
           path: src-tauri/gen/android/app/build/reports/lint-results-universalRelease.*
           if-no-files-found: ignore
           retention-days: 14
