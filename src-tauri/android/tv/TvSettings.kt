@@ -357,7 +357,10 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
                   servers = servers?.filter { it.id != item.id }
                   returnTo = serversEntry
                   scope.launch {
-                    runCatching { web.call("serverRemove", JSONObject().put("serverId", item.id)) }
+                    TvPlayer.stopIfFrom(item.id)
+                    // Stations belong to the active server.
+                    if (item.active) tvAttempt { TvRadio.stop(web) }
+                    tvAttempt { web.call("serverRemove", JSONObject().put("serverId", item.id)) }
                     serversKick++
                     syncKick++
                     focusWhenReady(serversEntry)
@@ -435,7 +438,12 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
                 returnTo = logoutFocus
                 sheet = TvSheet.Confirm(TvText.logoutRow, TvText.logoutQuestion, TvText.logoutRow) {
                   sheet = null
-                  scope.launch { runCatching { web.call("logout") } }
+                  scope.launch {
+                    // Music off before the sign-in goes: nothing plays or syncs behind the login.
+                    TvPlayer.stop()
+                    tvAttempt { TvRadio.stop(web) }
+                    tvAttempt { web.call("logout") }
+                  }
                 }
               }
             }

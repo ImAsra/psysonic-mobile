@@ -3,6 +3,8 @@ package dev.psysonic.player
 import dev.psysonic.player.TvRules.AfterFailure
 import dev.psysonic.player.TvRules.Toggle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TvRulesTest {
@@ -54,5 +56,22 @@ class TvRulesTest {
     assertEquals(TvRules.Command.StopRadio, TvRules.command("stop", radioOn = true))
     assertEquals(TvRules.Command.Ignore, TvRules.command("next", radioOn = true))
     assertEquals(TvRules.Command.Queue, TvRules.command("pause", radioOn = false))
+  }
+
+  // ── Removing a server.
+
+  @Test
+  fun removingTheQueuesServerStopsIt() {
+    assertTrue(TvRules.removalStopsQueue("a", queueServerId = "a", songServerIds = listOf(null, null)))
+  }
+
+  @Test
+  fun aSongOfTheRemovedServerMixedInStopsIt() {
+    assertTrue(TvRules.removalStopsQueue("b", queueServerId = "a", songServerIds = listOf(null, "b")))
+  }
+
+  @Test
+  fun anotherServerLeavesTheQueuePlaying() {
+    assertFalse(TvRules.removalStopsQueue("c", queueServerId = "a", songServerIds = listOf(null, "b")))
   }
 }

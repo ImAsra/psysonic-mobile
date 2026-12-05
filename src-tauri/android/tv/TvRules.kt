@@ -33,6 +33,14 @@ object TvRules {
     else -> Toggle.Resume
   }
 
+  /**
+   * Removing a server stops the queue when it plays from that server, its own or a song of
+   * it mixed in: the songs could no longer load, and the queue sync would go on with the
+   * removed server's sign-in.
+   */
+  fun removalStopsQueue(removedId: String, queueServerId: String?, songServerIds: List<String?>): Boolean =
+    queueServerId == removedId || songServerIds.any { it == removedId }
+
   enum class Session { ShowStation, ShowSong, Paused }
 
   /**

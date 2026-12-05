@@ -83,7 +83,14 @@ object TvMedia {
         val report = Report(s.current?.id, s.playing, s.index)
         val jumped = kotlin.math.abs(s.position - lastPosition) > 3.0
         lastPosition = s.position
-        if (s.current == null || (report == last && !jumped)) return@collect
+        // The queue was cleared (signed out, server removed): the session pauses, or it
+        // would hold the service for music that stopped. A playing station keeps it.
+        if (s.current == null) {
+          if (last?.songId != null && TvRadio.current.value == null) PsysonicMedia.reportNative(false, 0)
+          last = report
+          return@collect
+        }
+        if (report == last && !jumped) return@collect
         last = report
         PsysonicMedia.reportNative(s.playing, (s.position * 1000).toLong())
       }

@@ -587,6 +587,32 @@ object TvPlayer {
     if (!_state.value.playing) toggle()
   }
 
+  /**
+   * Signed out, or the queue's server removed: music off and the queue gone. Nothing more
+   * goes to the server (the sync would run on with the old sign-in), nothing is saved.
+   */
+  fun stop() {
+    skipJob?.cancel()
+    syncJob?.cancel()
+    server = null
+    source = null
+    qualified = false
+    prepared = false
+    failed = false
+    failuresInRow = 0
+    chained = -1
+    plan = null
+    _state.value = State()
+    scope.launch { tvAttempt { TvCore.call("pause", JSONObject()) } }
+    android.util.Log.i("PsysonicTv", "queue stopped")
+  }
+
+  /** The queue's server and the servers of the songs in it (see [TvRules.removalStopsQueue]). */
+  fun stopIfFrom(serverId: String) {
+    val s = _state.value
+    if (TvRules.removalStopsQueue(serverId, server?.id, s.queue.map { it.serverId })) stop()
+  }
+
   fun pause() {
     if (_state.value.playing) toggle()
   }
