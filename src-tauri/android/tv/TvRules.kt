@@ -285,6 +285,23 @@ class TvSerial(scope: kotlinx.coroutines.CoroutineScope, private val onError: (T
   }
 }
 
+/** One run at a time (main thread): a second press while the first still works is dropped. */
+class TvOnce {
+  private var busy = false
+
+  /** Runs [block] unless a run is going on; false when it was dropped. */
+  suspend fun run(block: suspend () -> Unit): Boolean {
+    if (busy) return false
+    busy = true
+    try {
+      block()
+    } finally {
+      busy = false
+    }
+    return true
+  }
+}
+
 /**
  * Another device takes over: pause here, the queue and position to the server, answer the hub.
  * When the queue could not be saved, the other device cannot go on from it: the TV plays on

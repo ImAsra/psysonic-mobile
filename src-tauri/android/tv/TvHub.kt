@@ -130,22 +130,26 @@ fun TvHubConnectPage(web: TvWeb, server: TvServer, knownAddress: String, onClose
   val mainFocus = remember { FocusRequester() }
   val nextFocus = remember { FocusRequester() }
 
-  fun start(at: String) {
-    scope.launch {
-      val o = runCatching { web.call("hubStart", JSONObject().put("address", at).put("name", name)) as? JSONObject }.getOrNull()
-      val code = o?.optString("code").orEmpty()
-      step = if (o == null || code.isEmpty()) {
-        TvHubStep.Address(startError(o?.optString("error").orEmpty()))
-      } else {
-        TvHubStep.Code(
-          code = code,
-          name = o.optString("name", name),
-          host = o.optString("host", at),
-          expiresAt = System.currentTimeMillis() + o.optLong("expiresIn", 300) * 1000,
-          intervalMs = o.optLong("interval", 2).coerceIn(1, 10) * 1000,
-        )
-      }
+  suspend fun ask(at: String) {
+    val o = runCatching { web.call("hubStart", JSONObject().put("address", at).put("name", name)) as? JSONObject }.getOrNull()
+    val code = o?.optString("code").orEmpty()
+    step = if (o == null || code.isEmpty()) {
+      TvHubStep.Address(startError(o?.optString("error").orEmpty()))
+    } else {
+      TvHubStep.Code(
+        code = code,
+        name = o.optString("name", name),
+        host = o.optString("host", at),
+        expiresAt = System.currentTimeMillis() + o.optLong("expiresIn", 300) * 1000,
+        intervalMs = o.optLong("interval", 2).coerceIn(1, 10) * 1000,
+      )
     }
+  }
+
+  // OK in the address field and then on "Weiter" would ask the hub for two codes.
+  val starting = remember { TvOnce() }
+  fun start(at: String) {
+    scope.launch { starting.run { ask(at) } }
   }
 
   fun cancel() {
