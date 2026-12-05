@@ -48,6 +48,7 @@ pub mod mood_groups;
 pub mod mood_tags;
 pub mod mood_tags_backfill;
 pub mod mood_tags_reconcile;
+mod tag_backfill_fresh;
 pub mod mood_track_browse;
 pub mod most_played;
 pub mod navidrome_id_codec;
