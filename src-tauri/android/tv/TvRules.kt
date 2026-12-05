@@ -72,6 +72,18 @@ object TvRules {
   fun songServerId(songServerId: String?, queueServerId: String?, activeServerId: String): String =
     songServerId ?: queueServerId ?: activeServerId
 
+  /**
+   * A fetched song goes into the hot cache only as real audio, and whole: Subsonic answers an
+   * error (a missing song, a lapsed sign-in) with status 200 and an XML or JSON body, which the
+   * cache then preferred over the stream on every play. [expectedBytes]: -1 when unknown.
+   */
+  fun cacheable(status: Int, contentType: String?, expectedBytes: Long, writtenBytes: Long): Boolean {
+    if (status !in 200..299 || writtenBytes <= 0) return false
+    val type = contentType.orEmpty().lowercase()
+    if (type.startsWith("text/") || "xml" in type || "json" in type) return false
+    return expectedBytes < 0 || expectedBytes == writtenBytes
+  }
+
   enum class Session { ShowStation, ShowSong, Paused }
 
   /**

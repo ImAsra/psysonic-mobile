@@ -130,4 +130,24 @@ class TvRulesTest {
   fun withoutAQueueTheActiveServerAnswers() {
     assertEquals("active", TvRules.songServerId(songServerId = null, queueServerId = null, activeServerId = "active"))
   }
+
+  // ── Hot cache.
+
+  @Test
+  fun audioIsKept() {
+    assertTrue(TvRules.cacheable(200, "audio/flac", expectedBytes = 1000, writtenBytes = 1000))
+    assertTrue(TvRules.cacheable(200, "application/octet-stream", expectedBytes = -1, writtenBytes = 5000))
+  }
+
+  @Test
+  fun aSubsonicErrorWithStatus200IsNotKept() {
+    assertFalse(TvRules.cacheable(200, "text/xml; charset=utf-8", expectedBytes = 180, writtenBytes = 180))
+    assertFalse(TvRules.cacheable(200, "application/json", expectedBytes = -1, writtenBytes = 90))
+  }
+
+  @Test
+  fun aBrokenOffDownloadIsNotKept() {
+    assertFalse(TvRules.cacheable(200, "audio/mpeg", expectedBytes = 9000, writtenBytes = 4000))
+    assertFalse(TvRules.cacheable(404, "audio/mpeg", expectedBytes = -1, writtenBytes = 10))
+  }
 }

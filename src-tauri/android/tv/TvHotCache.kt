@@ -98,6 +98,14 @@ object TvHotCache {
     return TvSubsonic.streamUrl(server, song)
   }
 
+  /** Forgets [song]'s cached copy (it failed to play: the stream is tried instead). */
+  fun drop(server: TvServer, song: TvSong) {
+    fileOf(server.id, song.id)?.takeIf { it.isFile }?.let {
+      it.delete()
+      android.util.Log.i("PsysonicTv", "hot cache: dropped a song that failed")
+    }
+  }
+
   /** Fetches the songs after [index] that are not cached yet, one at a time. */
   fun prefetch(server: TvServer, queue: List<TvSong>, index: Int) {
     if (!_enabled.value) return
@@ -126,8 +134,19 @@ object TvHotCache {
     try {
       conn.connectTimeout = 8000
       conn.readTimeout = 20000
-      if (conn.responseCode !in 200..299) return
-      conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it, 64 * 1024) } }
+      val status = conn.responseCode
+      if (status !in 200..299) return
+      val type = conn.contentType
+      if (!TvRules.cacheable(status, type, -1, 1)) {
+        android.util.Log.w("PsysonicTv", "hot cache: not audio ($type), not kept")
+        return
+      }
+      val written = conn.inputStream.use { input -> part.outputStream().use { input.copyTo(it, 64 * 1024) } }
+      if (!TvRules.cacheable(status, type, conn.contentLengthLong, written)) {
+        android.util.Log.w("PsysonicTv", "hot cache: incomplete ($written of ${conn.contentLengthLong} bytes), not kept")
+        part.delete()
+        return
+      }
       if (!part.renameTo(file)) part.delete()
     } catch (e: Exception) {
       // The address holds the sign-in: only the error type goes to the log.

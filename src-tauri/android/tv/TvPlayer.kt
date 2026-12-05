@@ -195,6 +195,11 @@ object TvPlayer {
     failed = true
     failuresInRow++
     val s = _state.value
+    // A cached copy that does not play (from before the cache checked its answers) goes:
+    // Play or the next attempt takes the stream.
+    val song = s.current
+    val at = server
+    if (song != null && at != null) TvHotCache.drop(at.forItem(song.serverId), song)
     _state.update { it.copy(playing = false, buffering = false, error = detail ?: "") }
     val step = TvRules.afterFailure(failuresInRow, hasNext = s.index + 1 < s.queue.size)
     android.util.Log.w("PsysonicTv", "song ${s.index + 1}/${s.queue.size} failed ($failuresInRow in a row): $step")
