@@ -156,6 +156,9 @@ object TvRules {
 
   enum class HubPoll { Done, NewCode, Wait }
 
+  /** How long the "connected" page stays: long enough for a screen reader to read it out. */
+  fun hubDoneMs(screenReader: Boolean): Long = if (screenReader) 5_000 else 1_200
+
   /**
    * One poll of the hub code page. A code past its time is replaced even without the hub's
    * answer: offline every poll only says "pending", and the page polled forever on a dead code.

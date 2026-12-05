@@ -191,7 +191,11 @@ fun TvHubConnectPage(web: TvWeb, server: TvServer, knownAddress: String, onClose
   }
   LaunchedEffect(current is TvHubStep.Done) {
     if (current is TvHubStep.Done) {
-      delay(1200)
+      val a11y = context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager
+      // A TV has no touch screen: a spoken-feedback service is the screen reader, not touch exploration.
+      val reader = a11y?.isEnabled == true &&
+        a11y.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_SPOKEN).isNotEmpty()
+      delay(TvRules.hubDoneMs(screenReader = reader))
       onClose(true)
     }
   }
@@ -242,7 +246,11 @@ fun TvHubConnectPage(web: TvWeb, server: TvServer, knownAddress: String, onClose
               maxLines = 1,
               softWrap = false,
               // Read digit by digit: "4 8 2 9 1 3".
-              modifier = Modifier.semantics { contentDescription = "${TvText.hubCodeLabel}: ${s.code.filter { it.isDigit() }.toList().joinToString(" ")}" },
+              // A code that ran out is replaced: TalkBack reads the new one.
+              modifier = Modifier.semantics {
+                contentDescription = "${TvText.hubCodeLabel}: ${s.code.filter { it.isDigit() }.toList().joinToString(" ")}"
+                liveRegion = LiveRegionMode.Polite
+              },
             )
             Text(s.name, fontSize = 18.sp, color = TvColors.Text, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
             Text(
