@@ -233,4 +233,7 @@ export const zh = {
   cardPaused: '已暂停',
   playFailed: '无法播放这首歌曲',
   radioLost: '电台流已中断',
+  syncAgoMinutes: '{{n}}分钟前',
+  syncAgoHours: '{{n}}小时前',
+  syncAgoDays_other: '{{n}}天前',
 };

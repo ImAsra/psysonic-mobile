@@ -248,4 +248,10 @@ export const uk = {
   cardPaused: 'На паузі',
   playFailed: 'Не вдалося відтворити трек',
   radioLost: 'Радіопотік перервано',
+  syncAgoMinutes: '{{n}} хв тому',
+  syncAgoHours: '{{n}} год тому',
+  syncAgoDays_one: '{{n}} день тому',
+  syncAgoDays_few: '{{n}} дні тому',
+  syncAgoDays_many: '{{n}} днів тому',
+  syncAgoDays_other: '{{n}} дня тому',
 };

@@ -248,4 +248,10 @@ export const pl = {
   cardPaused: 'Wstrzymano',
   playFailed: 'Nie udało się odtworzyć utworu',
   radioLost: 'Strumień radia został przerwany',
+  syncAgoMinutes: '{{n}} min temu',
+  syncAgoHours: '{{n}} godz. temu',
+  syncAgoDays_one: '{{n}} dzień temu',
+  syncAgoDays_few: '{{n}} dni temu',
+  syncAgoDays_many: '{{n}} dni temu',
+  syncAgoDays_other: '{{n}} dnia temu',
 };

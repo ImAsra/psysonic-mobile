@@ -248,4 +248,10 @@ export const ru = {
   cardPaused: 'На паузе',
   playFailed: 'Не удалось воспроизвести трек',
   radioLost: 'Радиопоток прерван',
+  syncAgoMinutes: '{{n}} мин назад',
+  syncAgoHours: '{{n}} ч назад',
+  syncAgoDays_one: '{{n}} день назад',
+  syncAgoDays_few: '{{n}} дня назад',
+  syncAgoDays_many: '{{n}} дней назад',
+  syncAgoDays_other: '{{n}} дня назад',
 };

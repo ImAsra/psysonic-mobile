@@ -126,12 +126,13 @@ private fun syncValue(s: TvSyncState?, now: Long): String {
   if (s.running) return if (s.count > 0) "${TvText.syncRunning} ${s.count} ${TvText.syncTracks}" else TvText.syncRunning
   if (s.error != null) return TvText.syncError
   val at = s.lastSyncAt ?: return TvText.syncNever
-  val min = (now - at).coerceAtLeast(0) / 60_000
-  return when {
-    min < 1 -> TvText.syncJustNow
-    min < 60 -> "vor $min min"
-    min < 24 * 60 -> "vor ${min / 60} h"
-    else -> "vor ${min / (24 * 60)} Tagen"
+  // In the app's language (it was German in every language).
+  val (unit, n) = TvRules.syncAgo(now - at)
+  return when (unit) {
+    TvRules.AgoUnit.JustNow -> TvText.syncJustNow
+    TvRules.AgoUnit.Minutes -> TvText.syncAgoMinutes(n)
+    TvRules.AgoUnit.Hours -> TvText.syncAgoHours(n)
+    TvRules.AgoUnit.Days -> TvText.syncAgoDays(n)
   }
 }
 
@@ -178,7 +179,9 @@ private fun playbackSettingsOf(o: JSONObject?): TvPlaybackSettings? {
   )
 }
 
-private val transitionChoices = listOf(
+// Getters: the texts are read on every use. Built once, the lists kept the language they
+// were first shown in.
+private val transitionChoices get() = listOf(
   TvChoice("off", TvText.transitionOff, ""),
   TvChoice("gapless", TvText.transitionGapless, ""),
   TvChoice("crossfade", TvText.transitionCrossfade, ""),
@@ -186,7 +189,7 @@ private val transitionChoices = listOf(
 )
 
 /** The ReplayGain ways of levelling; "off" and the measured loudness stand apart in the sheet. */
-private val replayGainChoices = listOf(
+private val replayGainChoices get() = listOf(
   TvChoice("track", TvText.levellingTrack, ""),
   TvChoice("album", TvText.levellingAlbum, TvText.levellingAlbumNote),
   TvChoice("auto", TvText.levellingAuto, TvText.levellingAutoNote),

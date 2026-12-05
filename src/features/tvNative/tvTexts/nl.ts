@@ -238,4 +238,8 @@ export const nl = {
   cardPaused: 'Gepauzeerd',
   playFailed: 'Dit nummer kon niet worden afgespeeld',
   radioLost: 'Radiostream onderbroken',
+  syncAgoMinutes: '{{n}} min geleden',
+  syncAgoHours: '{{n}} u geleden',
+  syncAgoDays_one: '{{n}} dag geleden',
+  syncAgoDays_other: '{{n}} dagen geleden',
 };

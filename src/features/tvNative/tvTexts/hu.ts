@@ -238,4 +238,8 @@ export const hu = {
   cardPaused: 'Szüneteltetve',
   playFailed: 'A dal nem játszható le',
   radioLost: 'A rádióadás megszakadt',
+  syncAgoMinutes: '{{n}} perce',
+  syncAgoHours: '{{n}} órája',
+  syncAgoDays_one: '{{n}} napja',
+  syncAgoDays_other: '{{n}} napja',
 };

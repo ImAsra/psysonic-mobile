@@ -216,4 +216,15 @@ class TvRulesTest {
     assertEquals(12, TvRules.BACKDROP_CACHE_BYTES / TvRules.bitmapBytes(960, 540))
     assertEquals(3, TvRules.BACKDROP_CACHE_BYTES / TvRules.bitmapBytes(1920, 1080))
   }
+
+  // ── How long ago a sync was.
+
+  @Test
+  fun syncAgoPicksTheUnit() {
+    assertEquals(TvRules.AgoUnit.JustNow to 0, TvRules.syncAgo(30_000))
+    assertEquals(TvRules.AgoUnit.Minutes to 5, TvRules.syncAgo(5 * 60_000L))
+    assertEquals(TvRules.AgoUnit.Hours to 3, TvRules.syncAgo(3 * 3_600_000L + 120_000))
+    assertEquals(TvRules.AgoUnit.Days to 2, TvRules.syncAgo(2 * 86_400_000L))
+    assertEquals(TvRules.AgoUnit.JustNow to 0, TvRules.syncAgo(-5_000))
+  }
 }

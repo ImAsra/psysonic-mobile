@@ -120,6 +120,19 @@ object TvRules {
   fun bitmapBytes(width: Int, height: Int): Int =
     (width.toLong() * height * 4).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
 
+  enum class AgoUnit { JustNow, Minutes, Hours, Days }
+
+  /** How long ago a sync was, in the unit the settings show it ([AgoUnit], and the count). */
+  fun syncAgo(elapsedMs: Long): Pair<AgoUnit, Int> {
+    val min = (elapsedMs.coerceAtLeast(0) / 60_000).toInt()
+    return when {
+      min < 1 -> AgoUnit.JustNow to 0
+      min < 60 -> AgoUnit.Minutes to min
+      min < 24 * 60 -> AgoUnit.Hours to min / 60
+      else -> AgoUnit.Days to min / (24 * 60)
+    }
+  }
+
   enum class Session { ShowStation, ShowSong, Paused }
 
   /**

@@ -238,4 +238,8 @@ export const en = {
   cardPaused: 'Paused',
   playFailed: "Couldn't play this song",
   radioLost: 'Radio stream disconnected',
+  syncAgoMinutes: '{{n}} min ago',
+  syncAgoHours: '{{n}} h ago',
+  syncAgoDays_one: '{{n}} day ago',
+  syncAgoDays_other: '{{n}} days ago',
 };

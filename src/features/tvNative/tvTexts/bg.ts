@@ -238,4 +238,8 @@ export const bg = {
   cardPaused: 'На пауза',
   playFailed: 'Песента не може да бъде възпроизведена',
   radioLost: 'Радиопотокът е прекъснат',
+  syncAgoMinutes: 'преди {{n}} мин',
+  syncAgoHours: 'преди {{n}} ч',
+  syncAgoDays_one: 'преди {{n}} ден',
+  syncAgoDays_other: 'преди {{n}} дни',
 };

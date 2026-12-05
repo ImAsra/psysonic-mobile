@@ -247,6 +247,9 @@ object TvText {
   val lyricsRow: String get() = s("lyricsRow")
 
   fun trackOf(i: Int, n: Int) = fill(s("trackOf"), "i" to i, "n" to n)
+  fun syncAgoMinutes(n: Int) = fill(s("syncAgoMinutes"), "n" to n)
+  fun syncAgoHours(n: Int) = fill(s("syncAgoHours"), "n" to n)
+  fun syncAgoDays(n: Int) = plural("syncAgoDays", n)
   fun tracks(n: Int) = plural("tracks", n)
   fun albumCount(n: Int) = plural("albumCount", n)
   fun minutes(seconds: Double) = fill(s("minutes"), "n" to (seconds / 60).toInt().coerceAtLeast(1))

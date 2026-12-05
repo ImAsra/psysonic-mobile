@@ -243,4 +243,9 @@ export const ro = {
   cardPaused: 'În pauză',
   playFailed: 'Melodia nu a putut fi redată',
   radioLost: 'Fluxul radio s-a întrerupt',
+  syncAgoMinutes: 'acum {{n}} min',
+  syncAgoHours: 'acum {{n}} h',
+  syncAgoDays_one: 'acum {{n}} zi',
+  syncAgoDays_few: 'acum {{n}} zile',
+  syncAgoDays_other: 'acum {{n}} de zile',
 };

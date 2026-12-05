@@ -238,4 +238,8 @@ export const el = {
   cardPaused: 'Σε παύση',
   playFailed: 'Δεν ήταν δυνατή η αναπαραγωγή του τραγουδιού',
   radioLost: 'Η ροή του ραδιοφώνου διακόπηκε',
+  syncAgoMinutes: 'πριν από {{n}} λεπ.',
+  syncAgoHours: 'πριν από {{n}} ώρ.',
+  syncAgoDays_one: 'πριν από {{n}} ημέρα',
+  syncAgoDays_other: 'πριν από {{n}} ημέρες',
 };

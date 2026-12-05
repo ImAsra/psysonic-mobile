@@ -238,4 +238,8 @@ export const it = {
   cardPaused: 'In pausa',
   playFailed: 'Impossibile riprodurre il brano',
   radioLost: 'Stream radio interrotto',
+  syncAgoMinutes: '{{n}} min fa',
+  syncAgoHours: '{{n}} h fa',
+  syncAgoDays_one: '{{n}} giorno fa',
+  syncAgoDays_other: '{{n}} giorni fa',
 };

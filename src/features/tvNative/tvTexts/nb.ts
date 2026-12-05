@@ -238,4 +238,8 @@ export const nb = {
   cardPaused: 'Satt på pause',
   playFailed: 'Kunne ikke spille av sangen',
   radioLost: 'Radiostrømmen ble brutt',
+  syncAgoMinutes: 'for {{n}} min siden',
+  syncAgoHours: 'for {{n}} t siden',
+  syncAgoDays_one: 'for {{n}} dag siden',
+  syncAgoDays_other: 'for {{n}} dager siden',
 };

@@ -238,6 +238,10 @@ export const de = {
   cardPaused: 'Pausiert',
   playFailed: 'Titel konnte nicht abgespielt werden',
   radioLost: 'Radiostream unterbrochen',
+  syncAgoMinutes: 'vor {{n}} min',
+  syncAgoHours: 'vor {{n}} Std.',
+  syncAgoDays_one: 'vor {{n}} Tag',
+  syncAgoDays_other: 'vor {{n}} Tagen',
 };
 
 export type TvTextKey = keyof typeof de;

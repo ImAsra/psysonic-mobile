@@ -233,4 +233,7 @@ export const ja = {
   cardPaused: '一時停止中',
   playFailed: 'この曲を再生できませんでした',
   radioLost: 'ラジオのストリームが切断されました',
+  syncAgoMinutes: '{{n}}分前',
+  syncAgoHours: '{{n}}時間前',
+  syncAgoDays_other: '{{n}}日前',
 };
