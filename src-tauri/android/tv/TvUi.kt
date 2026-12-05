@@ -17,7 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,6 +72,20 @@ object TvColors {
   val MauveDeep = Color(0xFF8839EF)
   /** Red dark enough to read on the light focused surface (Latte red). */
   val RedDeep = Color(0xFFD20F39)
+}
+
+/** The open page's focus memory and the requester its remembered card carries (5.4). */
+class TvFocusReturn(val memory: TvFocusMemory, val requester: FocusRequester)
+
+val LocalTvFocusReturn = staticCompositionLocalOf<TvFocusReturn?> { null }
+
+/** A card that tells the page it has the focus, so the rail can return to it (5.4). */
+@Composable
+fun Modifier.tvRemembered(key: String): Modifier {
+  val back = LocalTvFocusReturn.current ?: return this
+  return this
+    .then(if (back.memory.holds(key)) Modifier.focusRequester(back.requester) else Modifier)
+    .onFocusChanged { if (it.isFocused) back.memory.focused(key) }
 }
 
 /** A panel over a dimmed page: the remote's focus never leaves it for the page behind. */

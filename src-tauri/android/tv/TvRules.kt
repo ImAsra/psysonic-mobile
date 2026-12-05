@@ -230,6 +230,9 @@ object TvRules {
   fun textWidth(base: Float, textPart: Float, fontScale: Float): Float =
     base + textPart * (fontScale.coerceIn(1f, 2f) - 1f)
 
+  /** Whether leaving the rail goes to the page's remembered card (5.4): only to the right. */
+  fun railExitTarget(right: Boolean, remembered: String?): Boolean = right && remembered != null
+
   /**
    * Back on the page level: on a page first into the rail, from the rail to the start page.
    * The player opened from a page goes back there. Null: the start page with the rail open,
@@ -462,4 +465,17 @@ sealed interface TvBack {
   /** The focus goes into the rail. */
   data object Rail : TvBack
   data class Page(val page: TvPage) : TvBack
+}
+
+/** The card that last had the focus on a page, by key (5.4): the rail returns there. */
+class TvFocusMemory {
+  // State, so the card that takes the focus composes again and carries the requester.
+  private val current = androidx.compose.runtime.mutableStateOf<String?>(null)
+  val key: String? get() = current.value
+
+  fun focused(key: String) {
+    current.value = key
+  }
+
+  fun holds(key: String): Boolean = current.value == key
 }

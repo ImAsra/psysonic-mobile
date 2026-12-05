@@ -71,6 +71,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
@@ -223,6 +225,8 @@ fun TvHome(web: TvWeb, server: TvServer) {
   // app to the background, playback goes on. Back anywhere in the start page's rows opens the
   // rail at once, instead of scrolling all the way back to the left.
   val railFocus = remember { FocusRequester() }
+  // The card the page last had the focus on, per page and level (5.4).
+  val pageFocus = remember(page, details.size) { TvFocusReturn(TvFocusMemory(), FocusRequester()) }
   val backStep = TvRules.backStep(page, railOpen, playerFrom)
   BackHandler(enabled = details.isEmpty() && backStep != null) {
     when (val step = backStep) {
@@ -282,8 +286,8 @@ fun TvHome(web: TvWeb, server: TvServer) {
   }
 
   Box(Modifier.fillMaxSize().background(TvColors.Base)) {
-    // From the rail to the right the focus returns to where it was on the page (5.4).
-    Box(Modifier.fillMaxSize().padding(start = RailClosed).focusRestorer().focusGroup()) {
+    // From the rail to the right the focus returns to the card it came from (5.4).
+    Box(Modifier.fillMaxSize().padding(start = RailClosed)) { CompositionLocalProvider(LocalTvFocusReturn provides pageFocus) {
       val detail = details.lastOrNull()
       if (detail != null && playerOverDetail) {
         // Opened from an album: the player on top, Back returns to the album.
@@ -363,7 +367,7 @@ fun TvHome(web: TvWeb, server: TvServer) {
           else -> TvNotBuilt(page)
         }
       }
-    }
+    } }
     val shown = source
     if (sourceOpen && shown != null) {
       TvSourcePanel(
@@ -396,6 +400,9 @@ fun TvHome(web: TvWeb, server: TvServer) {
       showLucky = luckyAvailable,
       nowPlayingLine = player.current?.let { "${it.title} · ${it.artist}" },
       onOpenChange = { railOpen = it },
+      onLeave = { right ->
+        if (TvRules.railExitTarget(right, pageFocus.memory.key)) runCatching { pageFocus.requester.requestFocus() }
+      },
       onPick = {
         details.clear()
         playerOverDetail = false
@@ -433,6 +440,7 @@ private fun TvRail(
   showLucky: Boolean,
   nowPlayingLine: String?,
   onOpenChange: (Boolean) -> Unit,
+  onLeave: (right: Boolean) -> Unit,
   onPick: (TvPage) -> Unit,
 ) {
   val width by animateDpAsState(if (open) textWidth(RailOpen, 150.dp) else RailClosed, label = "rail")
@@ -447,6 +455,7 @@ private fun TvRail(
       .padding(horizontal = 12.dp, vertical = 14.dp)
       .semantics { contentDescription = TvText.library }
       .onFocusChanged { onOpenChange(it.hasFocus) }
+      .focusProperties { onExit = { onLeave(requestedFocusDirection == FocusDirection.Right) } }
       .focusRestorer(activeFocus)
       .focusGroup(),
     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -650,6 +659,7 @@ private fun TvStart(
                 ((player.index + part) / player.queue.size.coerceAtLeast(1)).toFloat()
               },
               line = TvText.trackOf(player.index + 1, player.queue.size),
+              rememberKey = "now",
               modifier = Modifier.focusRequester(firstFocus),
               onClick = {
                 memory.lastKey = null
@@ -670,6 +680,7 @@ private fun TvStart(
             share = if (point.trackCount > 0) ((point.trackIndex + part) / point.trackCount).toFloat() else null,
             line = TvText.trackOf(point.trackIndex + 1, point.trackCount),
             kindIcon = if (point.kind == "album") TvIconPaths.Albums else TvIconPaths.Playlists,
+            rememberKey = "c-${point.kind}-${point.id}",
             modifier = (if (current == null && index == 0) Modifier.focusRequester(firstFocus) else Modifier)
               .onFocusChanged { if (it.isFocused) focusedPoint = "${point.kind}-${point.id}" },
             onClick = {
@@ -761,13 +772,14 @@ private fun TvContinueCard(
   share: Float?,
   line: String,
   kindIcon: String,
+  rememberKey: String,
   modifier: Modifier,
   onClick: () -> Unit,
 ) {
   val shape = RoundedCornerShape(12.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.width(textWidth(270.dp, 150.dp)).heightIn(min = 100.dp),
+    modifier = modifier.tvRemembered(rememberKey).width(textWidth(270.dp, 150.dp)).heightIn(min = 100.dp),
     shape = ClickableShape(12),
     colors = TvFocus.colors(container = TvColors.Surface0),
     border = TvFocus.border(shape),
@@ -817,7 +829,7 @@ private fun TvAlbumRow(
         TvSnapRow(memory.rows.getOrPut(rowId) { LazyListState() }, count = albums.size, itemWidth = 124.dp) {
           itemsIndexed(albums, key = { _, a -> a.id }) { index, album ->
             val modifier = if (memory.lastKey == "$rowId:${album.key}") Modifier.focusRequester(returnFocus) else Modifier
-            TvAlbumCard(server, album, modifier) { onOpen(rowId, album) }
+            TvAlbumCard(server, album, modifier, rememberKey = "$rowId:${album.key}") { onOpen(rowId, album) }
           }
         }
       }
@@ -826,11 +838,11 @@ private fun TvAlbumRow(
 }
 
 @Composable
-fun TvAlbumCard(server: TvServer, album: TvAlbum, modifier: Modifier, subtitle: String = album.artist, onClick: () -> Unit) {
+fun TvAlbumCard(server: TvServer, album: TvAlbum, modifier: Modifier, subtitle: String = album.artist, rememberKey: String = album.key, onClick: () -> Unit) {
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.width(124.dp),
+    modifier = modifier.tvRemembered(rememberKey).width(124.dp),
     shape = ClickableShape(10),
     colors = TvFocus.colors(),
     border = TvFocus.border(shape),
