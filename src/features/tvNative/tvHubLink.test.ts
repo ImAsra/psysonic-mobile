@@ -146,6 +146,25 @@ describe('tvHubLink', () => {
     });
   });
 
+  it('the reported position never runs past the end of the song', async () => {
+    vi.useFakeTimers();
+    try {
+      stop = installTvHubLink();
+      const sock = FakeSocket.last!;
+      sock.open();
+      await vi.advanceTimersByTimeAsync(0);
+      tvHubReport({ track: { id: 't1', title: 'One', durationSec: 100 }, positionSec: 95, playing: true, index: 0, queue: [{ id: 't1' }] });
+      sock.receive({ t: 'welcome', devices: [] });
+      // The heartbeat sends the state again while it plays; no new report for 20 s.
+      await vi.advanceTimersByTimeAsync(20_000);
+      const states = sock.sent.filter(m => m.t === 'state') as { state: { positionSec: number } }[];
+      expect(states.length).toBeGreaterThan(1);
+      expect(Math.max(...states.map(s => s.state.positionSec))).toBeLessThanOrEqual(100);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a connection that answers its pings stays', async () => {
     vi.useFakeTimers();
     try {

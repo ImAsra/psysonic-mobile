@@ -166,7 +166,10 @@ function stateMessage() {
       artistId: t?.artistId ?? undefined,
       coverArt: t?.coverArt ?? undefined,
       durationSec: t?.durationSec,
-      positionSec: Math.max(0, report.positionSec + elapsed),
+      // Not past the song's end: the next report may come late (the song ends, the next loads).
+      positionSec: Math.max(0, t?.durationSec && t.durationSec > 0
+        ? Math.min(t.durationSec, report.positionSec + elapsed)
+        : report.positionSec + elapsed),
       playing: report.playing,
       volume: 1,
       shuffle: false,
