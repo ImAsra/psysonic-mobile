@@ -25,6 +25,22 @@ class TvHubInfoTest {
     assertEquals(TvRules.HUB_GUIDE_URL, read(rows))
   }
 
+  @Test fun theQrCodeStillReadsWithThePInTheMiddle() {
+    val rows = TvQr.matrix(TvRules.HUB_GUIDE_URL)
+    val box = TvQr.logoBox(rows.size)
+    // The logo's calm ground: every module under it is light.
+    val covered = rows.mapIndexed { y, row -> BooleanArray(row.size) { x -> row[x] && !(y in box && x in box) } }
+    assertEquals(TvRules.HUB_GUIDE_URL, read(covered))
+  }
+
+  @Test fun theLogoStaysSmallAndOffTheFinderPatterns() {
+    val size = TvQr.matrix(TvRules.HUB_GUIDE_URL).size
+    val box = TvQr.logoBox(size)
+    val share = (box.count() * box.count()).toDouble() / (size * size)
+    assertTrue("logo covers $share", share in 0.08..0.20)
+    assertTrue(box.first >= 8 && box.last <= size - 9)
+  }
+
   @Test fun theQrCodeIsSquare() {
     val rows = TvQr.matrix(TvRules.HUB_GUIDE_URL)
     assertTrue(rows.isNotEmpty() && rows.all { it.size == rows.size })
