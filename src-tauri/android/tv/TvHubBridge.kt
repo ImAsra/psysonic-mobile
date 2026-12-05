@@ -106,12 +106,17 @@ object TvHubBridge {
         }
       }
       "yield" -> {
-        // Another device takes over: pause here, then the queue and position to the server.
-        TvPlayer.pause()
-        val ok = TvPlayer.saveQueueNow()
-        val answer = JSONObject().put("to", o.opt("to") ?: JSONObject.NULL).put("ok", ok)
-        if (!ok) answer.put("reason", "queue_save_failed")
-        runCatching { web.call("hubYielded", answer) }
+        tvYield(
+          wasPlaying = TvPlayer.state.value.playing,
+          pause = { TvPlayer.pause() },
+          save = { TvPlayer.saveQueueNow() },
+          resume = { TvPlayer.play() },
+          answer = { ok ->
+            val answer = JSONObject().put("to", o.opt("to") ?: JSONObject.NULL).put("ok", ok)
+            if (!ok) answer.put("reason", "queue_save_failed")
+            tvAttempt { web.call("hubYielded", answer) }
+          },
+        )
       }
       "takeover" -> {
         // This TV takes over: the queue the other device just saved, then play.

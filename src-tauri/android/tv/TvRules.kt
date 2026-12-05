@@ -249,6 +249,24 @@ class TvSerial(scope: kotlinx.coroutines.CoroutineScope, private val onError: (T
 }
 
 /**
+ * Another device takes over: pause here, the queue and position to the server, answer the hub.
+ * When the queue could not be saved, the other device cannot go on from it: the TV plays on
+ * (it stayed paused before, and the music stopped everywhere).
+ */
+suspend fun tvYield(
+  wasPlaying: Boolean,
+  pause: () -> Unit,
+  save: suspend () -> Boolean,
+  resume: () -> Unit,
+  answer: suspend (Boolean) -> Unit,
+) {
+  pause()
+  val ok = save()
+  if (!ok && wasPlaying) resume()
+  answer(ok)
+}
+
+/**
  * The hub hands playback to this TV: load the queue the other device saved, then play. A
  * queue that did not load is reported to the hub; before, the TV played its own old queue
  * without a word, and the other device thought the handover had worked.
