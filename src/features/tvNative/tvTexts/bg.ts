@@ -234,4 +234,6 @@ export const bg = {
   quitBackgroundNote: 'Приложението се затваря, музиката продължава',
   quitAction: 'Изход',
   quitActionNote: 'Музиката спира, приложението се затваря',
+  cardPlaying: 'Звучи в момента',
+  cardPaused: 'На пауза',
 };

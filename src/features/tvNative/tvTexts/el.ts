@@ -234,4 +234,6 @@ export const el = {
   quitBackgroundNote: 'Η εφαρμογή κλείνει, η μουσική συνεχίζει',
   quitAction: 'Έξοδος',
   quitActionNote: 'Μουσική εκτός, εφαρμογή κλειστή',
+  cardPlaying: 'Παίζει τώρα',
+  cardPaused: 'Σε παύση',
 };

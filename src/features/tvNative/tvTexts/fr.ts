@@ -234,4 +234,6 @@ export const fr = {
   quitBackgroundNote: 'L\'app se ferme, la musique continue',
   quitAction: 'Quitter',
   quitActionNote: 'Musique coupée, app entièrement fermée',
+  cardPlaying: 'En cours de lecture',
+  cardPaused: 'En pause',
 };

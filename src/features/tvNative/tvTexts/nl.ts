@@ -234,4 +234,6 @@ export const nl = {
   quitBackgroundNote: 'De app sluit, de muziek speelt door',
   quitAction: 'Afsluiten',
   quitActionNote: 'Muziek uit, app helemaal dicht',
+  cardPlaying: 'Speelt nu',
+  cardPaused: 'Gepauzeerd',
 };

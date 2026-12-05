@@ -234,4 +234,6 @@ export const nb = {
   quitBackgroundNote: 'Appen lukkes, musikken spiller videre',
   quitAction: 'Avslutt',
   quitActionNote: 'Musikk av, appen helt lukket',
+  cardPlaying: 'Spilles nå',
+  cardPaused: 'Satt på pause',
 };

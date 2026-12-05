@@ -75,6 +75,8 @@ object TvText {
   val recentlyPlayed: String get() = s("recentlyPlayed")
   val kindAlbum: String get() = s("kindAlbum")
   val kindPlaylist: String get() = s("kindPlaylist")
+  val cardPlaying: String get() = s("cardPlaying")
+  val cardPaused: String get() = s("cardPaused")
   val random: String get() = s("random")
   val loading: String get() = s("loading")
   val nothingYet: String get() = s("nothingYet")

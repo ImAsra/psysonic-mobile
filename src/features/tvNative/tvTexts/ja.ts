@@ -229,4 +229,6 @@ export const ja = {
   quitBackgroundNote: 'アプリは閉じ、音楽は続きます',
   quitAction: '終了',
   quitActionNote: '音楽を止めてアプリを完全に閉じる',
+  cardPlaying: '再生中',
+  cardPaused: '一時停止中',
 };

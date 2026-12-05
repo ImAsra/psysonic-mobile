@@ -244,4 +244,6 @@ export const uk = {
   quitBackgroundNote: 'Застосунок закриється, музика гратиме далі',
   quitAction: 'Вийти',
   quitActionNote: 'Музику вимкнено, застосунок закрито',
+  cardPlaying: 'Зараз грає',
+  cardPaused: 'На паузі',
 };

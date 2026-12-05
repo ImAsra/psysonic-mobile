@@ -234,4 +234,6 @@ export const hu = {
   quitBackgroundNote: 'Az app bezárul, a zene szól tovább',
   quitAction: 'Kilépés',
   quitActionNote: 'Zene ki, app teljesen bezárva',
+  cardPlaying: 'Most szól',
+  cardPaused: 'Szüneteltetve',
 };

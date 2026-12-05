@@ -244,4 +244,6 @@ export const ru = {
   quitBackgroundNote: 'Приложение закроется, музыка продолжит играть',
   quitAction: 'Выйти',
   quitActionNote: 'Музыка выключена, приложение закрыто',
+  cardPlaying: 'Сейчас играет',
+  cardPaused: 'На паузе',
 };

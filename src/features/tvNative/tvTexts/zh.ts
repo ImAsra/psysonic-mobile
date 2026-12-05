@@ -229,4 +229,6 @@ export const zh = {
   quitBackgroundNote: '应用关闭，音乐继续播放',
   quitAction: '退出',
   quitActionNote: '停止音乐并完全关闭应用',
+  cardPlaying: '正在播放',
+  cardPaused: '已暂停',
 };

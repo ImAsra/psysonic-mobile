@@ -234,6 +234,8 @@ export const de = {
   quitBackgroundNote: 'Die App geht zu, die Musik läuft weiter',
   quitAction: 'Beenden',
   quitActionNote: 'Musik aus, App ganz zu',
+  cardPlaying: 'Läuft gerade',
+  cardPaused: 'Pausiert',
 };
 
 export type TvTextKey = keyof typeof de;

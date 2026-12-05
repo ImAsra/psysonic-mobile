@@ -585,8 +585,8 @@ private fun TvStart(
               coverArt = current.coverArt,
               // Like the continue cards (Frank, 05.12.2026): the list, its kind and how far in.
               title = nowSource?.name?.ifEmpty { null } ?: current.album.ifEmpty { current.title },
-              // A queue of several albums counts as a playlist (Frank, 05.12.2026).
-              subtitle = if (nowSource?.kind == "album") TvText.kindAlbum else TvText.kindPlaylist,
+              // The card of what plays says so (Frank, 05.12.2026); the icon tells album or playlist.
+              subtitle = if (player.playing) TvText.cardPlaying else TvText.cardPaused,
               kindIcon = if (nowSource?.kind == "album") TvIconPaths.Albums else TvIconPaths.Playlists,
               share = run {
                 val part = if (player.duration > 0) (player.position / player.duration).coerceIn(0.0, 1.0) else 0.0

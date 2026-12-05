@@ -239,4 +239,6 @@ export const ro = {
   quitBackgroundNote: 'Aplicația se închide, muzica merge mai departe',
   quitAction: 'Ieșire',
   quitActionNote: 'Muzica oprită, aplicația închisă complet',
+  cardPlaying: 'Se redă acum',
+  cardPaused: 'În pauză',
 };
