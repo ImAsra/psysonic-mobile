@@ -233,9 +233,15 @@ pub(crate) fn listen(app: &AppHandle) {
             answer_id: Option<u64>,
             played: bool,
         }
-        let Ok(outcome) = serde_json::from_str::<Played>(event.payload()) else { return };
+        let Ok(outcome) = serde_json::from_str::<Played>(event.payload()) else {
+            return;
+        };
         let Some(id) = outcome.answer_id else { return };
-        let code = if outcome.played { RESPONSE_SUCCESS } else { RESPONSE_FAILURE };
+        let code = if outcome.played {
+            RESPONSE_SUCCESS
+        } else {
+            RESPONSE_FAILURE
+        };
         let _ = played.run_on_main_thread(move || answer_waiting(Some(id), code));
     });
 

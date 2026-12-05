@@ -158,25 +158,26 @@ fn open_log_file(path: &std::path::Path) -> Option<LogFile> {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let file = std::fs::OpenOptions::new().create(true).append(true).open(path).ok()?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .ok()?;
     let len = file.metadata().map(|m| m.len()).unwrap_or(0);
     Some(LogFile { file, len })
 }
 
 fn write_log_file_line(line: &str) {
     let path = cli_log_channel_path();
-    let Ok(mut slot) = LOG_FILE.lock() else { return };
+    let Ok(mut slot) = LOG_FILE.lock() else {
+        return;
+    };
     write_line_rotating(&mut slot, &path, line, LOG_FILE_MAX_BYTES);
 }
 
 /// Appends `line` to the open `slot` (opened at `path` when empty), moving a file of `max`
 /// bytes or more to `<path>.1` first.
-fn write_line_rotating(
-    slot: &mut Option<LogFile>,
-    path: &std::path::Path,
-    line: &str,
-    max: u64,
-) {
+fn write_line_rotating(slot: &mut Option<LogFile>, path: &std::path::Path, line: &str, max: u64) {
     let path = path.to_path_buf();
     if slot.as_ref().is_some_and(|f| f.len >= max) {
         *slot = None;
@@ -184,7 +185,10 @@ fn write_line_rotating(
         old.push(".1");
         if std::fs::rename(&path, old).is_err() {
             // Held open elsewhere (Windows): start the file anew in place instead.
-            let _ = std::fs::OpenOptions::new().write(true).truncate(true).open(&path);
+            let _ = std::fs::OpenOptions::new()
+                .write(true)
+                .truncate(true)
+                .open(&path);
         }
     }
     if slot.is_none() {
@@ -344,7 +348,8 @@ mod rotation_tests {
 
     #[test]
     fn the_log_file_moves_aside_once_it_reaches_its_limit() {
-        let dir = std::env::temp_dir().join(format!("psysonic-log-rotation-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("psysonic-log-rotation-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("psysonic.log");
         let mut slot = None;
@@ -355,8 +360,14 @@ mod rotation_tests {
         drop(slot);
         let current = std::fs::read_to_string(&path).unwrap();
         let older = std::fs::read_to_string(dir.join("psysonic.log.1")).unwrap();
-        assert_eq!(current.lines().collect::<Vec<_>>(), ["line-005", "line-006", "line-007", "line-008", "line-009"]);
-        assert_eq!(older.lines().collect::<Vec<_>>(), ["line-000", "line-001", "line-002", "line-003", "line-004"]);
+        assert_eq!(
+            current.lines().collect::<Vec<_>>(),
+            ["line-005", "line-006", "line-007", "line-008", "line-009"]
+        );
+        assert_eq!(
+            older.lines().collect::<Vec<_>>(),
+            ["line-000", "line-001", "line-002", "line-003", "line-004"]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

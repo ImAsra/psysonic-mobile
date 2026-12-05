@@ -159,9 +159,10 @@ mod tests {
         use std::time::Duration;
         // 8 pieces 150 ms apart: 1.2 s in all, four times the read timeout.
         let url = dribbling_server(8, Duration::from_millis(150)).await;
-        let client = super::audio_http_client_builder_with("psysonic-test", Duration::from_millis(300))
-            .build()
-            .unwrap();
+        let client =
+            super::audio_http_client_builder_with("psysonic-test", Duration::from_millis(300))
+                .build()
+                .unwrap();
         let body = client.get(url).send().await.unwrap().bytes().await.unwrap();
         assert_eq!(body.len(), 8 * 4);
     }
@@ -170,9 +171,10 @@ mod tests {
     async fn a_stalled_body_still_fails() {
         use std::time::Duration;
         let url = dribbling_server(2, Duration::from_millis(900)).await;
-        let client = super::audio_http_client_builder_with("psysonic-test", Duration::from_millis(300))
-            .build()
-            .unwrap();
+        let client =
+            super::audio_http_client_builder_with("psysonic-test", Duration::from_millis(300))
+                .build()
+                .unwrap();
         let result = client.get(url).send().await.unwrap().bytes().await;
         assert!(result.is_err());
     }

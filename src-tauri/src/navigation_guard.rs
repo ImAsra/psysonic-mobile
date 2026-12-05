@@ -32,7 +32,10 @@ pub(crate) fn init<R: Runtime>() -> TauriPlugin<R> {
         .on_navigation(|_webview, url| {
             let allowed = is_app_url(url);
             if !allowed {
-                crate::app_eprintln!("[psysonic] navigation outside the app blocked: {}", url.scheme());
+                crate::app_eprintln!(
+                    "[psysonic] navigation outside the app blocked: {}",
+                    url.scheme()
+                );
             }
             allowed
         })

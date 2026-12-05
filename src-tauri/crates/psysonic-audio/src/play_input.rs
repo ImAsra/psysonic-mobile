@@ -314,8 +314,9 @@ async fn open_ranged_or_streaming_input(
         }
     }
 
-    let ranged_len = ranged_total_size
-        .and_then(|total| super::stream::ranged_ram_len(total, super::stream::RANGED_RAM_MAX_BYTES));
+    let ranged_len = ranged_total_size.and_then(|total| {
+        super::stream::ranged_ram_len(total, super::stream::RANGED_RAM_MAX_BYTES)
+    });
     if ranged_total_size.is_some() && ranged_len.is_none() {
         crate::app_eprintln!(
             "[stream] {} MB is too large for the RAM-backed ranged source; streaming instead",

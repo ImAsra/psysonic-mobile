@@ -82,8 +82,14 @@ mod tests {
         let mut burst = LossBurst::new();
         let t0 = Instant::now();
         assert_eq!(burst.on_loss(t0), LossAction::Reopen);
-        assert_eq!(burst.on_loss(t0 + Duration::from_millis(50)), LossAction::Joined);
-        assert_eq!(burst.on_loss(t0 + Duration::from_millis(250)), LossAction::Joined);
+        assert_eq!(
+            burst.on_loss(t0 + Duration::from_millis(50)),
+            LossAction::Joined
+        );
+        assert_eq!(
+            burst.on_loss(t0 + Duration::from_millis(250)),
+            LossAction::Joined
+        );
     }
 
     #[test]
@@ -93,7 +99,10 @@ mod tests {
         assert_eq!(burst.on_loss(t0), LossAction::Reopen);
         burst.reopen_started();
         // The second route change of the burst, well inside the shared 900 ms debounce.
-        assert_eq!(burst.on_loss(t0 + Duration::from_millis(600)), LossAction::Reopen);
+        assert_eq!(
+            burst.on_loss(t0 + Duration::from_millis(600)),
+            LossAction::Reopen
+        );
     }
 
     #[test]
@@ -101,13 +110,25 @@ mod tests {
         let mut burst = LossBurst::new();
         let t0 = Instant::now();
         for i in 0..GIVE_UP_AFTER {
-            assert_eq!(burst.on_loss(t0 + Duration::from_secs(i as u64)), LossAction::Reopen);
+            assert_eq!(
+                burst.on_loss(t0 + Duration::from_secs(i as u64)),
+                LossAction::Reopen
+            );
             burst.reopen_started();
         }
         let n = GIVE_UP_AFTER as u64;
         // The app is told once, not on every further loss.
-        assert_eq!(burst.on_loss(t0 + Duration::from_secs(n)), LossAction::GiveUp);
-        assert_eq!(burst.on_loss(t0 + Duration::from_secs(n + 1)), LossAction::StillGivenUp);
-        assert_eq!(burst.on_loss(t0 + GIVE_UP_WINDOW + Duration::from_secs(1)), LossAction::Reopen);
+        assert_eq!(
+            burst.on_loss(t0 + Duration::from_secs(n)),
+            LossAction::GiveUp
+        );
+        assert_eq!(
+            burst.on_loss(t0 + Duration::from_secs(n + 1)),
+            LossAction::StillGivenUp
+        );
+        assert_eq!(
+            burst.on_loss(t0 + GIVE_UP_WINDOW + Duration::from_secs(1)),
+            LossAction::Reopen
+        );
     }
 }

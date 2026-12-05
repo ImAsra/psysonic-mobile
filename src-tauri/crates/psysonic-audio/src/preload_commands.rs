@@ -300,7 +300,10 @@ pub async fn audio_preload(
     // not preloaded, the track streams when it starts.
     let max = super::stream::PRELOAD_RAM_MAX_BYTES;
     if response.content_length().is_some_and(|n| n > max) {
-        crate::app_eprintln!("[preload] skipped: next track is larger than {} MB", max / (1024 * 1024));
+        crate::app_eprintln!(
+            "[preload] skipped: next track is larger than {} MB",
+            max / (1024 * 1024)
+        );
         emit_preload_cancelled(&app, url, track_id_for_events);
         return Ok(());
     }
@@ -317,7 +320,10 @@ pub async fn audio_preload(
             return Ok(());
         }
         if data.len() as u64 + chunk.len() as u64 > max {
-            crate::app_eprintln!("[preload] stopped: next track passed {} MB", max / (1024 * 1024));
+            crate::app_eprintln!(
+                "[preload] stopped: next track passed {} MB",
+                max / (1024 * 1024)
+            );
             emit_preload_cancelled(&app, url, track_id_for_events);
             return Ok(());
         }

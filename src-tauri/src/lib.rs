@@ -12,11 +12,11 @@ mod gallery;
 #[cfg(target_os = "ios")]
 mod ios;
 mod lib_commands;
-mod navigation_guard;
 pub(crate) mod library_analysis_backfill;
 mod library_identity_maintenance;
 #[cfg(target_os = "linux")]
 mod linux_desktop_entry;
+mod navigation_guard;
 mod startup;
 pub mod theme_animation;
 pub(crate) mod theme_import;
@@ -1055,7 +1055,8 @@ fn restore_main_window(app: &tauri::AppHandle) {
     let Some(config) = app.config().app.windows.first().cloned() else {
         return;
     };
-    match tauri::WebviewWindowBuilder::from_config(app, &config).and_then(|builder| builder.build()) {
+    match tauri::WebviewWindowBuilder::from_config(app, &config).and_then(|builder| builder.build())
+    {
         Ok(_) => crate::app_eprintln!("[ios] main window restored for a new scene"),
         Err(error) => crate::app_eprintln!("[ios] main window could not be restored: {error}"),
     }

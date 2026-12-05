@@ -149,9 +149,15 @@ fn offloaded_streaming_source_plays_to_the_end() {
     let mut delivered = 0usize;
     while built.source.next().is_some() {
         delivered += 1;
-        assert!(started.elapsed() < Duration::from_secs(10), "source never ended");
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "source never ended"
+        );
     }
-    assert!(delivered >= expected, "delivered {delivered} of {expected} samples");
+    assert!(
+        delivered >= expected,
+        "delivered {delivered} of {expected} samples"
+    );
 }
 
 #[test]

@@ -69,7 +69,9 @@ pub(crate) fn prepare_playback() {
     let result = unsafe {
         let session = AVAudioSession::sharedInstance();
         match AVAudioSessionCategoryPlayback {
-            Some(category) => session.setCategory_error(category).map_err(|e| format!("{e:?}")),
+            Some(category) => session
+                .setCategory_error(category)
+                .map_err(|e| format!("{e:?}")),
             None => Err("playback category unavailable".to_string()),
         }
     };
