@@ -64,6 +64,18 @@ describe('tvServers', () => {
     expect(mocks.purge).toHaveBeenCalledWith(serverIndexKeyForProfile(backup as never));
   });
 
+  it('a failed index removal logs the kind of error, never its text', async () => {
+    const log = vi.fn();
+    (window as unknown as { PsysonicTvNative?: unknown }).PsysonicTvNative = { log };
+    mocks.purge.mockRejectedValueOnce(new TypeError('index of https://backup.example?u=u&t=secret is locked'));
+    await tvServerRemove({ serverId: 'b' });
+    await vi.waitFor(() => expect(log).toHaveBeenCalled());
+    const line = String(log.mock.calls[0][0]);
+    expect(line).toMatch(/server index removal failed after \d+ ms: TypeError$/);
+    expect(line).not.toContain('backup.example');
+    delete (window as unknown as { PsysonicTvNative?: unknown }).PsysonicTvNative;
+  });
+
   it('removing the active server hands over to the next one first', async () => {
     expect(await tvServerRemove({ serverId: 'a' })).toEqual({ ok: true, switchedTo: 'b' });
     const auth = useAuthStore.getState();

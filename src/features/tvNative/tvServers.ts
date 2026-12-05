@@ -52,7 +52,8 @@ function dropIndex(indexKey: string) {
   const log = (line: string) => window.PsysonicTvNative?.log?.(line);
   void libraryDeleteServerData(indexKey).then(
     () => log(`server index removed after ${Date.now() - started} ms`),
-    (err: unknown) => log(`server index removal failed after ${Date.now() - started} ms: ${String(err)}`),
+    // The kind of error only: its text can carry the server's address.
+    (err: unknown) => log(`server index removal failed after ${Date.now() - started} ms: ${err instanceof Error ? err.name : typeof err}`),
   );
 }
 
