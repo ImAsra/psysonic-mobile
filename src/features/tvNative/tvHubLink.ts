@@ -383,7 +383,8 @@ export function installTvHubLink(): () => void {
           case 'devices':
             setRuntime({ devices: readHubDevices(m.devices) });
             playOnDevices = readPlayOnDevices(m.devices);
-            if (transfer && !transfer.failed && playOnDevices.some(d => d.id === transfer?.to && d.active)) endTransfer();
+            // The target plays: done, also after a timeout (a slow device took over after all).
+            if (transfer && playOnDevices.some(d => d.id === transfer?.to && d.active)) endTransfer();
             else playOnChanged();
             break;
           case 'transfer-failed':

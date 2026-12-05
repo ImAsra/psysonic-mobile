@@ -233,6 +233,26 @@ describe('tvHubLink', () => {
     expect(tvHubPlayOn().transfer).toEqual({ to: 'tv-1', failed: 'server_mismatch' });
   });
 
+  it('a handover that arrives after its timeout no longer shows as failed', async () => {
+    vi.useFakeTimers();
+    try {
+      stop = installTvHubLink();
+      const sock = FakeSocket.last!;
+      sock.open();
+      await vi.advanceTimersByTimeAsync(0);
+      sock.receive({ t: 'welcome', devices: [{ id: 'tv-1', name: 'TV', kind: 'tv', active: true }, { id: 'desk-1', name: 'PC', kind: 'desktop', active: false }] });
+      tvHubTransfer({ to: 'desk-1' });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(tvHubPlayOn().transfer).toEqual({ to: 'desk-1', failed: 'timeout' });
+      // The PC took over after all.
+      sock.receive({ t: 'devices', devices: [{ id: 'tv-1', name: 'TV', kind: 'tv', active: false }, { id: 'desk-1', name: 'PC', kind: 'desktop', active: true }] });
+      expect(tvHubPlayOn().transfer).toBeNull();
+      expect(tvHubPlayOn().activeName).toBe('PC');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not connect without a sign-in', () => {
     FakeSocket.last = null;
     useHubStore.setState({ enabled: false, token: '' });
