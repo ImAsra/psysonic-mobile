@@ -236,4 +236,5 @@ export const en = {
   quitActionNote: 'Music off, app fully closed',
   cardPlaying: 'Now playing',
   cardPaused: 'Paused',
+  playFailed: "Couldn't play this song",
 };

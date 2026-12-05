@@ -236,4 +236,5 @@ export const nb = {
   quitActionNote: 'Musikk av, appen helt lukket',
   cardPlaying: 'Spilles nå',
   cardPaused: 'Satt på pause',
+  playFailed: 'Kunne ikke spille av sangen',
 };

@@ -236,4 +236,5 @@ export const nl = {
   quitActionNote: 'Muziek uit, app helemaal dicht',
   cardPlaying: 'Speelt nu',
   cardPaused: 'Gepauzeerd',
+  playFailed: 'Dit nummer kon niet worden afgespeeld',
 };

@@ -236,4 +236,5 @@ export const fr = {
   quitActionNote: 'Musique coupée, app entièrement fermée',
   cardPlaying: 'En cours de lecture',
   cardPaused: 'En pause',
+  playFailed: 'Impossible de lire ce titre',
 };

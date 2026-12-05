@@ -236,6 +236,7 @@ export const de = {
   quitActionNote: 'Musik aus, App ganz zu',
   cardPlaying: 'Läuft gerade',
   cardPaused: 'Pausiert',
+  playFailed: 'Titel konnte nicht abgespielt werden',
 };
 
 export type TvTextKey = keyof typeof de;

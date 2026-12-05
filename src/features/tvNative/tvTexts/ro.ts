@@ -241,4 +241,5 @@ export const ro = {
   quitActionNote: 'Muzica oprită, aplicația închisă complet',
   cardPlaying: 'Se redă acum',
   cardPaused: 'În pauză',
+  playFailed: 'Melodia nu a putut fi redată',
 };

@@ -236,4 +236,5 @@ export const hu = {
   quitActionNote: 'Zene ki, app teljesen bezárva',
   cardPlaying: 'Most szól',
   cardPaused: 'Szüneteltetve',
+  playFailed: 'A dal nem játszható le',
 };

@@ -22,6 +22,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -367,6 +368,8 @@ fun TvHome(web: TvWeb, server: TvServer) {
         }
       },
     )
+    // A song that could not be played says so (the phone shows a toast); the queue moves on.
+    if (player.error != null) TvPlayFailed(player.current?.title)
     // On top of everything, rail included: the sign-in form for another server.
     if (addingServer) {
       BackHandler { addingServer = false }
@@ -894,5 +897,26 @@ private fun TvCenteredNote(text: String) {
   LaunchedEffect(Unit) { focusWhenReady(focus) }
   Box(Modifier.fillMaxSize().focusRequester(focus).focusable(), contentAlignment = Alignment.Center) {
     Text(text, fontSize = 18.sp, color = TvColors.Subtext, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+  }
+}
+
+/** Bottom notice for a song that failed; never takes focus, read out by screen readers. */
+@Composable
+private fun TvPlayFailed(title: String?) {
+  Box(Modifier.fillMaxSize().padding(bottom = 28.dp), contentAlignment = Alignment.BottomCenter) {
+    Row(
+      Modifier
+        .clip(RoundedCornerShape(12.dp))
+        .background(TvColors.Mantle)
+        .border(2.dp, TvColors.Red, RoundedCornerShape(12.dp))
+        .padding(horizontal = 18.dp, vertical = 10.dp)
+        .semantics { liveRegion = LiveRegionMode.Polite },
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(TvText.playFailed, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
+      if (!title.isNullOrBlank()) {
+        Text(" · $title", fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = TvColors.Subtext)
+      }
+    }
   }
 }

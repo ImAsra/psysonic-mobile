@@ -1,0 +1,35 @@
+package dev.psysonic.player
+
+/**
+ * Android TV build only: the queue's decisions, free of Android and Compose objects so the
+ * unit tests (`src-tauri/android/tv/test`) run them on the JVM.
+ */
+object TvRules {
+
+  /** Songs in a row that may fail before the queue stops (a dead network fails them all). */
+  const val MAX_FAILURES_IN_ROW = 3
+
+  /** How long a failed song's notice stays before the next song starts (as on the phone). */
+  const val SKIP_AFTER_FAILURE_MS = 1500L
+
+  enum class AfterFailure { SkipToNext, Stop }
+
+  /**
+   * A song could not be played: like the phone, the queue moves on to the next one, unless
+   * this was its last song or several failed one after another.
+   */
+  fun afterFailure(failuresInRow: Int, hasNext: Boolean): AfterFailure =
+    if (hasNext && failuresInRow < MAX_FAILURES_IN_ROW) AfterFailure.SkipToNext else AfterFailure.Stop
+
+  enum class Toggle { Pause, Resume, Restart }
+
+  /**
+   * Play/Pause. The engine holds nothing to resume after a failed song or for a queue taken
+   * from the server ([needsStart]): Play then starts the song anew at its position.
+   */
+  fun toggle(playing: Boolean, needsStart: Boolean): Toggle = when {
+    playing -> Toggle.Pause
+    needsStart -> Toggle.Restart
+    else -> Toggle.Resume
+  }
+}

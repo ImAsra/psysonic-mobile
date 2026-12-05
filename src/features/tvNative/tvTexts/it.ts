@@ -236,4 +236,5 @@ export const it = {
   quitActionNote: 'Musica spenta, app chiusa del tutto',
   cardPlaying: 'In riproduzione',
   cardPaused: 'In pausa',
+  playFailed: 'Impossibile riprodurre il brano',
 };

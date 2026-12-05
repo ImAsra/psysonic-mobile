@@ -236,4 +236,5 @@ export const el = {
   quitActionNote: 'Μουσική εκτός, εφαρμογή κλειστή',
   cardPlaying: 'Παίζει τώρα',
   cardPaused: 'Σε παύση',
+  playFailed: 'Δεν ήταν δυνατή η αναπαραγωγή του τραγουδιού',
 };

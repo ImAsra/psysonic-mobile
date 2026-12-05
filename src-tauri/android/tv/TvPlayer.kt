@@ -78,6 +78,12 @@ object TvPlayer {
   @Volatile private var qualified = false
   /** The queue came from the server and the engine has not loaded it yet: Play starts it there. */
   @Volatile private var prepared = false
+  /** The current song failed: the engine holds nothing, Play starts it anew. */
+  @Volatile private var failed = false
+  /** Songs that failed one after another (reset once one plays). */
+  @Volatile private var failuresInRow = 0
+  /** The next song after a failed one, started once the notice was seen. */
+  private var skipJob: Job? = null
   private var syncJob: Job? = null
   private var lastResumeWrite = 0L
   private var lastSync = 0L
@@ -131,6 +137,7 @@ object TvPlayer {
   private fun onEvent(e: JSONObject) {
     when (e.optString("event")) {
       "audio:playing" -> _state.update { s ->
+        failuresInRow = 0
         val d = e.optDouble("payload", 0.0)
         s.copy(playing = true, error = null, duration = if (d > 0) d else s.duration)
       }
@@ -175,7 +182,29 @@ object TvPlayer {
           syncSoon()
         }
       }
-      "audio:error" -> _state.update { it.copy(playing = false, error = e.opt("payload")?.toString()) }
+      "audio:error" -> onFailure(e.opt("payload")?.toString())
+    }
+  }
+
+  /**
+   * The song could not be played (not loadable, the network gone). As on the phone: the
+   * failure shows, and after a moment the next song starts; several in a row stop the queue.
+   * The engine's text can carry URLs with credentials, so it is kept but never logged.
+   */
+  private fun onFailure(detail: String?) {
+    failed = true
+    failuresInRow++
+    val s = _state.value
+    _state.update { it.copy(playing = false, buffering = false, error = detail ?: "") }
+    val step = TvRules.afterFailure(failuresInRow, hasNext = s.index + 1 < s.queue.size)
+    android.util.Log.w("PsysonicTv", "song ${s.index + 1}/${s.queue.size} failed ($failuresInRow in a row): $step")
+    skipJob?.cancel()
+    if (step != TvRules.AfterFailure.SkipToNext) return
+    val index = s.index
+    skipJob = scope.launch {
+      delay(TvRules.SKIP_AFTER_FAILURE_MS)
+      // Moved on meanwhile (another song picked): nothing to skip.
+      if (failed && _state.value.index == index) playAt(index + 1, manual = false)
     }
   }
 
@@ -342,6 +371,8 @@ object TvPlayer {
     val server = server ?: return
     val song = _state.value.queue.getOrNull(index) ?: return
     prepared = false
+    failed = false
+    skipJob?.cancel()
     beforePlay?.invoke()
     chained = -1
     plan = null
@@ -349,7 +380,7 @@ object TvPlayer {
     triggered = -1
     preloaded = -1
     setSuppress(false)
-    _state.update { it.copy(index = index, position = startSecs, duration = song.duration, buffering = true) }
+    _state.update { it.copy(index = index, position = startSecs, duration = song.duration, buffering = true, error = null) }
     val args = withAnalysis(withGain(JSONObject(), index), index)
       .put("url", TvHotCache.urlFor(server.forItem(song.serverId), song))
       .put("duration", song.duration)
@@ -362,7 +393,7 @@ object TvPlayer {
     }
     scope.launch {
       runCatching { TvCore.call("play", args) }
-        .onFailure { err -> _state.update { it.copy(playing = false, error = err.message) } }
+        .onFailure { err -> if (_state.value.index == index) onFailure(err.message) }
     }
     writeResumePoint()
     syncSoon()
@@ -534,8 +565,10 @@ object TvPlayer {
   fun toggle() {
     val s = _state.value
     if (s.current == null) return
-    // A queue taken from the server: the engine has nothing yet, so start it at its position.
-    if (prepared) {
+    // A queue taken from the server, or a song that failed: the engine has nothing to
+    // resume, so the song starts anew at its position.
+    val action = TvRules.toggle(s.playing, needsStart = prepared || failed)
+    if (action == TvRules.Toggle.Restart) {
       playAt(s.index, startSecs = s.position)
       return
     }
@@ -543,6 +576,8 @@ object TvPlayer {
     scope.launch {
       runCatching { TvCore.call(if (s.playing) "pause" else "resume", JSONObject()) }
         .onSuccess { _state.update { it.copy(playing = !s.playing) } }
+        // Nothing left to resume (the output was released): start the song there instead.
+        .onFailure { if (!s.playing && _state.value.index == s.index) playAt(s.index, startSecs = _state.value.position) }
     }
     if (s.playing) writeResumePoint()
     syncSoon()

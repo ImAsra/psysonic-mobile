@@ -236,4 +236,5 @@ export const bg = {
   quitActionNote: 'Музиката спира, приложението се затваря',
   cardPlaying: 'Звучи в момента',
   cardPaused: 'На пауза',
+  playFailed: 'Песента не може да бъде възпроизведена',
 };

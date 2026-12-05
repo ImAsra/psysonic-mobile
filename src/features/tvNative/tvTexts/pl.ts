@@ -246,4 +246,5 @@ export const pl = {
   quitActionNote: 'Muzyka wyłączona, aplikacja zamknięta',
   cardPlaying: 'Teraz gra',
   cardPaused: 'Wstrzymano',
+  playFailed: 'Nie udało się odtworzyć utworu',
 };

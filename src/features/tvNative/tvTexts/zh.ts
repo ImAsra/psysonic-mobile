@@ -231,4 +231,5 @@ export const zh = {
   quitActionNote: '停止音乐并完全关闭应用',
   cardPlaying: '正在播放',
   cardPaused: '已暂停',
+  playFailed: '无法播放这首歌曲',
 };

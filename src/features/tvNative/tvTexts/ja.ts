@@ -231,4 +231,5 @@ export const ja = {
   quitActionNote: '音楽を止めてアプリを完全に閉じる',
   cardPlaying: '再生中',
   cardPaused: '一時停止中',
+  playFailed: 'この曲を再生できませんでした',
 };

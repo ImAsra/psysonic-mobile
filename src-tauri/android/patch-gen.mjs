@@ -87,6 +87,18 @@ for (const entry of readdirSync(packageDir, { withFileTypes: true })) {
   }
 }
 
+// ── JVM unit tests (`./gradlew :app:testUniversalReleaseUnitTest`): every `*.kt` in ./test,
+// and in a TV build ./tv/test. The template brings none of its own, so the folder is ours.
+const testTarget = join(appDir, 'src', 'test', 'java', 'dev', 'psysonic', 'player');
+rmSync(testTarget, { recursive: true, force: true });
+for (const testSource of [join(here, 'test'), ...(TV_BUILD ? [join(here, 'tv', 'test')] : [])]) {
+  if (!existsSync(testSource)) continue;
+  mkdirSync(testTarget, { recursive: true });
+  for (const file of readdirSync(testSource).filter(f => f.endsWith('.kt'))) {
+    copyFileSync(join(testSource, file), join(testTarget, file));
+  }
+}
+
 // ── Resources: everything under ./res (drawables, xml) into the app's res/. The template has
 // files of its own there, so what came from here is listed, and only that list is cleaned up.
 const resSource = join(here, 'res');

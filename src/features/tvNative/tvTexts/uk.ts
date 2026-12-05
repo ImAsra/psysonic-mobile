@@ -246,4 +246,5 @@ export const uk = {
   quitActionNote: 'Музику вимкнено, застосунок закрито',
   cardPlaying: 'Зараз грає',
   cardPaused: 'На паузі',
+  playFailed: 'Не вдалося відтворити трек',
 };

@@ -246,4 +246,5 @@ export const ru = {
   quitActionNote: 'Музыка выключена, приложение закрыто',
   cardPlaying: 'Сейчас играет',
   cardPaused: 'На паузе',
+  playFailed: 'Не удалось воспроизвести трек',
 };
