@@ -288,6 +288,9 @@ fn scoped_resync_sweep_preserves_other_library_and_refreshes_derived_rows() {
     crate::identity::rebuild_cluster_keys(&store, None).unwrap();
 
     assert_eq!(repo.sweep_resync_orphans("s1", "lib-a", 2).unwrap(), 1);
+    // Identity keys of retired tracks go in the next identity catch-up, as on the
+    // tombstone path; the sweep itself only records the invalidation.
+    crate::identity::ensure_cluster_keys_built(&store, "s1").unwrap();
 
     let (a_deleted, b_deleted, projection_a, projection_b, identity_a, identity_b): (
         i64,
@@ -446,4 +449,48 @@ fn resync_does_not_clobber_library_id_when_incoming_is_empty() {
     moved.library_id = Some("2".into());
     repo.upsert_batch(&[moved]).unwrap();
     assert_eq!(read(&store).as_deref(), Some("2"));
+}
+
+/// The sweep lists orphans on a read snapshot; a row re-stamped before its chunk is
+/// written stays live.
+#[test]
+fn sweep_skips_rows_restamped_after_listing() {
+    let store = LibraryStore::open_in_memory();
+    let repo = TrackRepository::new(&store);
+    repo.upsert_batch_initial_ingest_timed(&[row("s1", "a", "A"), row("s1", "b", "B")], Some(1))
+        .unwrap();
+    repo.upsert_batch_initial_ingest_timed(&[row("s1", "a", "A")], Some(2))
+        .unwrap();
+    assert_eq!(
+        repo.retire_resync_orphans("s1", "", 2, &["a".to_string(), "b".to_string()])
+            .unwrap(),
+        1
+    );
+    let deleted: Vec<(String, i64)> = store
+        .with_read_conn(|c| {
+            let mut st = c.prepare("SELECT id, deleted FROM track ORDER BY id")?;
+            let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect();
+            v
+        })
+        .unwrap();
+    assert_eq!(deleted, vec![("a".to_string(), 0), ("b".to_string(), 1)]);
+}
+
+#[test]
+fn composer_projection_has_a_composer_lookup_index() {
+    let store = LibraryStore::open_in_memory();
+    let plan: String = store
+        .with_read_conn(|c| {
+            c.query_row(
+                "EXPLAIN QUERY PLAN SELECT composer_name FROM composer_album_projection \
+                 WHERE server_id = 's1' AND composer_id = 'c1'",
+                [],
+                |r| r.get(3),
+            )
+        })
+        .unwrap();
+    assert!(
+        plan.contains("idx_composer_album_projection_composer"),
+        "{plan}"
+    );
 }

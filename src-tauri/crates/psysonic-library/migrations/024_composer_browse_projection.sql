@@ -21,3 +21,8 @@ CREATE INDEX IF NOT EXISTS idx_composer_album_projection_identity
 
 CREATE INDEX IF NOT EXISTS idx_composer_album_projection_album
   ON composer_album_projection(server_id, library_id, album_id);
+
+-- `reconcile_composer_metadata` looks composers up across libraries; without this every
+-- lookup read all projection rows of the server.
+CREATE INDEX IF NOT EXISTS idx_composer_album_projection_composer
+  ON composer_album_projection(server_id, composer_id);

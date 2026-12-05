@@ -33,35 +33,6 @@ pub(crate) fn mark_cluster_keys_dirty<'a>(
     super::invalidation::record_servers(tx, server_ids)
 }
 
-pub(crate) fn prune_cluster_keys_for_scope(
-    tx: &Transaction<'_>,
-    server_id: &str,
-    library_scope: &str,
-) -> rusqlite::Result<()> {
-    if library_scope.is_empty() {
-        tx.execute(
-            "DELETE FROM cluster.track_cluster_key \
-             WHERE server_id = ?1 AND NOT EXISTS ( \
-               SELECT 1 FROM track t \
-               WHERE t.server_id = ?1 AND t.id = cluster.track_cluster_key.track_id \
-                 AND t.deleted = 0 \
-             )",
-            params![server_id],
-        )?;
-    } else {
-        tx.execute(
-            "DELETE FROM cluster.track_cluster_key \
-             WHERE server_id = ?1 AND library_id = ?2 AND NOT EXISTS ( \
-               SELECT 1 FROM track t \
-               WHERE t.server_id = ?1 AND t.id = cluster.track_cluster_key.track_id \
-                 AND t.library_id = ?2 AND t.deleted = 0 \
-             )",
-            params![server_id, library_scope],
-        )?;
-    }
-    Ok(())
-}
-
 /// Live tracks of some albums (`?` = server, `{albums}` = the album id placeholders).
 /// Tagging only touches live tracks; `deleted = 0` keeps the lookup on the partial album
 /// index instead of a scan over every track of the server.

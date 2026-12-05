@@ -103,10 +103,26 @@ pub fn replace_track_label_rows(
     library_id: Option<&str>,
     labels: &[String],
 ) -> rusqlite::Result<()> {
-    tx.execute(
-        "DELETE FROM track_label WHERE server_id = ?1 AND track_id = ?2",
-        params![server_id, track_id],
-    )?;
+    let keyed: Vec<String> = labels
+        .iter()
+        .map(|label| format!("{label}\u{1f}{}", label_key(label)))
+        .collect();
+    if crate::genre_tags::track_tag_rows_unchanged(
+        tx,
+        (
+            "track_label",
+            "label || char(31) || COALESCE(label_key, '')",
+        ),
+        server_id,
+        track_id,
+        album_id,
+        library_id,
+        &keyed,
+    )? {
+        return Ok(());
+    }
+    tx.prepare_cached("DELETE FROM track_label WHERE server_id = ?1 AND track_id = ?2")?
+        .execute(params![server_id, track_id])?;
     if labels.is_empty() {
         return Ok(());
     }

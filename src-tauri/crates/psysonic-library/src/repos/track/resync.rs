@@ -204,95 +204,94 @@ impl TrackRepository<'_> {
     }
 
     /// IS-7 — soft-delete live rows not re-stamped during the active resync.
+    ///
+    /// The orphans are listed on the read connection, then retired in chunks of
+    /// [`SWEEP_CHUNK`] tracks, each in its own short write. Every chunk takes the
+    /// incremental tombstone path: tag rows, album projections and identity keys of
+    /// the touched albums only. One transaction over the whole server rebuilt every
+    /// projection of the scope and held the write lock for about a minute on phones
+    /// after a large retag.
     pub fn sweep_resync_orphans(
         &self,
         server_id: &str,
         library_scope: &str,
         resync_gen: i64,
     ) -> Result<u32, String> {
-        let now = now_unix_ms();
-        let changed = self
-            .store
-            .with_conn_mut("track.sweep_resync_orphans", |c| {
-                let tx = c.transaction()?;
-                let changed = if library_scope.is_empty() {
-                    tx.execute(
-                        "DELETE FROM track_genre \
-                     WHERE server_id = ?1 AND track_id IN ( \
-                       SELECT id FROM track \
-                       WHERE server_id = ?1 AND deleted = 0 \
-                         AND COALESCE(resync_gen, 0) != ?2 \
-                     )",
-                        params![server_id, resync_gen],
-                    )?;
-                    tx.execute(
-                        "DELETE FROM track_mood \
-                        WHERE server_id = ?1 AND track_id IN ( \
-                        SELECT id FROM track \
-                        WHERE server_id = ?1 AND deleted = 0 \
-                            AND COALESCE(resync_gen, 0) != ?2 \
-                        )",
-                        params![server_id, resync_gen],
-                    )?;
-                    tx.execute(
-                        "DELETE FROM track_label \
-                        WHERE server_id = ?1 AND track_id IN ( \
-                        SELECT id FROM track \
-                        WHERE server_id = ?1 AND deleted = 0 \
-                            AND COALESCE(resync_gen, 0) != ?2 \
-                        )",
-                        params![server_id, resync_gen],
-                    )?;
-                    tx.execute(
-                        "UPDATE track SET deleted = 1, synced_at = ?3 \
-                     WHERE server_id = ?1 AND deleted = 0 \
+        let orphans: Vec<String> = self.store.with_read_conn(|c| {
+            let (sql, scoped) = if library_scope.is_empty() {
+                (
+                    "SELECT id FROM track \
+                     WHERE server_id = ?1 AND deleted = 0 AND COALESCE(resync_gen, 0) != ?2",
+                    false,
+                )
+            } else {
+                (
+                    "SELECT id FROM track \
+                     WHERE server_id = ?1 AND library_id = ?3 AND deleted = 0 \
                        AND COALESCE(resync_gen, 0) != ?2",
-                        params![server_id, resync_gen, now],
-                    )?
+                    true,
+                )
+            };
+            let mut statement = c.prepare(sql)?;
+            if scoped {
+                statement
+                    .query_map(params![server_id, resync_gen, library_scope], |r| r.get(0))?
+                    .collect()
+            } else {
+                statement
+                    .query_map(params![server_id, resync_gen], |r| r.get(0))?
+                    .collect()
+            }
+        })?;
+        let mut retired = 0u32;
+        for chunk in orphans.chunks(SWEEP_CHUNK) {
+            retired += self.retire_resync_orphans(server_id, library_scope, resync_gen, chunk)?;
+        }
+        Ok(retired)
+    }
+
+    /// One sweep chunk. The ids come from a read snapshot, so the write keeps only
+    /// rows that are still live, in scope and not stamped with `resync_gen`.
+    pub(super) fn retire_resync_orphans(
+        &self,
+        server_id: &str,
+        library_scope: &str,
+        resync_gen: i64,
+        candidates: &[String],
+    ) -> Result<u32, String> {
+        let now = now_unix_ms();
+        self.store
+            .with_conn_mut("track.sweep_resync_orphans", |conn| {
+                let tx = conn.transaction()?;
+                let placeholders = (0..candidates.len())
+                    .map(|_| "?")
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let mut values = vec![
+                    Value::Text(server_id.to_string()),
+                    Value::Integer(resync_gen),
+                ];
+                values.extend(candidates.iter().cloned().map(Value::Text));
+                let scope_sql = if library_scope.is_empty() {
+                    ""
                 } else {
-                    tx.execute(
-                        "DELETE FROM track_genre \
-                     WHERE server_id = ?1 AND track_id IN ( \
-                       SELECT id FROM track \
-                       WHERE server_id = ?1 AND library_id = ?2 AND deleted = 0 \
-                         AND COALESCE(resync_gen, 0) != ?3 \
-                     )",
-                        params![server_id, library_scope, resync_gen],
-                    )?;
-                    tx.execute(
-                        "DELETE FROM track_mood \
-                        WHERE server_id = ?1 AND track_id IN ( \
-                        SELECT id FROM track \
-                        WHERE server_id = ?1 AND library_id = ?2 AND deleted = 0 \
-                            AND COALESCE(resync_gen, 0) != ?3 \
-                        )",
-                        params![server_id, library_scope, resync_gen],
-                    )?;
-                    tx.execute(
-                        "DELETE FROM track_label \
-                        WHERE server_id = ?1 AND track_id IN ( \
-                        SELECT id FROM track \
-                        WHERE server_id = ?1 AND library_id = ?2 AND deleted = 0 \
-                            AND COALESCE(resync_gen, 0) != ?3 \
-                        )",
-                        params![server_id, library_scope, resync_gen],
-                    )?;
-                    tx.execute(
-                        "UPDATE track SET deleted = 1, synced_at = ?4 \
-                     WHERE server_id = ?1 AND library_id = ?2 AND deleted = 0 \
-                       AND COALESCE(resync_gen, 0) != ?3",
-                        params![server_id, library_scope, resync_gen, now],
-                    )?
+                    values.push(Value::Text(library_scope.to_string()));
+                    " AND library_id = ?"
                 };
-                if changed > 0 {
-                    crate::browse_projection::rebuild_scope(&tx, server_id, library_scope)?;
-                    crate::identity::prune_cluster_keys_for_scope(&tx, server_id, library_scope)?;
-                    crate::identity::mark_cluster_keys_dirty(&tx, [server_id])?;
-                }
+                let orphans: Vec<String> = {
+                    let mut statement = tx.prepare(&format!(
+                        "SELECT id FROM track WHERE server_id = ? AND deleted = 0 \
+                           AND COALESCE(resync_gen, 0) != ? AND id IN ({placeholders}){scope_sql}"
+                    ))?;
+                    let rows = statement
+                        .query_map(params_from_iter(values.iter()), |r| r.get(0))?
+                        .collect::<rusqlite::Result<_>>()?;
+                    rows
+                };
+                let retired = retire_tracks(&tx, server_id, library_scope, &orphans, now)?;
                 tx.commit()?;
-                Ok(changed)
-            })?;
-        Ok(changed as u32)
+                Ok(retired)
+            })
     }
 
     /// Apply one tombstone probe batch atomically, then refresh derived state
@@ -311,23 +310,11 @@ impl TrackRepository<'_> {
         self.store
             .with_conn_mut("track.apply_tombstone_results", |conn| {
                 let tx = conn.transaction()?;
-                let affected = crate::browse_projection::collect_album_scopes_for_track_ids(
-                    &tx,
-                    server_id,
-                    deleted_ids,
-                )?;
                 let alive_sql = if library_scope.is_empty() {
                     "UPDATE track SET synced_at = ?3 \
                  WHERE server_id = ?1 AND id = ?2 AND deleted = 0"
                 } else {
                     "UPDATE track SET synced_at = ?3 \
-                 WHERE server_id = ?1 AND id = ?2 AND library_id = ?4 AND deleted = 0"
-                };
-                let deleted_sql = if library_scope.is_empty() {
-                    "UPDATE track SET deleted = 1, synced_at = ?3 \
-                 WHERE server_id = ?1 AND id = ?2 AND deleted = 0"
-                } else {
-                    "UPDATE track SET deleted = 1, synced_at = ?3 \
                  WHERE server_id = ?1 AND id = ?2 AND library_id = ?4 AND deleted = 0"
                 };
                 for track_id in alive_ids {
@@ -337,39 +324,69 @@ impl TrackRepository<'_> {
                         tx.execute(alive_sql, params![server_id, track_id, now, library_scope])?;
                     }
                 }
-                for track_id in deleted_ids {
-                    if library_scope.is_empty() {
-                        tx.execute(deleted_sql, params![server_id, track_id, now])?;
-                    } else {
-                        tx.execute(
-                            deleted_sql,
-                            params![server_id, track_id, now, library_scope],
-                        )?;
-                    }
-                    tx.execute(
-                        "DELETE FROM track_genre WHERE server_id = ?1 AND track_id = ?2",
-                        params![server_id, track_id],
-                    )?;
-                    tx.execute(
-                        "DELETE FROM track_mood WHERE server_id = ?1 AND track_id = ?2",
-                        params![server_id, track_id],
-                    )?;
-                    tx.execute(
-                        "DELETE FROM track_label WHERE server_id = ?1 AND track_id = ?2",
-                        params![server_id, track_id],
-                    )?;
-                }
-                crate::identity::record_tracks(
-                    &tx,
-                    deleted_ids
-                        .iter()
-                        .map(|track_id| (server_id, track_id.as_str())),
-                )?;
-                crate::identity::record_album_scopes(&tx, &affected)?;
-                crate::browse_projection::refresh_album_scopes(&tx, affected)?;
+                retire_tracks(&tx, server_id, library_scope, deleted_ids, now)?;
                 tx.commit()
             })
     }
+}
+
+/// Tracks one sweep chunk or tombstone batch retires at most; one write per chunk.
+const SWEEP_CHUNK: usize = 1_000;
+
+/// Soft-deletes `track_ids`, drops their tag rows and refreshes the projections and
+/// identity keys of the albums they belonged to. Returns how many rows were retired.
+fn retire_tracks(
+    tx: &rusqlite::Transaction<'_>,
+    server_id: &str,
+    library_scope: &str,
+    track_ids: &[String],
+    now: i64,
+) -> rusqlite::Result<u32> {
+    if track_ids.is_empty() {
+        return Ok(0);
+    }
+    let affected =
+        crate::browse_projection::collect_album_scopes_for_track_ids(tx, server_id, track_ids)?;
+    let mut retired = 0u32;
+    {
+        let mut retire = if library_scope.is_empty() {
+            tx.prepare_cached(
+                "UPDATE track SET deleted = 1, synced_at = ?3 \
+                 WHERE server_id = ?1 AND id = ?2 AND deleted = 0",
+            )?
+        } else {
+            tx.prepare_cached(
+                "UPDATE track SET deleted = 1, synced_at = ?3 \
+                 WHERE server_id = ?1 AND id = ?2 AND library_id = ?4 AND deleted = 0",
+            )?
+        };
+        let mut genre =
+            tx.prepare_cached("DELETE FROM track_genre WHERE server_id = ?1 AND track_id = ?2")?;
+        let mut mood =
+            tx.prepare_cached("DELETE FROM track_mood WHERE server_id = ?1 AND track_id = ?2")?;
+        let mut label =
+            tx.prepare_cached("DELETE FROM track_label WHERE server_id = ?1 AND track_id = ?2")?;
+        for track_id in track_ids {
+            let changed = if library_scope.is_empty() {
+                retire.execute(params![server_id, track_id, now])?
+            } else {
+                retire.execute(params![server_id, track_id, now, library_scope])?
+            };
+            retired += changed as u32;
+            genre.execute(params![server_id, track_id])?;
+            mood.execute(params![server_id, track_id])?;
+            label.execute(params![server_id, track_id])?;
+        }
+    }
+    crate::identity::record_tracks(
+        tx,
+        track_ids
+            .iter()
+            .map(|track_id| (server_id, track_id.as_str())),
+    )?;
+    crate::identity::record_album_scopes(tx, &affected)?;
+    crate::browse_projection::refresh_album_scopes(tx, affected)?;
+    Ok(retired)
 }
 
 fn now_unix_ms() -> i64 {

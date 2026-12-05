@@ -115,6 +115,37 @@ pub fn genres_for_track_raw_json(raw_json: &str, genre: Option<&str>) -> Vec<Str
         .unwrap_or_default()
 }
 
+/// Whether the stored tag rows of one track already hold exactly `values` with this
+/// album and library. A full resync re-projects every track; skipping identical rows
+/// spares a delete and re-insert (with their index writes) per track.
+/// `(table, column)` are fixed names from this crate, never input.
+pub(crate) fn track_tag_rows_unchanged(
+    tx: &Transaction<'_>,
+    (table, column): (&str, &str),
+    server_id: &str,
+    track_id: &str,
+    album_id: Option<&str>,
+    library_id: Option<&str>,
+    values: &[String],
+) -> rusqlite::Result<bool> {
+    let mut statement = tx.prepare_cached(&format!(
+        "SELECT {column}, album_id IS ?3, library_id IS ?4 FROM {table} \
+         WHERE server_id = ?1 AND track_id = ?2"
+    ))?;
+    let mut stored = std::collections::BTreeSet::new();
+    let mut rows = statement.query(params![server_id, track_id, album_id, library_id])?;
+    while let Some(row) = rows.next()? {
+        let same_album: bool = row.get(1)?;
+        let same_library: bool = row.get(2)?;
+        if !same_album || !same_library {
+            return Ok(false);
+        }
+        stored.insert(row.get::<_, String>(0)?);
+    }
+    let wanted: std::collections::BTreeSet<String> = values.iter().cloned().collect();
+    Ok(stored == wanted)
+}
+
 pub fn replace_track_genre_rows(
     tx: &Transaction<'_>,
     server_id: &str,
@@ -123,10 +154,19 @@ pub fn replace_track_genre_rows(
     library_id: Option<&str>,
     genres: &[String],
 ) -> rusqlite::Result<()> {
-    tx.execute(
-        "DELETE FROM track_genre WHERE server_id = ?1 AND track_id = ?2",
-        params![server_id, track_id],
-    )?;
+    if track_tag_rows_unchanged(
+        tx,
+        ("track_genre", "genre"),
+        server_id,
+        track_id,
+        album_id,
+        library_id,
+        genres,
+    )? {
+        return Ok(());
+    }
+    tx.prepare_cached("DELETE FROM track_genre WHERE server_id = ?1 AND track_id = ?2")?
+        .execute(params![server_id, track_id])?;
     if genres.is_empty() {
         return Ok(());
     }

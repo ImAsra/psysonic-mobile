@@ -7,7 +7,7 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-const TRACK_SECONDARY_INDEX_NAMES: [&str; 10] = [
+pub(crate) const TRACK_SECONDARY_INDEX_NAMES: [&str; 10] = [
     "idx_track_album",
     "idx_track_artist",
     "idx_track_updated",
@@ -55,6 +55,7 @@ pub fn suspend_track_secondary_indexes(conn: &Connection) -> rusqlite::Result<()
     conn.execute_batch(DROP_TRACK_SECONDARY_INDEXES)
 }
 
+#[cfg(test)]
 /// Recreate secondary indexes after bulk ingest (may take tens of seconds on
 /// very large libraries — runs once at the end of IS-3, not per batch).
 pub fn restore_track_secondary_indexes(conn: &Connection) -> rusqlite::Result<()> {
