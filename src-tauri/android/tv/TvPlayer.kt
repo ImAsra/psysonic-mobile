@@ -31,7 +31,8 @@ object TvPlayer {
 
   /**
    * The playback settings the queue needs per song (from the web side's `settings`).
-   * [transition]: off, gapless, crossfade or autodj. [levelling]: off, track, album or auto (ReplayGain).
+   * [transition]: off, gapless, crossfade or autodj. [levelling]: off, track, album or auto
+   * (ReplayGain), or loudness (the engine takes each song's measured gain itself).
    */
   data class Audio(
     val transition: String = "off",
@@ -462,7 +463,7 @@ object TvPlayer {
     val a = audio
     val queue = _state.value.queue
     val song = queue.getOrNull(index) ?: return o
-    if (a.levelling == "off") return o
+    if (a.levelling == "off" || a.levelling == "loudness") return o
     val useAlbum = when (a.levelling) {
       "album" -> true
       "track" -> false

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +79,8 @@ private sealed class TvSheet {
   class Toggles(val title: String, val note: String) : TvSheet()
   /** Transitions: the choice stays open, crossfade adds its length below. */
   object Transition : TvSheet()
+  /** Levelling: the choice stays open, loudness adds its target below. */
+  object Levelling : TvSheet()
   /** The player's "Mehr": the sound settings with their values, each opening its choice. */
   class More(val rows: List<TvChoice>, val onOpen: (String) -> Unit) : TvSheet()
   class Confirm(val title: String, val text: String, val action: String, val danger: Boolean = false, val onConfirm: () -> Unit) : TvSheet()
@@ -136,6 +139,8 @@ data class TvPlaybackSettings(
   val transition: String,
   val crossfadeSecs: Int,
   val levelling: String,
+  val loudnessTargetLufs: Int,
+  val loudnessTargets: List<Int>,
   val eqEnabled: Boolean,
   val eqPreset: String?,
   val eqPresets: List<String>,
@@ -148,6 +153,9 @@ private fun playbackSettingsOf(o: JSONObject?): TvPlaybackSettings? {
     transition = o.optString("transition", "off"),
     crossfadeSecs = o.optDouble("crossfadeSecs", 3.0).toInt(),
     levelling = o.optString("levelling", "off"),
+    loudnessTargetLufs = o.optDouble("loudnessTargetLufs", -12.0).toInt(),
+    loudnessTargets = o.optJSONArray("loudnessTargets")?.let { a -> List(a.length()) { a.getInt(it) } }
+      ?: listOf(-10, -12, -14, -16),
     eqEnabled = o.optBoolean("eqEnabled"),
     eqPreset = if (o.isNull("eqPreset")) null else o.optString("eqPreset").ifEmpty { null },
     eqPresets = if (presets == null) emptyList() else List(presets.length()) { presets.getString(it) },
@@ -161,12 +169,15 @@ private val transitionChoices = listOf(
   TvChoice("autodj", TvText.transitionAutodj, TvText.transitionAutodjNote),
 )
 
-private val levellingChoices = listOf(
-  TvChoice("off", TvText.levellingOff, ""),
+/** The ReplayGain ways of levelling; "off" and the measured loudness stand apart in the sheet. */
+private val replayGainChoices = listOf(
   TvChoice("track", TvText.levellingTrack, ""),
   TvChoice("album", TvText.levellingAlbum, TvText.levellingAlbumNote),
   TvChoice("auto", TvText.levellingAuto, TvText.levellingAutoNote),
 )
+
+/** "−12 LUFS", with a real minus sign as the phone shows it. */
+private fun lufsLabel(target: Int) = "${if (target < 0) "\u2212" else ""}${kotlin.math.abs(target)} LUFS"
 
 private fun transitionValue(p: TvPlaybackSettings) = when (p.transition) {
   "gapless" -> TvText.transitionGapless
@@ -175,8 +186,10 @@ private fun transitionValue(p: TvPlaybackSettings) = when (p.transition) {
   else -> TvText.transitionOff
 }
 
-private fun levellingValue(p: TvPlaybackSettings) =
-  levellingChoices.firstOrNull { it.id == p.levelling }?.label ?: TvText.levellingOff
+private fun levellingValue(p: TvPlaybackSettings) = when (p.levelling) {
+  "loudness" -> "${TvText.levellingLoudness} · ${lufsLabel(p.loudnessTargetLufs)}"
+  else -> replayGainChoices.firstOrNull { it.id == p.levelling }?.label ?: TvText.levellingOff
+}
 
 private fun eqValue(p: TvPlaybackSettings) = if (p.eqEnabled) p.eqPreset ?: TvText.eqCustom else TvText.eqOff
 
@@ -466,10 +479,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
               ) {
                 if (p == null) return@TvSettingRow
                 returnTo = levellingFocus
-                sheet = TvSheet.Choice(TvText.levellingRow, levellingChoices, p.levelling) { id ->
-                  change("setLevelling", JSONObject().put("mode", id)) { it.copy(levelling = id) }
-                  closeSheet()
-                }
+                sheet = TvSheet.Levelling
               }
               TvSettingRow(
                 TvText.eqRow, "",
@@ -527,6 +537,11 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
           onTransition = { mode, secs ->
             change("setTransition", JSONObject().put("mode", mode).put("secs", secs)) {
               it.copy(transition = mode, crossfadeSecs = secs)
+            }
+          },
+          onLevelling = { mode, target ->
+            change("setLevelling", JSONObject().put("mode", mode).put("targetLufs", target)) {
+              it.copy(levelling = mode, loudnessTargetLufs = target)
             }
           },
           onToggleLyrics = { id, enabled ->
@@ -604,10 +619,7 @@ fun TvSoundSheet(web: TvWeb, onClose: () -> Unit) {
   val sheet: TvSheet? = remember(open, p) { when {
     p == null -> null
     open == "transition" -> TvSheet.Transition
-    open == "levelling" -> TvSheet.Choice(TvText.levellingRow, levellingChoices, p.levelling) { id ->
-      change("setLevelling", JSONObject().put("mode", id)) { it.copy(levelling = id) }
-      open = null
-    }
+    open == "levelling" -> TvSheet.Levelling
     open == "eq" -> {
       val choices = listOf(TvChoice("", TvText.eqOff, "")) + p.eqPresets.map { TvChoice(it, it, "") }
       TvSheet.Choice(TvText.eqRow, choices, if (p.eqEnabled) p.eqPreset.orEmpty() else "") { id ->
@@ -636,6 +648,11 @@ fun TvSoundSheet(web: TvWeb, onClose: () -> Unit) {
           onTransition = { mode, secs ->
             change("setTransition", JSONObject().put("mode", mode).put("secs", secs)) {
               it.copy(transition = mode, crossfadeSecs = secs)
+            }
+          },
+          onLevelling = { mode, target ->
+            change("setLevelling", JSONObject().put("mode", mode).put("targetLufs", target)) {
+              it.copy(levelling = mode, loudnessTargetLufs = target)
             }
           },
           onToggleLyrics = { _, _ -> },
@@ -735,6 +752,7 @@ private fun TvSheetPanel(
   lyricsSources: List<TvLyricsSource>,
   playback: TvPlaybackSettings?,
   onTransition: (String, Int) -> Unit,
+  onLevelling: (String, Int) -> Unit,
   onToggleLyrics: (String, Boolean) -> Unit,
   onCancel: () -> Unit,
 ) {
@@ -796,6 +814,47 @@ private fun TvSheetPanel(
               modifier = Modifier.padding(top = 8.dp),
               onLower = { if (p.crossfadeSecs > 1) onTransition("crossfade", p.crossfadeSecs - 1) },
               onRaise = { if (p.crossfadeSecs < 12) onTransition("crossfade", p.crossfadeSecs + 1) },
+            )
+          }
+        }
+      }
+      is TvSheet.Levelling -> {
+        Text(TvText.levellingRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
+        val p = playback
+        if (p != null) {
+          val pick = { mode: String -> onLevelling(mode, p.loudnessTargetLufs) }
+          TvSheetOption(
+            label = TvText.levellingOff,
+            note = null,
+            checked = p.levelling == "off",
+            modifier = if (p.levelling == "off") Modifier.focusRequester(first) else Modifier,
+          ) { pick("off") }
+          TvSectionLabel("ReplayGain")
+          replayGainChoices.forEach { choice ->
+            TvSheetOption(
+              label = choice.label,
+              note = choice.note.ifEmpty { null },
+              checked = choice.id == p.levelling,
+              modifier = if (choice.id == p.levelling) Modifier.focusRequester(first) else Modifier,
+            ) { pick(choice.id) }
+          }
+          TvSectionLabel(TvText.levellingMeasured)
+          val loudness = p.levelling == "loudness"
+          TvSheetOption(
+            label = "${TvText.levellingLoudness} (LUFS)",
+            note = TvText.levellingLoudnessNote,
+            checked = loudness,
+            modifier = if (loudness) Modifier.focusRequester(first) else Modifier,
+          ) { pick("loudness") }
+          if (loudness) {
+            // Loudest first: right raises the target, left lowers it.
+            val targets = p.loudnessTargets.sortedDescending()
+            val at = targets.indexOf(p.loudnessTargetLufs)
+            TvSheetStepper(
+              label = TvText.loudnessTarget,
+              value = lufsLabel(p.loudnessTargetLufs),
+              onLower = { targets.getOrNull(at + 1)?.let { onLevelling("loudness", it) } },
+              onRaise = { if (at > 0) onLevelling("loudness", targets[at - 1]) },
             )
           }
         }
@@ -947,7 +1006,7 @@ private fun TvSheetStepper(label: String, value: String, modifier: Modifier = Mo
     ) {
       Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
       Text("‹", fontSize = 22.sp, color = arrows)
-      Text(value, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(52.dp), textAlign = TextAlign.Center)
+      Text(value, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 52.dp), textAlign = TextAlign.Center)
       Text("›", fontSize = 22.sp, color = arrows)
     }
   }
