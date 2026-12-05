@@ -453,10 +453,19 @@ export function installTvHubLink(): () => void {
       connect();
     }
   });
+  // The network is back (Wi-Fi reconnected after a sleep): try now, not after the backoff,
+  // which had grown to 30 s by then.
+  const onOnline = () => {
+    if (stopped || ws) return;
+    attempt = 0;
+    connect();
+  };
+  window.addEventListener('online', onOnline);
   connect();
 
   return () => {
     stopped = true;
+    window.removeEventListener('online', onOnline);
     unsub();
     unsubServer();
     clearTimeout(serverTimer);

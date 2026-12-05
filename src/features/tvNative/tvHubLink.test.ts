@@ -114,6 +114,26 @@ describe('tvHubLink', () => {
     }
   });
 
+  it('the network coming back connects at once instead of after the backoff', async () => {
+    vi.useFakeTimers();
+    try {
+      stop = installTvHubLink();
+      // Several drops in a row: the wait has grown to its 30 s.
+      for (let i = 0; i < 5; i++) {
+        const s = FakeSocket.last!;
+        s.onclose?.({ code: 1006 });
+        await vi.advanceTimersByTimeAsync(10_000);
+      }
+      const waiting = FakeSocket.last!;
+      waiting.onclose?.({ code: 1006 });
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(FakeSocket.last).not.toBe(waiting);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a connection that answers its pings stays', async () => {
     vi.useFakeTimers();
     try {
