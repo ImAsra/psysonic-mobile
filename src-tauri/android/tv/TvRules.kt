@@ -41,6 +41,29 @@ object TvRules {
   fun removalStopsQueue(removedId: String, queueServerId: String?, songServerIds: List<String?>): Boolean =
     queueServerId == removedId || songServerIds.any { it == removedId }
 
+  /**
+   * Whether a paused TV takes the queue another device left on the server (desktop's idle
+   * pull). Not the TV's own (saved here: the server's copy can lag behind the pause), not a
+   * finished one (its last song at the end: nothing to go on with, and taking it brought the
+   * album back to "continue listening"), and not over a paused queue of another server.
+   */
+  fun adoptsServerQueue(
+    playing: Boolean,
+    savedHere: Boolean,
+    finished: Boolean,
+    ownQueueEmpty: Boolean,
+    ownServerId: String?,
+    serverId: String,
+  ): Boolean = when {
+    playing || savedHere || finished -> false
+    ownQueueEmpty -> true
+    else -> ownServerId == null || ownServerId == serverId
+  }
+
+  /** A saved queue at the end of its last song (within 2 s) is a finished one. */
+  fun queueFinished(index: Int, size: Int, positionSecs: Double, durationSecs: Double): Boolean =
+    size > 0 && index == size - 1 && durationSecs > 0 && positionSecs >= durationSecs - 2
+
   enum class Session { ShowStation, ShowSong, Paused }
 
   /**

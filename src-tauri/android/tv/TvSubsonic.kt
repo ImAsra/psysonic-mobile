@@ -148,9 +148,19 @@ object TvSubsonic {
   }
 
   /** The queue as another device left it (`getPlayQueue`): songs, current song id, position in ms. */
-  suspend fun playQueue(server: TvServer): Triple<List<TvSong>, String?, Long> {
-    val q = get(server, "getPlayQueue.view", "").optJSONObject("playQueue") ?: return Triple(emptyList(), null, 0L)
-    return Triple(songsOf(q.optJSONArray("entry")), q.optString("current").ifEmpty { null }, q.optLong("position", 0L))
+  /** A saved queue; [changedBy]: the client that saved it last (`c`, ours is [CLIENT]). */
+  data class SavedQueue(val songs: List<TvSong>, val current: String?, val positionMs: Long, val changedBy: String?) {
+    val savedHere: Boolean get() = changedBy == CLIENT
+  }
+
+  suspend fun playQueue(server: TvServer): SavedQueue {
+    val q = get(server, "getPlayQueue.view", "").optJSONObject("playQueue") ?: return SavedQueue(emptyList(), null, 0L, null)
+    return SavedQueue(
+      songsOf(q.optJSONArray("entry")),
+      q.optString("current").ifEmpty { null },
+      q.optLong("position", 0L),
+      q.optString("changedBy").ifEmpty { null },
+    )
   }
 
   /**

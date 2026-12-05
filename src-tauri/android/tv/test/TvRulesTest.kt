@@ -74,4 +74,43 @@ class TvRulesTest {
   fun anotherServerLeavesTheQueuePlaying() {
     assertFalse(TvRules.removalStopsQueue("c", queueServerId = "a", songServerIds = listOf(null, "b")))
   }
+
+  // ── The queue another device left on the server.
+
+  private fun adopts(
+    savedHere: Boolean = false,
+    finished: Boolean = false,
+    ownQueueEmpty: Boolean = false,
+    ownServerId: String? = "a",
+    playing: Boolean = false,
+  ) = TvRules.adoptsServerQueue(playing, savedHere, finished, ownQueueEmpty, ownServerId, serverId = "a")
+
+  @Test
+  fun thePhonesQueueIsTakenWhenNothingPlays() {
+    assertTrue(adopts())
+    assertTrue(adopts(ownQueueEmpty = true, ownServerId = null))
+  }
+
+  @Test
+  fun theTvsOwnSavedQueueIsLeftAlone() {
+    assertFalse(adopts(savedHere = true))
+  }
+
+  @Test
+  fun aFinishedQueueIsNotTakenBack() {
+    assertFalse(adopts(finished = true))
+    assertTrue(TvRules.queueFinished(index = 9, size = 10, positionSecs = 239.0, durationSecs = 240.0))
+    assertFalse(TvRules.queueFinished(index = 8, size = 10, positionSecs = 239.0, durationSecs = 240.0))
+    assertFalse(TvRules.queueFinished(index = 9, size = 10, positionSecs = 100.0, durationSecs = 240.0))
+  }
+
+  @Test
+  fun aPausedQueueOfAnotherServerStays() {
+    assertFalse(adopts(ownServerId = "b"))
+  }
+
+  @Test
+  fun nothingIsTakenWhilePlaying() {
+    assertFalse(adopts(playing = true))
+  }
 }

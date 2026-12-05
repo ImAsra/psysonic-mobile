@@ -277,12 +277,23 @@ object TvPlayer {
   suspend fun adoptServerQueue(server: TvServer) {
     val s = _state.value
     if (s.playing) return
-    val (songs, current, positionMs) = runCatching { TvSubsonic.playQueue(server) }.getOrNull() ?: return
+    val saved = tvAttempt { TvSubsonic.playQueue(server) }.getOrNull() ?: return
+    val songs = saved.songs
     if (songs.isEmpty()) return
-    val index = songs.indexOfFirst { it.id == current }.coerceAtLeast(0)
-    val position = (positionMs / 1000.0).let { p -> if (songs[index].duration > 0 && p >= songs[index].duration - 2) 0.0 else p }
+    val index = songs.indexOfFirst { it.id == saved.current }.coerceAtLeast(0)
+    val savedSecs = saved.positionMs / 1000.0
+    val adopt = TvRules.adoptsServerQueue(
+      playing = _state.value.playing,
+      savedHere = saved.savedHere,
+      finished = TvRules.queueFinished(index, songs.size, savedSecs, songs[index].duration),
+      ownQueueEmpty = s.queue.isEmpty(),
+      ownServerId = this.server?.id,
+      serverId = server.id,
+    )
+    if (!adopt) return
+    val position = if (songs[index].duration > 0 && savedSecs >= songs[index].duration - 2) 0.0 else savedSecs
     val same = s.queue.map { it.id } == songs.map { it.id } && s.index == index && kotlin.math.abs(s.position - position) < 3
-    if (same || _state.value.playing) return
+    if (same) return
     android.util.Log.i("PsysonicTv", "queue from server: ${songs.size} songs, at ${index + 1}")
     writeResumePoint()
     this.server = server
