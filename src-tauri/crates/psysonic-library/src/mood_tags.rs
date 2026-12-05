@@ -104,10 +104,19 @@ pub fn replace_track_mood_rows(
     library_id: Option<&str>,
     moods: &[String],
 ) -> rusqlite::Result<()> {
-    tx.execute(
-        "DELETE FROM track_mood WHERE server_id = ?1 AND track_id = ?2",
-        params![server_id, track_id],
-    )?;
+    if crate::genre_tags::track_tag_rows_unchanged(
+        tx,
+        ("track_mood", "mood"),
+        server_id,
+        track_id,
+        album_id,
+        library_id,
+        moods,
+    )? {
+        return Ok(());
+    }
+    tx.prepare_cached("DELETE FROM track_mood WHERE server_id = ?1 AND track_id = ?2")?
+        .execute(params![server_id, track_id])?;
 
     if moods.is_empty() {
         return Ok(());

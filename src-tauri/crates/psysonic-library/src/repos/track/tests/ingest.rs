@@ -286,3 +286,41 @@ fn upsert_without_strong_key_creates_no_canonical_link() {
         .unwrap();
     assert_eq!(count, 0);
 }
+
+/// A full resync re-projects every track. Tag rows that already match are left in
+/// place instead of being deleted and inserted again.
+#[test]
+fn resync_keeps_unchanged_tag_rows() {
+    let store = LibraryStore::open_in_memory();
+    let repo = TrackRepository::new(&store);
+    repo.upsert_batch_initial_ingest_timed(&[row("s1", "t1", "One")], Some(1))
+        .unwrap();
+    let rowid = |store: &LibraryStore| -> i64 {
+        store
+            .with_read_conn(|c| {
+                c.query_row(
+                    "SELECT rowid FROM track_genre WHERE server_id = 's1' AND track_id = 't1'",
+                    [],
+                    |r| r.get(0),
+                )
+            })
+            .unwrap()
+    };
+    let before = rowid(&store);
+    repo.upsert_batch_initial_ingest_timed(&[row("s1", "t1", "One")], Some(2))
+        .unwrap();
+    assert_eq!(rowid(&store), before, "identical genre row kept");
+
+    let mut changed = row("s1", "t1", "One");
+    changed.genre = Some("Drone".into());
+    repo.upsert_batch_initial_ingest_timed(&[changed], Some(3))
+        .unwrap();
+    let genres: Vec<String> = store
+        .with_read_conn(|c| {
+            let mut st = c.prepare("SELECT genre FROM track_genre WHERE track_id = 't1'")?;
+            let v = st.query_map([], |r| r.get(0))?.collect();
+            v
+        })
+        .unwrap();
+    assert_eq!(genres, vec!["Drone".to_string()]);
+}

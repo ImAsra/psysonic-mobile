@@ -134,53 +134,6 @@ pub(crate) fn refresh_album_scopes(
     Ok(())
 }
 
-pub(crate) fn rebuild_scope(
-    tx: &Transaction<'_>,
-    server_id: &str,
-    library_scope: &str,
-) -> rusqlite::Result<()> {
-    if library_scope.is_empty() {
-        tx.execute(
-            "DELETE FROM artist_credit_projection WHERE server_id = ?1",
-            params![server_id],
-        )?;
-    } else {
-        tx.execute(
-            "DELETE FROM artist_credit_projection WHERE server_id = ?1 AND library_id = ?2",
-            params![server_id, library_scope],
-        )?;
-    }
-
-    let sql = if library_scope.is_empty() {
-        "SELECT DISTINCT COALESCE(library_id, ''), album_id FROM track \
-         WHERE server_id = ?1 AND deleted = 0 AND album_id IS NOT NULL AND album_id != ''"
-    } else {
-        "SELECT DISTINCT COALESCE(library_id, ''), album_id FROM track \
-         WHERE server_id = ?1 AND library_id = ?2 AND deleted = 0 \
-           AND album_id IS NOT NULL AND album_id != ''"
-    };
-    let mut statement = tx.prepare(sql)?;
-    let rows = if library_scope.is_empty() {
-        statement
-            .query_map(params![server_id], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?
-    } else {
-        statement
-            .query_map(params![server_id, library_scope], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?
-    };
-    drop(statement);
-    let scopes = rows
-        .into_iter()
-        .map(|(library_id, album_id)| (server_id.to_string(), library_id, album_id))
-        .collect();
-    refresh_album_scopes(tx, &scopes)
-}
-
 fn migration_completed(conn: &Connection) -> rusqlite::Result<bool> {
     let completed: Option<Option<i64>> = conn
         .query_row(

@@ -128,48 +128,6 @@ pub(crate) fn refresh_album_scopes(
     Ok(())
 }
 
-/// Full resync can tombstone arbitrary old rows, so rebuild one server's compact
-/// projection after its orphan sweep instead of leaving deleted albums visible.
-pub(crate) fn rebuild_server(tx: &Transaction<'_>, server_id: &str) -> rusqlite::Result<()> {
-    tx.execute(
-        "DELETE FROM album_browse_projection WHERE server_id = ?1",
-        params![server_id],
-    )?;
-    tx.execute(
-        "INSERT INTO album_browse_projection ( \
-           server_id, library_id, album_id, name, artist, artist_id, song_count, \
-           duration_sec, year, genre, cover_art_id, starred_at, synced_at, representative_track_id \
-         ) \
-         SELECT t.server_id, COALESCE(t.library_id, ''), t.album_id, MAX(t.album), \
-                MAX(COALESCE(NULLIF(TRIM(t.album_artist), ''), t.artist)), MAX(t.artist_id), \
-                COUNT(*), SUM(t.duration_sec), MAX(t.year), MAX(t.genre), MAX(t.cover_art_id), \
-                MAX(t.starred_at), MAX(t.synced_at), MIN(t.id) \
-         FROM track t \
-         WHERE t.server_id = ?1 AND t.deleted = 0 AND t.album_id IS NOT NULL AND t.album_id != '' \
-         GROUP BY t.server_id, COALESCE(t.library_id, ''), t.album_id",
-        params![server_id],
-    )?;
-    let mut stmt = tx
-        .prepare("SELECT library_id, album_id FROM album_browse_projection WHERE server_id = ?1")?;
-    let rows = stmt
-        .query_map(params![server_id], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    drop(stmt);
-    let mut update = tx.prepare_cached(
-        "UPDATE album_browse_projection SET identity_key = ?4 \
-         WHERE server_id = ?1 AND library_id = ?2 AND album_id = ?3",
-    )?;
-    for (library_id, album_id) in rows {
-        let identity_key = crate::identity::concrete_physical_album_key(server_id, &album_id);
-        update.execute(params![server_id, library_id, album_id, identity_key])?;
-    }
-    crate::composer_projection::rebuild_scope(tx, server_id, "")?;
-    crate::artist_credit_projection::rebuild_scope(tx, server_id, "")?;
-    Ok(())
-}
-
 /// Identity of the projection row `ap`: the unanimous cluster key of its live
 /// tracks, or a server-qualified fallback.
 const PROJECTION_IDENTITY_KEY_SQL: &str = "COALESCE(( \
@@ -299,42 +257,4 @@ pub(crate) fn reconcile_release_base_identity_keys(
         params![bases_json],
     )?;
     Ok(())
-}
-
-/// Rebuild the projection rows affected by an authoritative scope mutation.
-/// Empty scope means every library on the server; non-empty scope is exact.
-pub(crate) fn rebuild_scope(
-    tx: &Transaction<'_>,
-    server_id: &str,
-    library_scope: &str,
-) -> rusqlite::Result<()> {
-    if library_scope.is_empty() {
-        return super::rebuild_server(tx, server_id);
-    }
-    let mut scopes = HashSet::new();
-    for sql in [
-        "SELECT album_id FROM album_browse_projection \
-         WHERE server_id = ?1 AND library_id = ?2",
-        "SELECT DISTINCT album_id FROM track \
-         WHERE server_id = ?1 AND library_id = ?2 AND deleted = 0 \
-            AND album_id IS NOT NULL AND album_id != ''",
-        "SELECT DISTINCT album_id FROM composer_album_projection \
-         WHERE server_id = ?1 AND library_id = ?2",
-    ] {
-        let mut statement = tx.prepare(sql)?;
-        let album_ids = statement
-            .query_map(params![server_id, library_scope], |row| {
-                row.get::<_, String>(0)
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        for album_id in album_ids {
-            add_scope(
-                &mut scopes,
-                server_id,
-                Some(library_scope.to_string()),
-                Some(album_id),
-            );
-        }
-    }
-    refresh_album_scopes(tx, scopes)
 }
