@@ -468,7 +468,7 @@ object TvPlayer {
         val answer = runCatching { ask(args) }
         val o = answer.getOrNull()
         if (o == null) {
-          android.util.Log.w("PsysonicTv", "autodj plan for ${index + 1}: no answer (${answer.exceptionOrNull()?.message}) after ${System.currentTimeMillis() - asked} ms")
+          android.util.Log.w("PsysonicTv", "autodj plan for ${index + 1}: no answer (${tvLogReason(answer.exceptionOrNull())}) after ${System.currentTimeMillis() - asked} ms")
           return@launch
         }
         if (_state.value.index != index) {

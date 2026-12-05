@@ -98,7 +98,7 @@ class TvWeb(private val webView: WebView) {
     val result = try {
       withTimeout(timeoutMs) { answer.await() }
     } catch (e: Exception) {
-      android.util.Log.w("PsysonicTv", "call $name failed after ${System.currentTimeMillis() - asked} ms: ${if (e is kotlinx.coroutines.TimeoutCancellationException) "no answer" else e.message?.take(120)}")
+      android.util.Log.w("PsysonicTv", "call $name failed after ${System.currentTimeMillis() - asked} ms: ${tvLogReason(e)}")
       throw e
     } finally {
       pending.remove(id)
@@ -107,7 +107,8 @@ class TvWeb(private val webView: WebView) {
     val took = System.currentTimeMillis() - asked
     if (took >= SLOW_CALL_MS) android.util.Log.i("PsysonicTv", "call $name took $took ms")
     if (!result.optBoolean("ok")) {
-      android.util.Log.w("PsysonicTv", "call $name answered an error after $took ms: ${result.optString("error").take(120)}")
+      // The web side's error text can hold a request URL with the sign-in: kept out of the log.
+      android.util.Log.w("PsysonicTv", "call $name answered an error after $took ms")
       throw IllegalStateException(result.optString("error", "failed"))
     }
     return result.opt("value")

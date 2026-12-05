@@ -164,3 +164,13 @@ suspend inline fun <T> tvAttempt(retries: Int = 0, retryDelayMs: Long = 1000, bl
     }
   }
 }
+
+/**
+ * What a log line may say about a failure: its kind, never its text. Exception messages and
+ * the web side's errors carry request URLs, and those hold the server address and sign-in.
+ */
+fun tvLogReason(error: Throwable?): String = when (error) {
+  null -> "no answer"
+  is kotlinx.coroutines.TimeoutCancellationException -> "no answer"
+  else -> error.javaClass.simpleName.ifEmpty { "error" }
+}
