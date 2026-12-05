@@ -72,8 +72,11 @@ object TvHubBridge {
       _playOn.value = tvPlayOnOf(o.optJSONObject("state"))
       return
     }
-    scope.launch { handle(o) }
+    commands.submit { handle(o) }
   }
+
+  /** The hub's commands in their order: a takeover waits for the yield before it. */
+  private val commands = TvSerial(scope) { e -> android.util.Log.w("PsysonicTv", "hub command failed: ${tvLogReason(e)}") }
 
   private suspend fun handle(o: JSONObject) {
     val web = web ?: return

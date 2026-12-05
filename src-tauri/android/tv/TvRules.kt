@@ -1,5 +1,7 @@
 package dev.psysonic.player
 
+import kotlinx.coroutines.launch
+
 /**
  * Android TV build only: the queue's decisions, free of Android and Compose objects so the
  * unit tests (`src-tauri/android/tv/test`) run them on the JVM.
@@ -214,6 +216,35 @@ class TvHubReport {
     lastPos = 0.0
     lastAt = 0L
     lastSent = 0L
+  }
+}
+
+/**
+ * Runs the hub's commands one after another, in the order they came. Each had its own
+ * coroutine before: a "takeover" overtook the "yield" still saving the queue, and the TV took
+ * back a queue it was handing away. A failing command does not stop the ones after it.
+ */
+class TvSerial(scope: kotlinx.coroutines.CoroutineScope, private val onError: (Throwable) -> Unit = {}) {
+  private val queue = kotlinx.coroutines.channels.Channel<suspend () -> Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+  private val worker = scope.launch {
+    for (block in queue) {
+      try {
+        block()
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (e: Throwable) {
+        onError(e)
+      }
+    }
+  }
+
+  fun submit(block: suspend () -> Unit) {
+    queue.trySend(block)
+  }
+
+  fun close() {
+    queue.close()
+    worker.cancel()
   }
 }
 
