@@ -269,7 +269,8 @@ const NATIVE_ACTIONS = new Set(['play', 'pause', 'toggle', 'next', 'prev', 'seek
 
 async function onCommand(action: string, args: Args) {
   if (NATIVE_ACTIONS.has(action)) {
-    toNative({ action, ...args });
+    // The action last: an `action` inside the hub's args must not replace it.
+    toNative({ ...args, action });
     return;
   }
   if (action === 'playItem') {

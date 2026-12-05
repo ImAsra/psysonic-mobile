@@ -454,7 +454,8 @@ export function installTvNativeBridge(): () => void {
         let answer: unknown;
         const started = Date.now();
         try {
-          const handler = handlers[name];
+          // Own names only: `constructor`, `toString` and the like sit on the prototype.
+          const handler = Object.prototype.hasOwnProperty.call(handlers, name) ? handlers[name] : undefined;
           if (!handler) throw new Error(`unknown call: ${name}`);
           answer = { ok: true, value: await handler(JSON.parse(argsJson || '{}') as Args) };
         } catch (error) {

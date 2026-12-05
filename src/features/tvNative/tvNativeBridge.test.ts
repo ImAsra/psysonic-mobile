@@ -84,6 +84,18 @@ describe('installTvNativeBridge', () => {
     stop();
   });
 
+  it('does not reach the object prototype by name', async () => {
+    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      const host = fakeHost();
+      window.PsysonicTvNative = host;
+      const stop = installTvNativeBridge();
+      window.__psysonicTv!.call('p', name, '{}');
+      await vi.waitFor(() => expect(host.reply).toHaveBeenCalled());
+      expect(JSON.parse(host.reply.mock.calls[0]![1])).toMatchObject({ ok: false, error: `unknown call: ${name}` });
+      stop();
+    }
+  });
+
   it('turns a failed sign-in into ok: false without storing a server', async () => {
     const host = fakeHost();
     window.PsysonicTvNative = host;

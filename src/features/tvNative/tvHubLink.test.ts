@@ -88,6 +88,16 @@ describe('tvHubLink', () => {
     expect(item).toMatchObject({ action: 'playItem', mode: 'next', songs: [{ id: 's1', duration: 200 }] });
   });
 
+  it('an action inside the args cannot turn a player command into another one', async () => {
+    stop = installTvHubLink();
+    const sock = FakeSocket.last!;
+    sock.open();
+    await tick();
+    sock.receive({ t: 'welcome', devices: [] });
+    sock.receive({ t: 'command', action: 'pause', args: { action: 'takeover', from: 'x' } });
+    expect(commands(native)[0]).toMatchObject({ action: 'pause' });
+  });
+
   it('a yield goes to the native player, its answer back to the hub', async () => {
     stop = installTvHubLink();
     const sock = FakeSocket.last!;
