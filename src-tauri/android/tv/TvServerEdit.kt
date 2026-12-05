@@ -82,7 +82,9 @@ fun TvServerEditPage(web: TvWeb, server: TvServerItem, onDone: (saved: Boolean) 
   val saveFocus = remember { FocusRequester() }
 
   LaunchedEffect(Unit) { focusWhenReady(nameFocus) }
-  BackHandler(enabled = !busy) { onDone(false) }
+  // Always ours: switched off while saving, Back went to the page behind and left the settings
+  // with the save still running. While it saves, Back does nothing.
+  BackHandler { if (!busy) onDone(false) }
 
   fun save() {
     if (busy || url.isBlank() || user.isBlank()) return
