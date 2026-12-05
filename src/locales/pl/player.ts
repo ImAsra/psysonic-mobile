@@ -119,4 +119,5 @@ export const player = {
   hubJoinHint: 'Zatrzymaj tutaj i steruj {{name}}',
   hubPlayHere: 'Graj tutaj',
   hubPlayHereHint: '{{name}} się wstrzyma',
+  outputFailed: 'Wyjście audio ciągle zawodzi. Odtwarzanie wstrzymane; naciśnij Odtwórz, aby spróbować ponownie.',
 };

@@ -481,6 +481,10 @@ export const commands = {
 	coverCacheEnsure: (args: CoverCacheEnsureArgs) => typedError<CoverCacheEnsureResult, string>(__TAURI_INVOKE("cover_cache_ensure", { args })),
 	coverCacheEnsureBatch: (items: CoverCacheEnsureArgs[]) => typedError<null, string>(__TAURI_INVOKE("cover_cache_ensure_batch", { items })),
 	coverCacheStats: () => typedError<CoverCacheStatsDto, string>(__TAURI_INVOKE("cover_cache_stats")),
+	/**
+	 *  Measures the cover cache and, past its budget, removes the covers written longest ago
+	 *  down to the resume watermark. Returns how many cover dirs went.
+	 */
 	coverCacheEvictTick: () => typedError<number, string>(__TAURI_INVOKE("cover_cache_evict_tick")),
 	coverCacheConfigure: (maxMb: number, highWatermarkPct: number, resumeWatermarkPct: number) => typedError<null, string>(__TAURI_INVOKE("cover_cache_configure", { maxMb, highWatermarkPct, resumeWatermarkPct })),
 	coverCacheClear: () => typedError<null, string>(__TAURI_INVOKE("cover_cache_clear")),

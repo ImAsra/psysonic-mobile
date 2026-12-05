@@ -138,16 +138,64 @@ pub fn append_log_line(line: String) {
             text: line.clone(),
         });
     }
-    let path = cli_log_channel_path();
+    write_log_file_line(&line);
+}
+
+/// The log file grows to this size, then moves to `<name>.1` (replacing the older one) and
+/// starts anew: it grew without end, on a phone into its temp space.
+const LOG_FILE_MAX_BYTES: u64 = 4 * 1024 * 1024;
+
+struct LogFile {
+    file: std::fs::File,
+    len: u64,
+}
+
+/// Kept open between lines: opening and closing the file for every line cost a syscall
+/// round each, on the audio and UI threads that log.
+static LOG_FILE: Mutex<Option<LogFile>> = Mutex::new(None);
+
+fn open_log_file(path: &std::path::Path) -> Option<LogFile> {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-    {
-        let _ = writeln!(f, "{}", line);
+    let file = std::fs::OpenOptions::new().create(true).append(true).open(path).ok()?;
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    Some(LogFile { file, len })
+}
+
+fn write_log_file_line(line: &str) {
+    let path = cli_log_channel_path();
+    let Ok(mut slot) = LOG_FILE.lock() else { return };
+    write_line_rotating(&mut slot, &path, line, LOG_FILE_MAX_BYTES);
+}
+
+/// Appends `line` to the open `slot` (opened at `path` when empty), moving a file of `max`
+/// bytes or more to `<path>.1` first.
+fn write_line_rotating(
+    slot: &mut Option<LogFile>,
+    path: &std::path::Path,
+    line: &str,
+    max: u64,
+) {
+    let path = path.to_path_buf();
+    if slot.as_ref().is_some_and(|f| f.len >= max) {
+        *slot = None;
+        let mut old = path.clone().into_os_string();
+        old.push(".1");
+        if std::fs::rename(&path, old).is_err() {
+            // Held open elsewhere (Windows): start the file anew in place instead.
+            let _ = std::fs::OpenOptions::new().write(true).truncate(true).open(&path);
+        }
+    }
+    if slot.is_none() {
+        *slot = open_log_file(&path);
+    }
+    let Some(log) = slot.as_mut() else { return };
+    if writeln!(log.file, "{}", line).is_ok() {
+        log.len += line.len() as u64 + 1;
+    } else {
+        // Removed or unwritable meanwhile: reopen on the next line.
+        *slot = None;
     }
 }
 
@@ -288,4 +336,27 @@ macro_rules! app_deprintln {
             $crate::logging::print_log_line(&line);
         }
     }};
+}
+
+#[cfg(test)]
+mod rotation_tests {
+    use super::*;
+
+    #[test]
+    fn the_log_file_moves_aside_once_it_reaches_its_limit() {
+        let dir = std::env::temp_dir().join(format!("psysonic-log-rotation-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("psysonic.log");
+        let mut slot = None;
+        // 10 lines of 9 bytes (with the line end) against a limit of 45 bytes.
+        for i in 0..10 {
+            write_line_rotating(&mut slot, &path, &format!("line-{i:03}"), 45);
+        }
+        drop(slot);
+        let current = std::fs::read_to_string(&path).unwrap();
+        let older = std::fs::read_to_string(dir.join("psysonic.log.1")).unwrap();
+        assert_eq!(current.lines().collect::<Vec<_>>(), ["line-005", "line-006", "line-007", "line-008", "line-009"]);
+        assert_eq!(older.lines().collect::<Vec<_>>(), ["line-000", "line-001", "line-002", "line-003", "line-004"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

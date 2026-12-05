@@ -1,10 +1,19 @@
-import { useOfflineJobStore, useOfflineLibraryPinStore } from '@/features/offline';
+import {
+  isPinHeldForWifi,
+  useMeteredAllowanceStore,
+  useOfflineJobStore,
+  useOfflineLibraryPinStore,
+} from '@/features/offline';
+import { useMeteredNetworkStore } from '@/lib/network/meteredNetwork';
 
 /** The queue empties for a moment between two albums; only a longer gap ends the work. */
 const STOP_AFTER_IDLE_MS = 15_000;
 
+/** Library albums that may transfer now; ones waiting for Wi-Fi keep nothing awake. */
 function libraryDownloadActive(): boolean {
-  return useOfflineJobStore.getState().pinQueue.some(entry => entry.pinKind === 'library');
+  return useOfflineJobStore.getState().pinQueue.some(entry =>
+    entry.pinKind === 'library'
+    && !isPinHeldForWifi({ albumId: entry.albumId, serverId: entry.serverId ?? '' }));
 }
 
 function downloadingLibraryNames(): string {
@@ -53,10 +62,14 @@ export function watchLibraryDownloadActivity(
 
   const offQueue = useOfflineJobStore.subscribe(update);
   const offPins = useOfflineLibraryPinStore.subscribe(update);
+  const offNetwork = useMeteredNetworkStore.subscribe(update);
+  const offAllowance = useMeteredAllowanceStore.subscribe(update);
   update();
   return () => {
     offQueue();
     offPins();
+    offNetwork();
+    offAllowance();
     if (stopTimer) clearTimeout(stopTimer);
     if (active) {
       active = false;

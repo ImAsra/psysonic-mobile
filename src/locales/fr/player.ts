@@ -119,4 +119,5 @@ export const player = {
   hubJoinHint: 'Arrêter ici et contrôler {{name}}',
   hubPlayHere: 'Lire ici',
   hubPlayHereHint: '{{name}} se met en pause',
+  outputFailed: 'La sortie audio échoue sans cesse. Lecture en pause ; appuyez sur Lecture pour réessayer.',
 };

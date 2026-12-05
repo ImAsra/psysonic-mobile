@@ -47,9 +47,9 @@ class PsysonicWidgetActivity : Activity() {
         PsysonicWidgets.run(action)
       } else {
         startActivity(
-          Intent(this, MainActivity::class.java)
+          PsysonicWidgets.signed(this, Intent(this, MainActivity::class.java)
             .putExtra(PsysonicWidgets.EXTRA_ACTION, action)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)),
         )
       }
     }

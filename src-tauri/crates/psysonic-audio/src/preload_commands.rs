@@ -296,11 +296,33 @@ pub async fn audio_preload(
         emit_preload_cancelled(&app, url, track_id_for_events);
         return Ok(());
     }
-    let data: Vec<u8> = response
-        .bytes()
+    // A long mix would sit in RAM twice (the slot and the analysis copy): too large ones are
+    // not preloaded, the track streams when it starts.
+    let max = super::stream::PRELOAD_RAM_MAX_BYTES;
+    if response.content_length().is_some_and(|n| n > max) {
+        crate::app_eprintln!("[preload] skipped: next track is larger than {} MB", max / (1024 * 1024));
+        emit_preload_cancelled(&app, url, track_id_for_events);
+        return Ok(());
+    }
+    let mut data: Vec<u8> = Vec::new();
+    let mut response = response;
+    while let Some(chunk) = response
+        .chunk()
         .await
         .map_err(psysonic_core::log_sanitize::reqwest_error_text)?
-        .into();
+    {
+        // A skip meanwhile: stop the download instead of fetching a track nobody plays next.
+        if !snapshot.is_current(&state) {
+            emit_preload_cancelled(&app, url, track_id_for_events);
+            return Ok(());
+        }
+        if data.len() as u64 + chunk.len() as u64 > max {
+            crate::app_eprintln!("[preload] stopped: next track passed {} MB", max / (1024 * 1024));
+            emit_preload_cancelled(&app, url, track_id_for_events);
+            return Ok(());
+        }
+        data.extend_from_slice(&chunk);
+    }
 
     if !snapshot.is_current(&state) {
         emit_preload_cancelled(&app, url, track_id_for_events);

@@ -74,13 +74,13 @@ class PsysonicMediaService : Service() {
         .setSilent(true)
         .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
-        .addAction(android.R.drawable.ic_media_previous, "Previous", action(ctx, ACTION_PREV, 1))
+        .addAction(android.R.drawable.ic_media_previous, ctx.getString(R.string.notif_previous), action(ctx, ACTION_PREV, 1))
         .addAction(
           if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-          if (playing) "Pause" else "Play",
+          ctx.getString(if (playing) R.string.notif_pause else R.string.notif_play),
           action(ctx, ACTION_TOGGLE, 2),
         )
-        .addAction(android.R.drawable.ic_media_next, "Next", action(ctx, ACTION_NEXT, 3))
+        .addAction(android.R.drawable.ic_media_next, ctx.getString(R.string.notif_next), action(ctx, ACTION_NEXT, 3))
         .setStyle(style)
         .build()
     }
@@ -94,9 +94,9 @@ class PsysonicMediaService : Service() {
     private fun ensureChannel(ctx: Context) {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
       val nm = ctx.getSystemService(NotificationManager::class.java)
-      if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+      // Created again each time: that renames an existing channel after a language change.
       nm.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "Playback", NotificationManager.IMPORTANCE_LOW).apply {
+        NotificationChannel(CHANNEL_ID, ctx.getString(R.string.channel_playback), NotificationManager.IMPORTANCE_LOW).apply {
           setShowBadge(false)
         },
       )

@@ -19,6 +19,8 @@ export function setupMprisSync(): () => void {
   let prevIsPlaying: boolean | null = null;
   let prevVolume = usePlayerStore.getState().volume;
   let lastMprisPositionUpdate = 0;
+  /** Position last told to the OS while paused; a seek away from it is told again. */
+  let pausedPositionSent: number | null = null;
 
   mprisSetVolume(prevVolume).catch(() => {});
 
@@ -39,8 +41,18 @@ export function setupMprisSync(): () => void {
       const album = currentTrack.album;
       const durationSecs = currentTrack.duration;
       const trackId = currentTrack.id;
+      // The title goes out at once: it waited for the cover before and was missing on the
+      // lock screen, Bluetooth and CarPlay whenever no cover was found or the lookup failed.
+      const push = (coverUrl: string | undefined) => mprisSetMetadata({
+        title,
+        artist,
+        album,
+        coverUrl,
+        durationSecs,
+      }).catch(() => {});
+      void push(undefined);
       if (currentTrack.coverArt && currentTrack.albumId) {
-        void resolveTrackCoverRefFromLibrary(
+        resolveTrackCoverRefFromLibrary(
           {
             id: currentTrack.id,
             albumId: currentTrack.albumId,
@@ -48,30 +60,14 @@ export function setupMprisSync(): () => void {
             discNumber: (currentTrack as { discNumber?: number }).discNumber,
           },
           resolvePlaybackCoverScope(),
-        ).then(ref => {
-          if (!ref) return;
-          coverArtUrlForMpris(ref)
-            .then(coverUrl => {
-              // The cover resolves late: a skip meanwhile must not show the old title again.
-              if (usePlayerStore.getState().currentTrack?.id !== trackId) return;
-              return mprisSetMetadata({
-                title,
-                artist,
-                album,
-                coverUrl: coverUrl || undefined,
-                durationSecs,
-              });
-            })
-            .catch(() => {});
-        });
-      } else {
-        mprisSetMetadata({
-          title,
-          artist,
-          album,
-          coverUrl: undefined,
-          durationSecs,
-        }).catch(() => {});
+        )
+          .then(ref => (ref ? coverArtUrlForMpris(ref) : null))
+          .then(coverUrl => {
+            // The cover resolves late: a skip meanwhile must not show the old title again.
+            if (!coverUrl || usePlayerStore.getState().currentTrack?.id !== trackId) return;
+            return push(coverUrl);
+          })
+          .catch(() => {});
       }
     }
 
@@ -106,6 +102,7 @@ export function setupMprisSync(): () => void {
       prevIsPlaying = isPlaying;
       lastMprisPositionUpdate = Date.now();
       const pos = getPlaybackProgressSnapshot().currentTime;
+      pausedPositionSent = isPlaying ? null : pos;
       mprisSetPlayback({
         playing: isPlaying,
         positionSecs: pos > 0 ? pos : null,
@@ -116,7 +113,15 @@ export function setupMprisSync(): () => void {
   });
   const unsubMprisProgress = subscribePlaybackProgress(({ currentTime }) => {
     const { currentRadio, isPlaying } = usePlayerStore.getState();
-    if (currentRadio || !isPlaying) return;
+    if (currentRadio) return;
+    if (!isPlaying) {
+      // A seek while paused: the lock screen's bar jumped back to where the pause began.
+      if (pausedPositionSent !== null && Math.abs(currentTime - pausedPositionSent) < 1) return;
+      pausedPositionSent = currentTime;
+      mprisSetPlayback({ playing: false, positionSecs: currentTime }).catch(() => {});
+      return;
+    }
+    pausedPositionSent = null;
     if (Date.now() - lastMprisPositionUpdate < 1500) return;
     lastMprisPositionUpdate = Date.now();
     mprisSetPlayback({

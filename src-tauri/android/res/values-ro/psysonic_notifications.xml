@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="notif_previous">Anterior</string>
+  <string name="notif_play">Redare</string>
+  <string name="notif_pause">Pauză</string>
+  <string name="notif_next">Următorul</string>
+  <string name="channel_playback">Redare</string>
+  <string name="channel_downloads">Descărcări</string>
+</resources>

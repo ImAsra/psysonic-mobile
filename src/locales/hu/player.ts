@@ -119,4 +119,5 @@ export const player = {
   hubJoinHint: 'Megállás itt és {{name}} vezérlése',
   hubPlayHere: 'Lejátszás itt',
   hubPlayHereHint: '{{name}} szünetel',
+  outputFailed: 'A hangkimenet folyamatosan kiesik. A lejátszás szünetel; a Lejátszás gombbal próbáld újra.',
 };

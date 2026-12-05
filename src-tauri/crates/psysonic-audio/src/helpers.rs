@@ -34,7 +34,7 @@ pub use stream_spill::{
 pub(crate) use stream_spill::{
     install_stream_completed_spill_if, stream_spill_file_paths,
     take_stream_completed_spill_from_slot, write_stream_spill_bytes_in_dir,
-    write_stream_spill_file,
+    write_stream_spill_file, write_stream_spill_file_from_shared,
 };
 pub(crate) use volume_ramp::{
     cancel_sink_volume_ramp, cancel_transport_sink_volume_ramp, ramp_sink_volume,

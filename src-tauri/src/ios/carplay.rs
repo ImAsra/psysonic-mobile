@@ -78,6 +78,9 @@ thread_local! {
     static OPENED: RefCell<Vec<(String, Retained<AnyObject>)>> = const { RefCell::new(Vec::new()) };
     /// The audio session was told about this car connection (`audio_session::car_connected`).
     static CAR_AUDIO_STARTED: Cell<bool> = const { Cell::new(false) };
+    /// A push or pop is animating. The stack CarPlay reports does not show it yet, so a
+    /// second tap meanwhile pushed past the depth CarPlay allows; taps wait for it.
+    static STACK_BUSY: Cell<bool> = const { Cell::new(false) };
     /// What the now-playing buttons show, as last reported by the web layer.
     static STATE: RefCell<NowPlayingState> = RefCell::new(NowPlayingState::default());
     /// Observer for the now-playing template's up-next and album/artist buttons.
@@ -295,6 +298,13 @@ pub(crate) fn listen(app: &AppHandle) {
             unsafe { apply_images(updates) };
         });
     });
+    // A tap that started nothing (an empty mix, a song no longer queued): the now-playing
+    // screen it opened goes again instead of showing the old song as if it played.
+    let failed = app.clone();
+    app.listen_any("carplay:play-failed", move |_| {
+        // SAFETY: on the main thread, where the interface controller lives.
+        let _ = failed.run_on_main_thread(|| unsafe { leave_now_playing() });
+    });
     let refresh = app.clone();
     app.listen_any("carplay:refresh", move |event| {
         let Ok(request) = serde_json::from_str::<RefreshRequest>(event.payload()) else {
@@ -463,6 +473,7 @@ fn stack_completion(
     then: Option<Box<dyn Fn()>>,
 ) -> RcBlock<dyn Fn(Bool, *mut AnyObject)> {
     RcBlock::new(move |done: Bool, error: *mut AnyObject| {
+        STACK_BUSY.with(|busy| busy.set(false));
         if done.as_bool() {
             if let Some(then) = &then {
                 then();
@@ -484,6 +495,7 @@ fn stack_completion(
 /// # Safety
 /// Main thread; `controller` is a CPInterfaceController.
 unsafe fn push_template(controller: &AnyObject, template: &AnyObject) {
+    STACK_BUSY.with(|busy| busy.set(true));
     let completion = stack_completion("push", None);
     let () = msg_send![
         controller,
@@ -505,9 +517,14 @@ unsafe fn show_on_stack(
     stack: &[Retained<AnyObject>],
     existing: Option<usize>,
 ) {
+    if STACK_BUSY.with(Cell::get) {
+        crate::app_eprintln!("[carplay] tap during a screen change, ignored");
+        return;
+    }
     match stack::step(stack.len(), existing) {
         StackStep::Stay => {}
         StackStep::PopTo(index) => {
+            STACK_BUSY.with(|busy| busy.set(true));
             let completion = stack_completion("pop", None);
             let () = msg_send![
                 &**controller,
@@ -522,6 +539,7 @@ unsafe fn show_on_stack(
                 return;
             };
             crate::app_eprintln!("[carplay] stack full: replacing its top");
+            STACK_BUSY.with(|busy| busy.set(true));
             let (next_controller, next) = (controller.clone(), template.clone());
             let completion = stack_completion(
                 "pop",
@@ -1022,6 +1040,27 @@ unsafe fn play(node: &str) {
     let stack = stack_templates(&controller);
     let existing = stack.iter().position(|shown| same(shown, &now_playing));
     show_on_stack(&controller, &now_playing, &stack, existing);
+}
+
+/// # Safety
+/// Main thread.
+unsafe fn leave_now_playing() {
+    let Some(controller) = INTERFACE_CONTROLLER.with(|slot| slot.borrow().clone()) else {
+        return;
+    };
+    let now_playing: Option<Retained<AnyObject>> =
+        msg_send![class!(CPNowPlayingTemplate), sharedTemplate];
+    let Some(now_playing) = now_playing else {
+        return;
+    };
+    let stack = stack_templates(&controller);
+    if stack.len() < 2 || !stack.last().is_some_and(|top| same(top, &now_playing)) {
+        return;
+    }
+    crate::app_eprintln!("[carplay] nothing started: leaving now playing");
+    STACK_BUSY.with(|busy| busy.set(true));
+    let completion = stack_completion("pop", None);
+    let () = msg_send![&*controller, popTemplateAnimated: Bool::YES, completion: &*completion];
 }
 
 fn send_command(action: &'static str) {

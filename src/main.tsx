@@ -31,10 +31,12 @@ import './styles/components/index.css';
 import './styles/tracks/index.css';
 import './styles/mobile/index.css';
 import { prepareTouchDocument } from '@/lib/dom/touchDocument';
+import { installExternalLinkGuard } from '@/lib/dom/externalLinkGuard';
 import { preloadLargeStorage } from '@/lib/util/largeStorage';
 import { IS_MOBILE_SHELL } from '@/lib/util/platform';
 
 prepareTouchDocument();
+installExternalLinkGuard();
 
 const rootElement = document.getElementById('root')!;
 let applicationRoot: Root | null = null;

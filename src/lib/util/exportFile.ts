@@ -1,5 +1,6 @@
 import { save, type SaveDialogOptions } from '@tauri-apps/plugin-dialog';
 import { appCacheDir, documentDir, join } from '@tauri-apps/api/path';
+import { remove } from '@tauri-apps/plugin-fs';
 import { IS_ANDROID, IS_MOBILE_SHELL } from '@/lib/util/platform';
 
 type ExportDialogOptions = SaveDialogOptions & { defaultPath: string };
@@ -30,11 +31,20 @@ export async function pickExportPath(options: ExportDialogOptions): Promise<stri
  * cancelling keeps it there. Android: the picker only creates an empty document
  * at the chosen place and returns its `content://` address, so the export is
  * copied into it. Nothing to do on the desktop, where it is already in place.
+ * `removeAfter` deletes the app's own copy afterwards (backups with logins).
+ * Resolves to whether the export now exists somewhere the user picked.
  */
-export async function offerExportFile(path: string): Promise<void> {
-  if (!IS_MOBILE_SHELL) return;
-  const target = await save({ defaultPath: fileNameOf(path) }).catch(() => null);
-  if (IS_ANDROID && target) await androidCopy(files => files.copyOut, path, target);
+export async function offerExportFile(path: string, options: { removeAfter?: boolean } = {}): Promise<boolean> {
+  if (!IS_MOBILE_SHELL) return true;
+  try {
+    const target = await save({ defaultPath: fileNameOf(path) }).catch(() => null);
+    if (IS_ANDROID && target) await androidCopy(files => files.copyOut, path, target);
+    return !!target;
+  } finally {
+    // Backups carry the server logins: iOS shows the app's Documents folder in Files and
+    // backs it up, so the file must not stay there once the picker has made its copy.
+    if (options.removeAfter) await remove(path).catch(() => {});
+  }
 }
 
 /** Android's native copy between a `content://` document and a file (`PsysonicFiles.kt`). */

@@ -14,7 +14,10 @@ export function useSiriBridge(): void {
     let unlisten: (() => void) | undefined;
 
     void listen<SiriPlayRequest>('siri:play', ({ payload }) => {
-      void playSiriRequest(payload).catch(() => {});
+      // Siri tells the user what happened: played, or nothing found.
+      void playSiriRequest(payload)
+        .catch(() => false)
+        .then(played => emit('siri:played', { answerId: payload.answerId ?? null, played }));
     }).then(off => {
       if (cancelled) { off(); return; }
       unlisten = off;

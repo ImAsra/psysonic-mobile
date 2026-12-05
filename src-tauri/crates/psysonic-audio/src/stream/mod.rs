@@ -187,6 +187,29 @@ pub(crate) const RADIO_BUF_CAPACITY: usize = 256 * 1024;
 pub(crate) const TRACK_STREAM_MIN_BUF_CAPACITY: usize = 1024 * 1024;
 /// Cap ring buffer growth when content-length is known.
 pub(crate) const TRACK_STREAM_MAX_BUF_CAPACITY: usize = 32 * 1024 * 1024;
+
+/// Largest file the seekable ranged source holds in RAM (it allocates the whole file). On a
+/// phone a long mix would take hundreds of MB; bigger files stream through the ring buffer
+/// (spilled to disk, not seekable) instead.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub(crate) const RANGED_RAM_MAX_BYTES: u64 = 256 * 1024 * 1024;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub(crate) const RANGED_RAM_MAX_BYTES: u64 = u64::MAX;
+
+/// Largest next track the preload keeps in RAM (it holds the bytes, plus a copy for analysis).
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub(crate) const PRELOAD_RAM_MAX_BYTES: u64 = 128 * 1024 * 1024;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub(crate) const PRELOAD_RAM_MAX_BYTES: u64 = u64::MAX;
+
+/// Size of a ranged RAM buffer for a `total`-byte file, or `None` when it must not be one:
+/// over `max`, or too large for this platform's address space (armv7).
+pub(crate) fn ranged_ram_len(total: u64, max: u64) -> Option<usize> {
+    if total > max {
+        return None;
+    }
+    usize::try_from(total).ok()
+}
 /// Max bytes kept in RAM (`stream_completed_cache`) for fast replay; larger completed
 /// ranged streams are spilled under app-data `stream-spill/` for hot-cache promote.
 pub(crate) const TRACK_STREAM_PROMOTE_MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -401,5 +424,17 @@ mod analysis_seed_hold_tests {
             Some(("track-2".to_string(), current_token))
         );
         drop(current);
+    }
+}
+
+#[cfg(test)]
+mod ram_cap_tests {
+    use super::ranged_ram_len;
+
+    #[test]
+    fn ranged_ram_len_respects_the_cap() {
+        assert_eq!(ranged_ram_len(10, 100), Some(10));
+        assert_eq!(ranged_ram_len(100, 100), Some(100));
+        assert_eq!(ranged_ram_len(101, 100), None);
     }
 }

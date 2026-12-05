@@ -399,6 +399,7 @@ impl Read for RangedHttpSource {
                     "ranged-http: no data within timeout",
                 ));
             }
+            crate::input_wait::note_input_waiting();
             std::thread::sleep(Duration::from_millis(RADIO_YIELD_MS));
         }
 

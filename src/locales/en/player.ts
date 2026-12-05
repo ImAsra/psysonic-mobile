@@ -119,4 +119,5 @@ export const player = {
   hubJoinHint: 'Stop here and control {{name}}',
   hubPlayHere: 'Play here',
   hubPlayHereHint: '{{name}} pauses',
+  outputFailed: 'The audio output keeps failing. Playback paused; press Play to try again.',
 };

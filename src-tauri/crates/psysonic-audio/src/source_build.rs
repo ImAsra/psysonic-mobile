@@ -493,7 +493,10 @@ async fn build_source_from_play_input(
                 target_rate,
                 target_channels,
                 Some(state.stream_playback_armed.clone()),
-                false,
+                // Decode on the stream-decode thread, not in the output callback: the reader
+                // waits up to its timeout for data on a slow line, and in the callback that
+                // stalled the whole mixer. The delivery gate replaces the armed gate.
+                true,
             )
         }
     }?;

@@ -20,6 +20,8 @@ export interface SiriPlayRequest {
   mediaType: number;
   artistName?: string | null;
   albumName?: string | null;
+  /** iOS: Siri's waiting answer, reported back with the outcome (`siri:played`). */
+  answerId?: number | null;
 }
 
 const MEDIA_SONG = 1;

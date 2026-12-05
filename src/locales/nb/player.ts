@@ -119,4 +119,5 @@ export const player = {
   hubJoinHint: 'Stopp her og styr {{name}}',
   hubPlayHere: 'Spill her',
   hubPlayHereHint: '{{name}} settes på pause',
+  outputFailed: 'Lydutgangen svikter gang på gang. Avspillingen er satt på pause; trykk Spill av for å prøve igjen.',
 };

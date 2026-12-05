@@ -11,6 +11,7 @@ import { useMediaAndWindowBridge } from '@/app/tauriBridge/useMediaAndWindowBrid
 import { usePlayerSnapshotPublisher } from '@/app/tauriBridge/usePlayerSnapshotPublisher';
 import { useLibraryDevSyncLog } from '@/app/tauriBridge/useLibraryDevSyncLog';
 import { useCoverArtBridge } from '@/app/tauriBridge/useCoverArtBridge';
+import { useCoverCacheEvictTick } from '@/cover/useCoverCacheEvictTick';
 import { useDesktopPaletteBridge } from '@/app/tauriBridge/useDesktopPaletteBridge';
 import { useWebviewFocusRecovery } from '@/app/tauriBridge/useWebviewFocusRecovery';
 
@@ -45,6 +46,7 @@ export function TauriEventBridge() {
   usePlayerSnapshotPublisher();
   useLibraryDevSyncLog();
   useCoverArtBridge();
+  useCoverCacheEvictTick();
   useDesktopPaletteBridge();
 
   return null;

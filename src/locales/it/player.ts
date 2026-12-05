@@ -119,4 +119,5 @@ export const player = {
   hubJoinHint: 'Fermati qui e controlla {{name}}',
   hubPlayHere: 'Riproduci qui',
   hubPlayHereHint: '{{name}} va in pausa',
+  outputFailed: 'L\'uscita audio continua a non funzionare. Riproduzione in pausa; premi Riproduci per riprovare.',
 };

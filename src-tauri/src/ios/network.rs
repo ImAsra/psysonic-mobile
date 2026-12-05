@@ -33,6 +33,8 @@ unsafe extern "C" {
     fn nw_path_monitor_start(monitor: NwPathMonitor);
     fn nw_path_get_status(path: NwPath) -> i32;
     fn nw_path_is_expensive(path: NwPath) -> bool;
+    /// Low Data Mode (iOS 13+): the user asked apps to hold back, as on a metered network.
+    fn nw_path_is_constrained(path: NwPath) -> bool;
 }
 
 // libdispatch, part of libSystem.
@@ -51,8 +53,10 @@ pub(crate) fn observe(app: &AppHandle) {
     let update_app = app.clone();
     let on_update: RcBlock<dyn Fn(NwPath)> = RcBlock::new(move |path: NwPath| {
         // SAFETY: Network.framework hands us a live path for the duration of the call.
-        let metered =
-            unsafe { nw_path_get_status(path) == PATH_SATISFIED && nw_path_is_expensive(path) };
+        let metered = unsafe {
+            nw_path_get_status(path) == PATH_SATISFIED
+                && (nw_path_is_expensive(path) || nw_path_is_constrained(path))
+        };
         let state = if metered { METERED } else { UNMETERED };
         if LAST_STATE.swap(state, Ordering::SeqCst) != state {
             report(&update_app, state);

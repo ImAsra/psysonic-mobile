@@ -119,4 +119,5 @@ export const player = {
   hubJoinHint: 'Hier anhalten und {{name}} steuern',
   hubPlayHere: 'Hier abspielen',
   hubPlayHereHint: '{{name}} pausiert',
+  outputFailed: 'Die Audioausgabe fällt immer wieder aus. Wiedergabe pausiert, mit Play neu versuchen.',
 };

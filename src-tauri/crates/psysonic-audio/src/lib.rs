@@ -22,6 +22,9 @@ mod device_watcher;
 mod engine;
 mod helpers;
 mod hi_res_blend;
+mod output_hooks;
+pub use output_hooks::set_output_hooks;
+mod input_wait;
 mod ipc;
 #[cfg(target_os = "linux")]
 mod linux_realtime;

@@ -120,6 +120,41 @@ fn offloaded_streaming_source_prepares_seek_before_callback_commit() {
 }
 
 #[test]
+fn offloaded_streaming_source_plays_to_the_end() {
+    // Non-seekable track streams decode on the stream-decode thread too (K9): the
+    // source must deliver the whole track and then end, not stop at an empty ring.
+    let _globals = crate::spectrum::tests::lock_globals();
+    let (eq_gains, eq_enabled, eq_pre_gain, playback_rate, done_flag, sample_counter) =
+        default_source_args();
+    let wav = synthetic_wav_bytes(0.4);
+    let decoder = SizedDecoder::new(wav, Some("wav"), false).unwrap();
+    let expected = (decoder.sample_rate().get() as f64 * 0.4) as usize;
+    let mut built = build_streaming_source(
+        decoder,
+        0.4,
+        eq_gains,
+        eq_enabled,
+        eq_pre_gain,
+        playback_rate,
+        done_flag,
+        Duration::ZERO,
+        sample_counter,
+        0,
+        0,
+        None,
+        true,
+    )
+    .expect("offloaded streaming source must build");
+    let started = std::time::Instant::now();
+    let mut delivered = 0usize;
+    while built.source.next().is_some() {
+        delivered += 1;
+        assert!(started.elapsed() < Duration::from_secs(10), "source never ended");
+    }
+    assert!(delivered >= expected, "delivered {delivered} of {expected} samples");
+}
+
+#[test]
 fn build_source_with_target_rate_resamples() {
     // Building a source installs a SpectrumTapSource over the process-global
     // spectrum ring and lease; hold the same lock the spectrum tests use.
