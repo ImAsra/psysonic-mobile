@@ -448,10 +448,16 @@ export function installTvHubLink(): () => void {
     }, 300);
   });
 
+  // A sign-in sets address, token, name and switch one after another: one connection for all
+  // of them, not one per field (three in a row before, the first with the old token).
+  let settingsTimer: ReturnType<typeof setTimeout> | undefined;
   const unsub = useHubStore.subscribe((s, prev) => {
     if (s.enabled !== prev.enabled || s.url !== prev.url || s.token !== prev.token || s.deviceName !== prev.deviceName) {
-      attempt = 0;
-      connect();
+      clearTimeout(settingsTimer);
+      settingsTimer = setTimeout(() => {
+        attempt = 0;
+        connect();
+      }, 50);
     }
   });
   // The network is back (Wi-Fi reconnected after a sleep): try now, not after the backoff,
@@ -467,6 +473,7 @@ export function installTvHubLink(): () => void {
   return () => {
     stopped = true;
     window.removeEventListener('online', onOnline);
+    clearTimeout(settingsTimer);
     unsub();
     unsubServer();
     clearTimeout(serverTimer);

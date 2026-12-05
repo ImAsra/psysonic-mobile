@@ -253,6 +253,29 @@ describe('tvHubLink', () => {
     }
   });
 
+  it('a new sign-in that sets its fields one by one opens one connection', async () => {
+    vi.useFakeTimers();
+    try {
+      // Signed in before; the code page signs the TV in again (as tvHub.ts does it).
+      useHubStore.setState({ enabled: true, url: 'old.local:5533', token: 'old-token', deviceName: 'Old' });
+      stop = installTvHubLink();
+      await vi.advanceTimersByTimeAsync(0);
+      const opened: string[] = [];
+      class CountingSocket extends FakeSocket { constructor(url: string) { super(url); opened.push(url); } }
+      vi.stubGlobal('WebSocket', CountingSocket);
+      const hub = useHubStore.getState();
+      hub.setUrl('hub.local:5533');
+      hub.setToken('secret-token');
+      hub.setDeviceName('Psysonic TV');
+      hub.setJoined(true);
+      hub.setEnabled(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(opened).toEqual(['ws://hub.local:5533/ws']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not connect without a sign-in', () => {
     FakeSocket.last = null;
     useHubStore.setState({ enabled: false, token: '' });
