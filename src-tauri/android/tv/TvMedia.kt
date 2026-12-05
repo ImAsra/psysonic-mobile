@@ -25,23 +25,32 @@ object TvMedia {
   /** What the session last heard; reported again only on a change, or a jump in position. */
   private data class Report(val songId: String?, val playing: Boolean, val index: Int)
 
+  /**
+   * One way for the session's buttons and the remote's media keys: while a station plays,
+   * [TvRules.command] decides (only stopping means something), else the queue does it.
+   */
+  fun command(name: String, seconds: Double = 0.0) {
+    when (TvRules.command(name, radioOn = TvRadio.current.value != null)) {
+      TvRules.Command.StopRadio -> TvRadio.stopFromSession()
+      TvRules.Command.Ignore -> {}
+      TvRules.Command.Queue -> when (name) {
+        "play" -> TvPlayer.play()
+        "pause", "stop" -> TvPlayer.pause()
+        "toggle" -> TvPlayer.toggle()
+        "next" -> TvPlayer.next()
+        "prev" -> TvPlayer.previous()
+        "seek" -> TvPlayer.seek(seconds)
+        "forward" -> TvPlayer.skipBy(10.0)
+        "rewind" -> TvPlayer.skipBy(-10.0)
+      }
+    }
+  }
+
   fun start(context: Context, server: () -> TvServer?) {
     if (started) return
     started = true
     val app = context.applicationContext
-    PsysonicMedia.nativeCommands = { name, seconds ->
-      when (TvRules.command(name, radioOn = TvRadio.current.value != null)) {
-        TvRules.Command.StopRadio -> TvRadio.stopFromSession()
-        TvRules.Command.Ignore -> {}
-        TvRules.Command.Queue -> when (name) {
-          "play" -> TvPlayer.play()
-          "pause", "stop" -> TvPlayer.pause()
-          "next" -> TvPlayer.next()
-          "prev" -> TvPlayer.previous()
-          "seek" -> TvPlayer.seek(seconds)
-        }
-      }
-    }
+    PsysonicMedia.nativeCommands = { name, seconds -> command(name, seconds) }
 
     // Radio plays past the queue, through the web view: the session shows the station while
     // it plays, so the system keeps the app alive in the background as for a song.

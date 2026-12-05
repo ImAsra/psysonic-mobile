@@ -58,6 +58,13 @@ class TvRulesTest {
     assertEquals(TvRules.Command.Queue, TvRules.command("pause", radioOn = false))
   }
 
+  @Test
+  fun theRemotesPlayPauseKeyStopsTheStationNotTheOldQueue() {
+    assertEquals(TvRules.Command.StopRadio, TvRules.command("toggle", radioOn = true))
+    assertEquals(TvRules.Command.Ignore, TvRules.command("forward", radioOn = true))
+    assertEquals(TvRules.Command.Queue, TvRules.command("toggle", radioOn = false))
+  }
+
   // ── Removing a server.
 
   @Test

@@ -158,10 +158,14 @@ object TvRules {
 
   enum class Command { StopRadio, Queue, Ignore }
 
-  /** A button of the media session (remote, Google Assistant): radio has only "stop". */
+  /**
+   * A button of the media session (Google Assistant) or a media key of the remote: radio has
+   * only "stop". Play/Pause on the remote ("toggle") stops a station; it started the paused
+   * queue before, and a station without a queue could not be paused at all.
+   */
   fun command(name: String, radioOn: Boolean): Command = when {
     !radioOn -> Command.Queue
-    name == "pause" || name == "stop" -> Command.StopRadio
+    name == "pause" || name == "stop" || name == "toggle" -> Command.StopRadio
     // Next or previous have no meaning for a station; play is what already happens.
     else -> Command.Ignore
   }

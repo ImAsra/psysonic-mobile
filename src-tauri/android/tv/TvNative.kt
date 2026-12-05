@@ -168,17 +168,19 @@ private fun TvApp(activity: ComponentActivity, web: TvWeb) {
 
 /** Play/pause, next, previous, wind: true when [e] was one of the media keys and was used. */
 private fun tvMediaKey(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
-  val action: (() -> Unit) = when (e.key) {
-    Key.MediaPlayPause -> TvPlayer::toggle
-    Key.MediaPlay -> TvPlayer::play
-    Key.MediaPause, Key.MediaStop -> TvPlayer::pause
-    Key.MediaNext -> TvPlayer::next
-    Key.MediaPrevious -> TvPlayer::previous
-    Key.MediaFastForward -> { { TvPlayer.skipBy(10.0) } }
-    Key.MediaRewind -> { { TvPlayer.skipBy(-10.0) } }
+  // The same way as the media session's buttons: during radio these stop the station.
+  val name = when (e.key) {
+    Key.MediaPlayPause -> "toggle"
+    Key.MediaPlay -> "play"
+    Key.MediaPause -> "pause"
+    Key.MediaStop -> "stop"
+    Key.MediaNext -> "next"
+    Key.MediaPrevious -> "prev"
+    Key.MediaFastForward -> "forward"
+    Key.MediaRewind -> "rewind"
     else -> return false
   }
-  if (e.type == KeyEventType.KeyDown) action()
+  if (e.type == KeyEventType.KeyDown) TvMedia.command(name)
   return true
 }
 
