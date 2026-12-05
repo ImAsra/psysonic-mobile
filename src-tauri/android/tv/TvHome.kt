@@ -321,7 +321,7 @@ fun TvHome(web: TvWeb, server: TvServer) {
           TvPage.New -> TvNewPage(server, newMemory, onOpen = { details.add(TvDetail.Album(it.id, it.serverId)) })
           TvPage.Genres -> TvGenresPage(
             server, genresMemory,
-            onOpenAlbum = { details.add(TvDetail.Album(it.id)) },
+            onOpenAlbum = { details.add(TvDetail.Album(it.id, it.serverId)) },
             onOpenPlayer = {
               playerFrom = TvPage.Genres
               page = TvPage.NowPlaying
