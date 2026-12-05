@@ -218,6 +218,18 @@ object TvRules {
     // Next or previous have no meaning for a station; play is what already happens.
     else -> Command.Ignore
   }
+
+  /**
+   * Back on the page level: on a page first into the rail, from the rail to the start page.
+   * The player opened from a page goes back there. Null: the start page with the rail open,
+   * where the activity's own Back sends the app to the background.
+   */
+  fun backStep(page: TvPage, railOpen: Boolean, playerFrom: TvPage?): TvBack? = when {
+    page == TvPage.NowPlaying && playerFrom != null && !railOpen -> TvBack.Page(playerFrom)
+    !railOpen -> TvBack.Rail
+    page != TvPage.Start -> TvBack.Page(TvPage.Start)
+    else -> null
+  }
 }
 
 /**
@@ -432,4 +444,11 @@ class TvSpokenClock {
   }
 
   fun spoken(current: String): String = fixed ?: current
+}
+
+/** What Back does on the page level, with no album or artist open. */
+sealed interface TvBack {
+  /** The focus goes into the rail. */
+  data object Rail : TvBack
+  data class Page(val page: TvPage) : TvBack
 }

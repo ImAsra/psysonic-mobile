@@ -215,19 +215,25 @@ fun TvHome(web: TvWeb, server: TvServer) {
     }
   }
 
-  // Back on a page goes to the start page; on the start page the activity's own Back
-  // (TvNative) sends the app to the background, playback goes on.
-  BackHandler(enabled = page != TvPage.Start && details.isEmpty()) {
-    page = if (page == TvPage.NowPlaying) playerFrom ?: TvPage.Start else TvPage.Start
-    playerFrom = null
+  // Back on a page moves the focus into the rail first (5.8), from the rail to the start
+  // page; on the start page with the rail open the activity's own Back (TvNative) sends the
+  // app to the background, playback goes on. Back anywhere in the start page's rows opens the
+  // rail at once, instead of scrolling all the way back to the left.
+  val railFocus = remember { FocusRequester() }
+  val backStep = TvRules.backStep(page, railOpen, playerFrom)
+  BackHandler(enabled = details.isEmpty() && backStep != null) {
+    when (val step = backStep) {
+      TvBack.Rail -> railFocus.requestFocus()
+      is TvBack.Page -> {
+        page = step.page
+        playerFrom = null
+      }
+      null -> {}
+    }
   }
   // Back on an opened album or artist: one level up, the focus back on the card it came from.
   BackHandler(enabled = details.isNotEmpty()) { details.removeAt(details.lastIndex) }
   BackHandler(enabled = playerOverDetail) { playerOverDetail = false }
-  // Back anywhere in the start page's rows opens the rail at once, instead of scrolling all
-  // the way back to the left; a second Back (in the rail) sends the app to the background.
-  val railFocus = remember { FocusRequester() }
-  BackHandler(enabled = page == TvPage.Start && details.isEmpty() && !railOpen) { railFocus.requestFocus() }
 
   /**
    * Lucky Mix as on desktop: the player opens at once, the first song plays as soon as it is
@@ -273,7 +279,8 @@ fun TvHome(web: TvWeb, server: TvServer) {
   }
 
   Box(Modifier.fillMaxSize().background(TvColors.Base)) {
-    Box(Modifier.fillMaxSize().padding(start = RailClosed)) {
+    // From the rail to the right the focus returns to where it was on the page (5.4).
+    Box(Modifier.fillMaxSize().padding(start = RailClosed).focusRestorer().focusGroup()) {
       val detail = details.lastOrNull()
       if (detail != null && playerOverDetail) {
         // Opened from an album: the player on top, Back returns to the album.
