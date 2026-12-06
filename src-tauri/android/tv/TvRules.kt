@@ -383,6 +383,10 @@ suspend fun tvTakeover(
  * looked like an empty answer, and the page kept "nothing yet" until the app restarted.
  * [retries]: further tries after a failure, [retryDelayMs] apart (one network hiccup no
  * longer ends a list).
+ *
+ * A call that gave up waiting (`withTimeout` inside [block], as in `TvWeb.call`) is a failure
+ * like any other: it is a CancellationException too, but the caller still runs. Passed on, it
+ * ended the caller; the hub reports stopped for good after the first one at start-up.
  */
 suspend inline fun <T> tvAttempt(retries: Int = 0, retryDelayMs: Long = 1000, block: () -> T): Result<T> {
   var left = retries
@@ -390,7 +394,9 @@ suspend inline fun <T> tvAttempt(retries: Int = 0, retryDelayMs: Long = 1000, bl
     try {
       return Result.success(block())
     } catch (e: kotlinx.coroutines.CancellationException) {
-      throw e
+      if (e !is kotlinx.coroutines.TimeoutCancellationException || kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false) throw e
+      if (left-- <= 0) return Result.failure(e)
+      kotlinx.coroutines.delay(retryDelayMs)
     } catch (e: Throwable) {
       if (left-- <= 0) return Result.failure(e)
       kotlinx.coroutines.delay(retryDelayMs)

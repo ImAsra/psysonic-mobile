@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,6 +37,19 @@ class TvAttemptTest {
     }
     assertEquals("page", result.getOrNull())
     assertEquals(2, calls)
+  }
+
+  @Test
+  fun aWebCallWithoutAnAnswerIsAFailureNotTheEndOfTheCaller() = runBlocking {
+    // TvWeb.call gives up with withTimeout. The hub reports run in one long loop: the first
+    // report at start-up finds the web side not ready yet, and that must not end the loop.
+    var reports = 0
+    for (n in 1..3) {
+      val result = tvAttempt { withTimeout(1) { delay(1_000) } }
+      assertTrue(result.isFailure)
+      reports++
+    }
+    assertEquals(3, reports)
   }
 
   @Test
