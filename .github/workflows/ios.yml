@@ -206,6 +206,26 @@ jobs:
           CARGO_PROFILE_RELEASE_DEBUG: ${{ inputs.mode == 'symbols' && 'line-tables-only' || 'false' }}
         run: npx tauri ios build --ci --export-method app-store-connect --build-number ${{ github.run_number }}
 
+      # Size of what goes to App Store Connect, so a build setting's effect (release profile,
+      # assets) can be compared between runs. Shown in the log and the run summary.
+      - name: Show IPA size
+        if: inputs.mode == 'testflight' || inputs.mode == 'symbols'
+        run: |
+          ipa=$(find src-tauri/gen/apple/build -name '*.ipa' | head -n 1)
+          if [ -z "$ipa" ]; then echo "::warning::No IPA found"; exit 0; fi
+          rm -rf ipa-size && mkdir ipa-size && unzip -q "$ipa" -d ipa-size
+          app=$(find ipa-size/Payload -maxdepth 1 -name '*.app' | head -n 1)
+          bin="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          {
+            echo "### IPA size"
+            echo "| | bytes |"
+            echo "|---|---|"
+            echo "| IPA (compressed) | $(stat -f %z "$ipa") |"
+            echo "| App bundle (unpacked) | $(du -sk "$app" | awk '{print $1 * 1024}') |"
+            echo "| Main executable | $(stat -f %z "$bin") |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -rf ipa-size
+
       # The widgets read what the app writes to the App Group: without the entitlement in
       # either signed bundle they stay empty, so a build without it does not go to TestFlight.
       - name: Check signed entitlements
