@@ -35,6 +35,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.CoroutineScope
@@ -46,7 +47,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Text
 
 /**
  * Android TV build only (`PSYSONIC_ANDROID_TV=1`, Cargo feature `tv`), and there only on a
@@ -72,6 +72,7 @@ object TvNative {
     val view = ComposeView(host).apply {
       setContent { TvTheme { TvApp(host, web) } }
     }
+    TvFieldSpeech.install(view)
     // wry sets the web view as the content view right after `onWebViewCreate`, which would
     // throw this view out again: add it once that has happened.
     host.window.decorView.post {
@@ -198,11 +199,11 @@ private fun TvSplash() {
     Image(TvWordmark, contentDescription = "Psysonic", modifier = Modifier.width(260.dp))
     // The motto is shown; a screen reader hears that the app is starting.
     val starting = TvText.starting(stringResource(R.string.tv_starting))
-    Text(
+    TvLabel(
       stringResource(R.string.tv_motto),
       fontSize = 14.sp,
       color = TvColors.Subtext,
-      modifier = Modifier.semantics { contentDescription = starting },
+      modifier = Modifier.clearAndSetSemantics { spokenLabel(starting) },
     )
   }
 }

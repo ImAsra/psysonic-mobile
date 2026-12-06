@@ -25,7 +25,7 @@ class TvContinueCardTest {
   }
 
   @Test fun theIconSharesTheLastLine() {
-    val line = card.indexOf("Text(line,")
+    val line = card.indexOf("TvLabel(line,")
     val icon = card.indexOf("TvIcon(kindIcon")
     assertTrue(line >= 0 && icon > line)
     assertTrue(card.substring(line, icon).length < 300)

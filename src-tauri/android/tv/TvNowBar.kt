@@ -19,7 +19,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Text
 
 /**
  * The album page's "Jetzt läuft" bar (Frank, 06.12.2026, draft B): the music is controlled on
@@ -107,8 +106,8 @@ fun TvNowBarView(
       .padding(horizontal = 10.dp, vertical = 10.dp),
     verticalArrangement = Arrangement.spacedBy(7.dp),
   ) {
-    Text(TvText.nowPlaying.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Mauve, letterSpacing = 0.6.sp)
-    Text(
+    TvLabel(TvText.nowPlaying.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Mauve, letterSpacing = 0.6.sp)
+    TvLabel(
       tvNowLine(bar, TvText::playOnPlayingOn),
       fontSize = 11.sp,
       color = TvColors.Text,

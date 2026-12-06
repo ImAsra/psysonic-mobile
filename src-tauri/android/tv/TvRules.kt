@@ -237,6 +237,28 @@ object TvRules {
   fun noteLines(fontScale: Float): Int =
     kotlin.math.ceil(2f * fontScale.coerceIn(1f, 2f) - 0.01f).toInt()
 
+  /**
+   * The language tag TalkBack gets for the app's texts: the app's language as a BCP 47 tag
+   * (`pt_BR` becomes `pt-BR`), or null while there is none, so the system voice stays.
+   */
+  fun speechLanguage(lang: String): String? {
+    val tag = lang.trim().replace('_', '-')
+    if (tag.isEmpty()) return null
+    val locale = java.util.Locale.forLanguageTag(tag)
+    return locale.toLanguageTag().takeIf { locale.language.isNotEmpty() }
+  }
+
+  /** A text field's label (its description or hint) is tagged with the app's language; other nodes carry it themselves. */
+  fun fieldSpeechLanguage(editable: Boolean, lang: String): String? = if (editable) speechLanguage(lang) else null
+
+  /** Where a text field sits on the screen, under the [key] its label is kept by. */
+  data class FieldPlace(val key: Any, val left: Int, val top: Int, val right: Int, val bottom: Int)
+
+  /** The field whose place holds the point (an editable node's centre), the smallest if nested. */
+  fun fieldAt(places: Collection<FieldPlace>, x: Int, y: Int): Any? =
+    places.filter { x >= it.left && x < it.right && y >= it.top && y < it.bottom }
+      .minByOrNull { (it.right - it.left).toLong() * (it.bottom - it.top) }?.key
+
   /** Whether leaving the rail goes to the page's remembered card (5.4): only to the right. */
   fun railExitTarget(right: Boolean, remembered: String?): Boolean = right && remembered != null
 

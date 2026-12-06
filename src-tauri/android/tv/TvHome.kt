@@ -88,7 +88,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
@@ -465,7 +464,7 @@ private fun TvRail(
       // With large text the entries are taller than the screen: the focus scrolls them along.
       .verticalScroll(rememberScrollState())
       .padding(horizontal = 12.dp, vertical = TvRail.padding)
-      .semantics { contentDescription = TvText.library }
+      .semantics { spokenLabel(TvText.library) }
       .onFocusChanged { onOpenChange(it.hasFocus) }
       .focusProperties { onExit = { onLeave(requestedFocusDirection == FocusDirection.Right) } }
       .focusRestorer(activeFocus)
@@ -486,10 +485,7 @@ private fun TvRail(
           .fillMaxWidth()
           .then(if (active) Modifier.focusRequester(activeFocus) else Modifier)
           // The open page is "selected" for TalkBack, not only coloured.
-          .semantics {
-            contentDescription = entry.label
-            selected = active
-          },
+          .speaks(entry.label) { selected = active },
         shape = ClickableShape(8),
         colors = TvFocus.colors(
           container = if (active) TvColors.Mauve.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,
@@ -501,16 +497,16 @@ private fun TvRail(
         Row(
           // The row carries the height, so icon and label sit in the middle of the pill (Frank,
           // 06.12.2026: the text sat at the top).
-          Modifier.fillMaxWidth().heightIn(min = TvRail.itemHeight(entry == TvPage.NowPlaying && open)).padding(horizontal = 8.dp, vertical = 3.dp),
+          Modifier.fillMaxWidth().silent().heightIn(min = TvRail.itemHeight(entry == TvPage.NowPlaying && open)).padding(horizontal = 8.dp, vertical = 3.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           TvIcon(entry.icon, tint = LocalContentColor.current, size = 18.dp)
           if (open) {
             Column {
-              Text(entry.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+              TvLabel(entry.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
               if (entry == TvPage.NowPlaying && nowPlayingLine != null) {
-                Text(nowPlayingLine, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = LocalContentColor.current.copy(alpha = 0.8f))
+                TvLabel(nowPlayingLine, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = LocalContentColor.current.copy(alpha = 0.8f))
               }
             }
           }
@@ -762,7 +758,7 @@ private fun cardSnapSpec(start: Float, pitch: Float, spacing: Float, width: Floa
 
 @Composable
 private fun TvRowTitle(text: String) {
-  Text(
+  TvLabel(
     text,
     fontSize = 17.sp,
     fontWeight = FontWeight.SemiBold,
@@ -774,7 +770,7 @@ private fun TvRowTitle(text: String) {
 
 @Composable
 private fun TvEmpty(text: String) {
-  Text(text, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 24.dp))
+  TvLabel(text, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 24.dp))
 }
 
 @Composable
@@ -793,7 +789,7 @@ private fun TvContinueCard(
   val shape = RoundedCornerShape(12.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.tvRemembered(rememberKey).width(textWidth(270.dp, 150.dp)).heightIn(min = 100.dp),
+    modifier = modifier.tvRemembered(rememberKey).width(textWidth(270.dp, 150.dp)).heightIn(min = 100.dp).speaks(TvRules.spoken(title, subtitle, line)),
     shape = ClickableShape(12),
     colors = TvFocus.colors(container = TvColors.Surface0),
     border = TvFocus.border(shape),
@@ -801,11 +797,11 @@ private fun TvContinueCard(
   ) {
     val content = LocalContentColor.current
     val focusedLook = content == TvColors.Base
-    Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().silent().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
       TvCover(server, coverArt, coverPx(84.dp), RoundedCornerShape(8.dp), null, Modifier.size(84.dp))
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
+        TvLabel(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TvLabel(subtitle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
         if (share != null) {
           Box(Modifier.padding(vertical = 3.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (focusedLook) TvColors.Overlay2 else TvColors.Surface1)) {
             Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(4.dp).background(if (focusedLook) TvColors.MauveDeep else TvColors.Mauve))
@@ -814,7 +810,7 @@ private fun TvContinueCard(
         // Album or playlist at a glance (Frank, 05.12.2026), the rail's own icons: at the end of
         // the last line, where the title cannot run into it.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text(line, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.weight(1f))
+          TvLabel(line, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.weight(1f))
           TvIcon(kindIcon, tint = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, size = 14.dp)
         }
       }
@@ -856,17 +852,17 @@ fun TvAlbumCard(server: TvServer, album: TvAlbum, modifier: Modifier, subtitle: 
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.tvRemembered(rememberKey).width(124.dp),
+    modifier = modifier.tvRemembered(rememberKey).width(124.dp).speaks(TvRules.spoken(album.name, subtitle)),
     shape = ClickableShape(10),
     colors = TvFocus.colors(),
     border = TvFocus.border(shape),
     scale = TvFocus.scale(),
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
-    Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.silent().padding(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
       TvCover(server.forItem(album.serverId), album.coverArt, coverPx(116.dp), RoundedCornerShape(8.dp), null, Modifier.size(116.dp))
-      Text(album.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
-      Text(subtitle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.padding(horizontal = 2.dp, vertical = 0.dp))
+      TvLabel(album.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+      TvLabel(subtitle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.padding(horizontal = 2.dp, vertical = 0.dp))
     }
   }
 }
@@ -948,7 +944,7 @@ fun TvTiltedCover(server: TvServer, song: TvSong?, coverSize: Dp = 260.dp) {
         }
         .clip(RoundedCornerShape(14.dp))
         .background(Brush.linearGradient(listOf(TvColors.Surface1, TvColors.Surface0)))
-        .semantics { contentDescription = song?.album ?: "" },
+        .semantics { spokenLabel(song?.album ?: "") },
     ) {
       shown?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }
@@ -960,9 +956,9 @@ private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 @Composable
 private fun TvNotBuilt(page: TvPage) {
   Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp)) {
-    Text(page.label, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+    TvLabel(page.label, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
     Spacer(Modifier.height(8.dp))
-    Text(TvText.notBuilt, fontSize = 14.sp, color = TvColors.Subtext)
+    TvLabel(TvText.notBuilt, fontSize = 14.sp, color = TvColors.Subtext)
   }
 }
 
@@ -978,7 +974,7 @@ private fun TvCenteredNote(text: String) {
   val focus = remember { FocusRequester() }
   LaunchedEffect(Unit) { focusWhenReady(focus) }
   Box(Modifier.fillMaxSize().focusRequester(focus).focusable(), contentAlignment = Alignment.Center) {
-    Text(text, fontSize = 18.sp, color = TvColors.Subtext, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    TvLabel(text, fontSize = 18.sp, color = TvColors.Subtext, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
   }
 }
 
@@ -995,9 +991,9 @@ private fun TvNotice(text: String, title: String?) {
         .semantics { liveRegion = LiveRegionMode.Polite },
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
+      TvLabel(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
       if (!title.isNullOrBlank()) {
-        Text(" · $title", fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = TvColors.Subtext)
+        TvLabel(" · $title", fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = TvColors.Subtext)
       }
     }
   }

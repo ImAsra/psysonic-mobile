@@ -229,14 +229,14 @@ private fun TvPlayingElsewhere(name: String) {
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     TvIcon(TvIconPaths.PlayOn, tint = TvColors.Mauve, size = 16.dp)
-    Text(TvText.playOnPlayingOn(name), fontSize = 14.sp, color = TvColors.Subtext, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    TvLabel(TvText.playOnPlayingOn(name), fontSize = 14.sp, color = TvColors.Subtext, maxLines = 1, overflow = TextOverflow.Ellipsis)
   }
 }
 
 @Composable
 private fun TvSongTitle(song: TvSong?, big: Boolean) {
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Text(
+    TvLabel(
       song?.title ?: TvText.nothingYet,
       fontSize = if (big) 28.sp else 20.sp,
       lineHeight = if (big) 34.sp else 25.sp,
@@ -246,7 +246,7 @@ private fun TvSongTitle(song: TvSong?, big: Boolean) {
       maxLines = 2,
       overflow = TextOverflow.Ellipsis,
     )
-    Text(
+    TvLabel(
       song?.let { "${it.artist} · ${it.album}" } ?: "",
       fontSize = 15.sp,
       color = TvColors.Subtext,
@@ -282,7 +282,8 @@ private fun TvSeekBar(player: TvPlayer.State, modifier: Modifier = Modifier, see
         }
       }
       .semantics {
-        contentDescription = "${TvText.seekBar}. ${TvText.seekHint}"
+        spokenLabel("${TvText.seekBar}. ${TvText.seekHint}")
+        // Times only ("1:20 / 4:05"): the same in every language, read out as they change.
         stateDescription = spokenClock.spoken(clockText)
       }
       .focusable(seekable),
@@ -300,7 +301,7 @@ private fun TvSeekBar(player: TvPlayer.State, modifier: Modifier = Modifier, see
     ) {
       Box(Modifier.fillMaxWidth(share).height(height).background(TvColors.Mauve))
     }
-    Text(
+    TvLabel(
       "${clock(player.position)} / ${clock(player.duration)}",
       fontSize = 13.sp,
       color = if (focused) TvColors.Text else TvColors.Subtext,
@@ -357,7 +358,7 @@ private fun TvTransport(
       }
       TvPlayerButton(TvText.more, TvIconPaths.More, Modifier.focusRequester(moreFocus).named(TvText.more), onClick = onMore)
     }
-    Text(labels.getOrElse(focusedSlot) { "" }, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 4.dp))
+    TvLabel(labels.getOrElse(focusedSlot) { "" }, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 4.dp))
   }
 }
 
@@ -377,10 +378,7 @@ internal fun TvPlayerButton(
   Box(contentAlignment = Alignment.BottomCenter) {
     Surface(
       onClick = onClick,
-      modifier = modifier.size(size).semantics {
-        contentDescription = label
-        if (state != null) stateDescription = state
-      },
+      modifier = modifier.size(size).speaks(label, state),
       shape = ClickableShape(if (big) 27 else 22),
       colors = TvFocus.colors(container = TvColors.Surface0, content = if (on) TvColors.Mauve else TvColors.Text),
       border = TvFocus.border(CircleShape),
@@ -405,7 +403,7 @@ private fun TvQueuePanel(player: TvPlayer.State, onLeave: FocusRequester) {
     Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(TvColors.Mantle).padding(vertical = 14.dp),
     verticalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    Text(
+    TvLabel(
       TvText.upNext.uppercase(),
       fontSize = 12.sp,
       fontWeight = FontWeight.SemiBold,
@@ -461,7 +459,7 @@ private fun TvLyricsStage(server: TvServer, player: TvPlayer.State, lyrics: TvLy
 
 @Composable
 private fun TvLyricsNote(text: String) {
-  Text(text, fontSize = 18.sp, color = TvColors.Subtext, textAlign = TextAlign.Center)
+  TvLabel(text, fontSize = 18.sp, color = TvColors.Subtext, textAlign = TextAlign.Center)
 }
 
 /** Timed lines; the sung one stays in the middle. Words already sung turn Mauve where the source times them. */
@@ -480,7 +478,7 @@ private fun TvSyncedLyrics(lyrics: TvLyrics, position: Double) {
       if (reduced) list.scrollToItem(target, lift) else list.animateScrollToItem(target, lift)
     }
     LazyColumn(
-      Modifier.fillMaxSize().semantics { contentDescription = TvText.lyrics },
+      Modifier.fillMaxSize().semantics { spokenLabel(TvText.lyrics) },
       state = list,
       userScrollEnabled = false,
       contentPadding = PaddingValues(vertical = maxHeight / 2),
@@ -498,6 +496,7 @@ private fun TvSyncedLyrics(lyrics: TvLyrics, position: Double) {
         } else {
           buildAnnotatedString { append(line.text.ifBlank { "♪" }) }
         }
+        // Lyrics are in the song's language, not the app's: no language mark on them.
         Text(
           text,
           fontSize = if (sung) 32.sp else 24.sp,
@@ -528,7 +527,7 @@ private fun TvPlainLyrics(plain: String) {
   ) {
     itemsIndexed(lines) { _, line ->
       var focused by remember { mutableStateOf(false) }
-      Text(
+      TvLabel(
         line.ifBlank { " " },
         fontSize = 24.sp,
         lineHeight = 31.sp,

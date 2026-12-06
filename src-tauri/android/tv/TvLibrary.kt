@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -450,11 +449,8 @@ private fun TvLetterKey(label: String, count: Int, selected: Boolean, modifier: 
     modifier = modifier.height(28.dp)
       .focusProperties { canFocus = usable }
       .onFocusChanged { focused = it.isFocused }
-      .semantics {
-        contentDescription = "$label, ${if (usable) TvText.artistCount(count) else TvText.noArtists}"
-        // TalkBack says which letter is chosen; the colour alone said it before.
-        this.selected = selected
-      },
+      // TalkBack says which letter is chosen; the colour alone said it before.
+      .speaks(label, if (usable) TvText.artistCount(count) else TvText.noArtists) { this.selected = selected },
     shape = ClickableShape(14),
     colors = TvFocus.colors(
       container = if (selected) TvColors.Mauve.copy(alpha = 0.22f) else TvColors.Surface0,
@@ -467,8 +463,8 @@ private fun TvLetterKey(label: String, count: Int, selected: Boolean, modifier: 
     border = TvFocus.border(shape),
     scale = TvFocus.scale(),
   ) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-      Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    Box(Modifier.fillMaxSize().silent(), contentAlignment = Alignment.Center) {
+      TvLabel(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
     }
   }
 }
@@ -519,14 +515,14 @@ fun <T> TvGridPage(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      TvLabel(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
       Spacer(Modifier.weight(1f))
       chips()
-      if (letter != null) Text(letter, fontSize = 14.sp, color = TvColors.Overlay2, modifier = Modifier.padding(start = 8.dp))
+      if (letter != null) TvLabel(letter, fontSize = 14.sp, color = TvColors.Overlay2, modifier = Modifier.padding(start = 8.dp))
     }
     bar?.invoke()
     if (memory.items.isEmpty()) {
-      Text(empty, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
+      TvLabel(empty, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 24.dp, top = 12.dp))
     } else {
       LazyVerticalGrid(
         columns = GridCells.Fixed(6),
@@ -568,10 +564,7 @@ fun TvChip(
   val shown = if (swapped) focusedLabel!! else label
   Surface(
     onClick = onClick,
-    modifier = Modifier.height(30.dp).onFocusChanged { focused = it.isFocused }.semantics {
-      contentDescription = shown
-      this.selected = selected
-    },
+    modifier = Modifier.height(30.dp).onFocusChanged { focused = it.isFocused }.speaks(shown) { this.selected = selected },
     shape = ClickableShape(16),
     colors = TvFocus.colors(
       container = if (selected) TvColors.Mauve.copy(alpha = 0.22f) else TvColors.Surface0,
@@ -581,12 +574,12 @@ fun TvChip(
     scale = TvFocus.scale(),
   ) {
     Row(
-      Modifier.fillMaxHeight().padding(horizontal = 14.dp),
+      Modifier.fillMaxHeight().silent().padding(horizontal = 14.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       if (swapped && focusedIcon != null) TvIcon(focusedIcon, LocalContentColor.current, size = 14.dp)
-      Text(shown, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+      TvLabel(shown, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
     }
   }
 }
@@ -596,18 +589,18 @@ fun TvArtistCard(server: TvServer, artist: TvArtist, modifier: Modifier, onClick
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.width(124.dp),
+    modifier = modifier.width(124.dp).speaks(TvRules.spoken(artist.name, if (artist.albumCount > 0) TvText.albumCount(artist.albumCount) else null)),
     shape = ClickableShape(10),
     colors = TvFocus.colors(),
     border = TvFocus.border(shape),
     scale = TvFocus.scale(),
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
-    Column(Modifier.padding(6.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(Modifier.silent().padding(6.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
       TvCover(server.forItem(artist.serverId), artist.coverArt, coverPx(108.dp), CircleShape, null, Modifier.size(108.dp))
-      Text(artist.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+      TvLabel(artist.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
       // Search answers may come without a count; no "0 albums" then.
-      Text(if (artist.albumCount > 0) TvText.albumCount(artist.albumCount) else "", fontSize = 12.sp, maxLines = 1, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
+      TvLabel(if (artist.albumCount > 0) TvText.albumCount(artist.albumCount) else "", fontSize = 12.sp, maxLines = 1, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
     }
   }
 }
@@ -650,16 +643,16 @@ fun TvAlbumPage(
 
   val a = album
   if (a == null) {
-    Text(if (failed) TvText.nothingYet else TvText.loading, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(24.dp))
+    TvLabel(if (failed) TvText.nothingYet else TvText.loading, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(24.dp))
     return
   }
   Row(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
     Column(Modifier.width(208.dp).focusGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       TvCover(server, a.coverArt, coverPx(208.dp), RoundedCornerShape(10.dp), a.name, Modifier.size(208.dp))
       Spacer(Modifier.height(4.dp))
-      Text(a.name, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+      TvLabel(a.name, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
       tvAlbumMeta(a.artist, a.year, TvText.tracks(songs.size), TvText.minutes(songs.sumOf { it.duration })).forEach { line ->
-        Text(line, fontSize = 12.sp, color = TvColors.Subtext, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TvLabel(line, fontSize = 12.sp, color = TvColors.Subtext, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       Spacer(Modifier.height(6.dp))
       // The album's own buttons stay the same whatever plays (Frank, 06.12.2026, draft B); what
@@ -773,7 +766,7 @@ fun TvArtistPage(web: TvWeb, server: TvServer, detail: TvDetail.Artist, player: 
 
   val n = name
   if (n == null) {
-    Text(if (failed) TvText.nothingYet else TvText.loading, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(24.dp))
+    TvLabel(if (failed) TvText.nothingYet else TvText.loading, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(24.dp))
     return
   }
   LazyColumn(
@@ -782,7 +775,7 @@ fun TvArtistPage(web: TvWeb, server: TvServer, detail: TvDetail.Artist, player: 
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     item {
-      Text(n, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(start = 24.dp).semantics { heading() })
+      TvLabel(n, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(start = 24.dp).semantics { heading() })
     }
     item {
       Row(Modifier.padding(horizontal = 24.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -832,7 +825,7 @@ fun TvArtistPage(web: TvWeb, server: TvServer, detail: TvDetail.Artist, player: 
 
 @Composable
 fun TvSectionTitle(text: String) {
-  Text(
+  TvLabel(
     text.uppercase(),
     fontSize = 12.sp,
     fontWeight = FontWeight.SemiBold,
@@ -856,10 +849,8 @@ fun TvTrackRow(
   Surface(
     onClick = onClick,
     // Number, title, album and length are all read; the playing song says so, not only by its colour.
-    modifier = modifier.fillMaxWidth().height(36.dp).semantics {
-      contentDescription = TvRules.spoken(number, title, detail, clock(duration))
-      if (playing) stateDescription = TvText.nowPlaying
-    },
+    modifier = modifier.fillMaxWidth().height(36.dp)
+      .speaks(TvRules.spoken(number, title, detail, clock(duration)), if (playing) TvText.nowPlaying else null),
     shape = ClickableShape(8),
     colors = TvFocus.colors(),
     border = TvFocus.border(shape),
@@ -867,9 +858,9 @@ fun TvTrackRow(
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
     val dim = if (focusedLook) TvColors.Surface1 else TvColors.Overlay2
-    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Text(number, fontSize = 13.sp, color = dim, textAlign = TextAlign.End, modifier = Modifier.width(24.dp))
-      Text(
+    Row(Modifier.fillMaxSize().silent().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      TvLabel(number, fontSize = 13.sp, color = dim, textAlign = TextAlign.End, modifier = Modifier.width(24.dp))
+      TvLabel(
         title,
         fontSize = 14.sp,
         fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal,
@@ -880,9 +871,9 @@ fun TvTrackRow(
       )
       // Songs from several albums (search, favorites, playlists) say whose they are.
       if (detail != null) {
-        Text(detail, fontSize = 13.sp, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.8f))
+        TvLabel(detail, fontSize = 13.sp, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.8f))
       }
-      Text(clock(duration), fontSize = 13.sp, color = dim)
+      TvLabel(clock(duration), fontSize = 13.sp, color = dim)
     }
   }
 }
@@ -903,15 +894,15 @@ fun TvPill(label: String, icon: String, modifier: Modifier, filledIcon: Boolean 
   val shape = RoundedCornerShape(18.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.height(36.dp).semantics { contentDescription = label },
+    modifier = modifier.height(36.dp).speaks(label),
     shape = ClickableShape(18),
     colors = TvFocus.colors(container = TvColors.Surface0),
     border = TvFocus.border(shape),
     scale = TvFocus.scale(),
   ) {
-    Row(Modifier.fillMaxHeight().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    Row(Modifier.fillMaxHeight().silent().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
       TvIcon(icon, tint = LocalContentColor.current, size = 16.dp, filled = filledIcon)
-      Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+      TvLabel(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
   }
 }
@@ -921,7 +912,7 @@ fun TvPill(label: String, icon: String, modifier: Modifier, filledIcon: Boolean 
 fun TvRoundButton(label: String, icon: String, modifier: Modifier = Modifier, filledIcon: Boolean = false, accent: Boolean = false, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
-    modifier = modifier.size(36.dp).semantics { contentDescription = label },
+    modifier = modifier.size(36.dp).speaks(label),
     shape = ClickableShape(18),
     colors = when {
       accent -> TvFocus.colors(container = TvColors.Mauve, content = TvColors.Crust)

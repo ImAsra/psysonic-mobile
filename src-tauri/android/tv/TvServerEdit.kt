@@ -29,7 +29,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -109,7 +108,7 @@ fun TvServerEditPage(web: TvWeb, server: TvServerItem, onDone: (saved: Boolean) 
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(Modifier.width(310.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-      Text(
+      TvLabel(
         TvText.serverEditTitle(server.label),
         fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text,
         modifier = Modifier.semantics { heading() },
@@ -136,17 +135,17 @@ fun TvServerEditPage(web: TvWeb, server: TvServerItem, onDone: (saved: Boolean) 
       Surface(
         onClick = { save() },
         enabled = !busy,
-        modifier = Modifier.fillMaxWidth().height(44.dp).focusRequester(saveFocus),
+        modifier = Modifier.fillMaxWidth().height(44.dp).focusRequester(saveFocus).speaks(if (busy) TvText.saving else TvText.save),
         shape = ClickableShape(9),
         colors = TvFocus.colors(container = TvColors.Mauve, content = TvColors.Base),
         border = TvFocus.border(RoundedCornerShape(9.dp)),
         scale = TvFocus.scale(),
       ) {
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-          Text(if (busy) TvText.saving else TvText.save, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxSize().silent(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+          TvLabel(if (busy) TvText.saving else TvText.save, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
       }
-      Text(error ?: "", fontSize = 13.sp, color = TvColors.Text, modifier = Modifier.height(20.dp).padding(top = 0.dp))
+      TvLabel(error ?: "", fontSize = 13.sp, color = TvColors.Text, modifier = Modifier.height(20.dp).padding(top = 0.dp))
     }
   }
 }

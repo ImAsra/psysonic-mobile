@@ -47,7 +47,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.contentDescription
+import dev.psysonic.player.TvFieldSpeech.fieldLabel
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -213,7 +212,7 @@ private fun TvSearchField(value: String, onChange: (String) -> Unit, focus: Focu
           else -> false
         }
       }
-      .semantics { contentDescription = TvText.searchField },
+      .fieldLabel(TvText.searchField),
     decorationBox = { inner ->
       Row(
         Modifier
@@ -226,7 +225,7 @@ private fun TvSearchField(value: String, onChange: (String) -> Unit, focus: Focu
       ) {
         TvIcon(TvIconPaths.Search, tint = if (focused) TvColors.Base else TvColors.Subtext, size = 18.dp)
         Box(Modifier.weight(1f)) {
-          if (value.isEmpty()) Text(TvText.searchPlaceholder, fontSize = 16.sp, color = if (focused) TvColors.Surface1 else TvColors.Subtext)
+          if (value.isEmpty()) TvLabel(TvText.searchPlaceholder, fontSize = 16.sp, color = if (focused) TvColors.Surface1 else TvColors.Subtext)
           inner()
         }
       }
@@ -236,7 +235,7 @@ private fun TvSearchField(value: String, onChange: (String) -> Unit, focus: Focu
 
 @Composable
 fun TvHint(text: String) {
-  Text(text, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 24.dp, top = 4.dp))
+  TvLabel(text, fontSize = 13.sp, color = TvColors.Subtext, modifier = Modifier.padding(start = 24.dp, top = 4.dp))
 }
 
 // ── Favorites (draft B): tabs for albums, artists and songs, the grid or the list below.
@@ -277,7 +276,7 @@ fun TvFavoritesPage(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Text(TvText.favorites, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      TvLabel(TvText.favorites, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
       Spacer(Modifier.width(16.dp))
       // Coming up from the list lands on the open tab, not on whichever is nearest (the tab
       // follows the focus, so the nearest one would switch it).
@@ -394,7 +393,7 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
   }
   if (memory.playlists.isEmpty()) {
     Column(Modifier.padding(top = 14.dp)) {
-      Text(TvText.playlists, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(start = 24.dp).semantics { heading() })
+      TvLabel(TvText.playlists, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(start = 24.dp).semantics { heading() })
       TvHint(TvText.noPlaylists)
     }
     return
@@ -402,7 +401,7 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
   val chosen = memory.playlists.firstOrNull { it.id == memory.chosen }
   Row(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
     Column(Modifier.width(260.dp).fillMaxHeight()) {
-      Text(TvText.playlists, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      TvLabel(TvText.playlists, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
       Spacer(Modifier.height(10.dp))
       LazyColumn(
         Modifier.weight(1f).focusRequester(listFocus).focusRestorer(entryFocus),
@@ -432,8 +431,8 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
       if (chosen != null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Column(Modifier.weight(1f)) {
-            Text(chosen.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${TvText.tracks(chosen.songCount)} · ${TvText.minutes(chosen.duration)}", fontSize = 12.sp, color = TvColors.Subtext)
+            TvLabel(chosen.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TvLabel("${TvText.tracks(chosen.songCount)} · ${TvText.minutes(chosen.duration)}", fontSize = 12.sp, color = TvColors.Subtext)
           }
           val ready = songsFor == chosen.id && songs.isNotEmpty()
           // Playing the whole list opens the player (Frank, 04.12.2026).
@@ -452,7 +451,7 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
         }
       }
       if (songsFor != memory.chosen) {
-        Text(TvText.loading, fontSize = 13.sp, color = TvColors.Subtext)
+        TvLabel(TvText.loading, fontSize = 13.sp, color = TvColors.Subtext)
       } else {
         LazyColumn(
           Modifier.weight(1f).focusRestorer(songsFocus),
@@ -482,16 +481,16 @@ private fun TvPlaylistRow(p: TvPlaylist, chosen: Boolean, modifier: Modifier, on
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.fillMaxWidth().height(40.dp).semantics { contentDescription = "${p.name}, ${TvText.tracks(p.songCount)}" },
+    modifier = modifier.fillMaxWidth().height(40.dp).speaks(p.name, TvText.tracks(p.songCount)),
     shape = ClickableShape(10),
     colors = TvFocus.colors(container = if (chosen) TvColors.Surface0 else TvColors.Base),
     border = TvFocus.border(shape),
     scale = TvFocus.scale(),
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
-    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(p.name, fontSize = 14.sp, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-      Text(p.songCount.toString(), fontSize = 12.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Overlay2)
+    Row(Modifier.fillMaxSize().silent().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      TvLabel(p.name, fontSize = 14.sp, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+      TvLabel(p.songCount.toString(), fontSize = 12.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Overlay2)
     }
   }
 }

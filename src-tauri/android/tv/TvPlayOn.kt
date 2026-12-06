@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -145,8 +144,8 @@ fun TvPlayOnSheet(web: TvWeb, state: TvPlayOn, onClose: () -> Unit) {
         .tvModalPanel(),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Text(TvText.playOn, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
-      Text(TvText.playOnDevices, fontSize = 14.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 8.dp))
+      TvLabel(TvText.playOn, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      TvLabel(TvText.playOnDevices, fontSize = 14.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 8.dp))
       val startAt = state.devices.indexOfFirst { !it.active && !it.blocked }.takeIf { it >= 0 } ?: 0
       state.devices.forEachIndexed { i, d ->
         TvPlayOnRow(
@@ -161,7 +160,7 @@ fun TvPlayOnSheet(web: TvWeb, state: TvPlayOn, onClose: () -> Unit) {
         }
       }
       if (state.devices.none { !it.self }) {
-        Text(TvText.playOnNone, fontSize = 14.sp, color = TvColors.Subtext, modifier = Modifier.padding(top = 4.dp))
+        TvLabel(TvText.playOnNone, fontSize = 14.sp, color = TvColors.Subtext, modifier = Modifier.padding(top = 4.dp))
       }
     }
   }
@@ -194,10 +193,8 @@ private fun TvPlayOnRow(device: TvPlayOnDevice, note: String, busy: Boolean, mod
   Surface(
     onClick = onClick,
     // A device on another music server stays reachable for TalkBack, which reads why it cannot be picked.
-    modifier = modifier.fillMaxWidth().heightIn(min = 64.dp).alpha(if (device.blocked) 0.45f else 1f).semantics {
-      contentDescription = name
-      stateDescription = if (device.active) "${TvText.chosen}, $note" else note
-    },
+    modifier = modifier.fillMaxWidth().heightIn(min = 64.dp).alpha(if (device.blocked) 0.45f else 1f)
+      .speaks(name, if (device.active) TvRules.spoken(TvText.chosen, note) else note),
     shape = ClickableShape(12),
     colors = TvFocus.colors(container = TvColors.Base),
     border = TvFocus.border(shape),
@@ -205,14 +202,14 @@ private fun TvPlayOnRow(device: TvPlayOnDevice, note: String, busy: Boolean, mod
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
     Row(
-      Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+      Modifier.fillMaxWidth().silent().padding(horizontal = 16.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       TvIcon(iconOf(device), tint = if (focusedLook) TvColors.Base else TvColors.Subtext, size = 22.dp)
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(note, fontSize = 13.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        TvLabel(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TvLabel(note, fontSize = 13.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
       when {
         busy -> TvSpinner(if (focusedLook) TvColors.Base else TvColors.Mauve)

@@ -26,6 +26,9 @@ object TvText {
     lang = next
   }
 
+  /** The app's language as the web side names it (`de`, `en`, `pt-BR` …); empty until it sent one. */
+  val language: String get() = lang
+
   private fun s(key: String) = texts[key] ?: ""
 
   private fun fill(text: String, vararg values: Pair<String, Any>) =

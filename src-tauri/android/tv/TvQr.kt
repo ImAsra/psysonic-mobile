@@ -48,7 +48,7 @@ object TvQr {
 fun TvQrCode(text: String, size: Dp, description: String, modifier: Modifier = Modifier) {
   val rows = remember(text) { TvQr.matrix(text) }
   val mark = rememberVectorPainter(TvMark)
-  Canvas(modifier.size(size).semantics { contentDescription = description }) {
+  Canvas(modifier.size(size).semantics { spokenLabel(description) }) {
     drawRoundRect(Color.White, cornerRadius = CornerRadius(8.dp.toPx()))
     if (rows.isEmpty()) return@Canvas
     val modules = rows.size + 2 * TvQr.QUIET_ZONE

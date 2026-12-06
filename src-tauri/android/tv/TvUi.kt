@@ -477,7 +477,7 @@ fun TvCover(
     modifier
       .clip(shape)
       .background(Brush.linearGradient(listOf(TvColors.Surface1, TvColors.Surface0)))
-      .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
+      .then(if (description != null) Modifier.semantics { spokenLabel(description) } else Modifier),
   ) {
     image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
   }

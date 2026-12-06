@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -51,11 +52,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -92,7 +94,8 @@ private fun sizeLabel(mb: Long): String =
   if (mb >= 1024) "${"%.1f".format(mb / 1024.0).removeSuffix(".0").removeSuffix(",0")} GB" else "$mb MB"
 
 /** One pick in a choice sheet. */
-private data class TvChoice(val id: String, val label: String, val note: String, val danger: Boolean = false)
+/** [labelLanguage]: the language the label is written in when it is not the app's (a language's own name). */
+private data class TvChoice(val id: String, val label: String, val note: String, val danger: Boolean = false, val labelLanguage: String? = null)
 
 /** A sheet open over the page: a choice for a row, or a question before an action. */
 private sealed class TvSheet {
@@ -344,7 +347,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
 
   Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(start = 40.dp, end = 48.dp, top = 27.dp, bottom = 27.dp)) {
-      Text(
+      TvLabel(
         TvText.settings,
         fontSize = 24.sp,
         fontWeight = FontWeight.SemiBold,
@@ -648,7 +651,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
                 returnTo = languageFocus
                 sheet = TvSheet.Choice(
                   TvText.languageRow,
-                  listOf(TvChoice("", TvText.languageSystem, "")) + names.map { (code, name) -> TvChoice(code, name, "") },
+                  listOf(TvChoice("", TvText.languageSystem, "")) + names.map { (code, name) -> TvChoice(code, name, "", labelLanguage = code) },
                   current = current,
                 ) { code ->
                   closeSheet()
@@ -817,15 +820,15 @@ private fun TvGroupItem(label: String, selected: Boolean, modifier: Modifier, su
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { this.selected = selected },
+    modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).speaks(label, subtitle) { this.selected = selected },
     shape = ClickableShape(10),
     colors = TvFocus.colors(container = if (selected) TvColors.Surface0 else androidx.compose.ui.graphics.Color.Transparent),
     border = TvFocus.border(shape),
     scale = TvFocus.scale(),
   ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().silent().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Text(
+        TvLabel(
           label,
           fontSize = 16.sp,
           maxLines = 1,
@@ -834,7 +837,7 @@ private fun TvGroupItem(label: String, selected: Boolean, modifier: Modifier, su
           color = if (selected || LocalContentColor.current == TvColors.Base) LocalContentColor.current else TvColors.Text,
         )
         if (subtitle != null) {
-          Text(
+          TvLabel(
             subtitle,
             fontSize = 12.sp,
             maxLines = 1,
@@ -844,7 +847,7 @@ private fun TvGroupItem(label: String, selected: Boolean, modifier: Modifier, su
         }
       }
       // Not colour alone: the chosen group also carries an arrow toward its rows.
-      if (selected) Text("›", fontSize = 20.sp, color = if (LocalContentColor.current == TvColors.Base) TvColors.MauveDeep else TvColors.Mauve)
+      if (selected) TvLabel("›", fontSize = 20.sp, color = if (LocalContentColor.current == TvColors.Base) TvColors.MauveDeep else TvColors.Mauve)
     }
   }
 }
@@ -867,10 +870,7 @@ private fun TvSettingRow(
       .fillMaxWidth()
       .heightIn(min = 68.dp)
       .focusProperties { left = onLeft }
-      .semantics {
-        contentDescription = TvRules.spoken(title, note)
-        if (value != null) stateDescription = value
-      },
+      .speaks(TvRules.spoken(title, note), value),
     shape = ClickableShape(12),
     colors = TvFocus.colors(container = TvColors.Mantle),
     border = TvFocus.border(shape),
@@ -878,16 +878,16 @@ private fun TvSettingRow(
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
     Row(
-      Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+      Modifier.fillMaxWidth().silent().padding(horizontal = 20.dp, vertical = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        if (note.isNotEmpty()) Text(note, fontSize = 14.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = TvRules.noteLines(LocalDensity.current.fontScale), overflow = TextOverflow.Ellipsis)
+        TvLabel(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        if (note.isNotEmpty()) TvLabel(note, fontSize = 14.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = TvRules.noteLines(LocalDensity.current.fontScale), overflow = TextOverflow.Ellipsis)
       }
       if (value != null) {
-        Text(
+        TvLabel(
           value,
           fontSize = 15.sp,
           color = if (focusedLook) TvColors.Text else TvColors.Text,
@@ -901,7 +901,7 @@ private fun TvSettingRow(
             .padding(horizontal = 12.dp, vertical = 6.dp),
         )
       }
-      if (arrow) Text("›", fontSize = 22.sp, color = if (focusedLook) TvColors.Base else TvColors.Subtext)
+      if (arrow) TvLabel("›", fontSize = 22.sp, color = if (focusedLook) TvColors.Base else TvColors.Subtext)
     }
   }
 }
@@ -927,8 +927,10 @@ private fun TvSettingStepper(title: String, note: String, value: String, onLower
         if (e.type == KeyEventType.KeyDown) step()
         true
       }
+      // The value stays a state of its own: TalkBack reads it out as Left and Right change it.
+      // It is a number with a unit ("2 GB"), the same in every language.
       .semantics {
-        contentDescription = "$title, $note"
+        spokenLabel(TvRules.spoken(title, note))
         stateDescription = value
       },
     shape = ClickableShape(12),
@@ -939,16 +941,16 @@ private fun TvSettingStepper(title: String, note: String, value: String, onLower
     val focusedLook = LocalContentColor.current == TvColors.Base
     val arrows = if (focusedLook) TvColors.MauveDeep else TvColors.Subtext
     Row(
-      Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+      Modifier.fillMaxWidth().silent().padding(horizontal = 20.dp, vertical = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(note, fontSize = 14.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = TvRules.noteLines(LocalDensity.current.fontScale), overflow = TextOverflow.Ellipsis)
+        TvLabel(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        TvLabel(note, fontSize = 14.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = TvRules.noteLines(LocalDensity.current.fontScale), overflow = TextOverflow.Ellipsis)
       }
-      Text("‹", fontSize = 22.sp, color = arrows)
-      Text(
+      TvLabel("‹", fontSize = 22.sp, color = arrows)
+      TvLabel(
         value,
         fontSize = 15.sp,
         maxLines = 1,
@@ -961,7 +963,7 @@ private fun TvSettingStepper(title: String, note: String, value: String, onLower
           .background(if (focusedLook) TvColors.Base else TvColors.Surface0)
           .padding(horizontal = 12.dp, vertical = 6.dp),
       )
-      Text("›", fontSize = 22.sp, color = arrows)
+      TvLabel("›", fontSize = 22.sp, color = arrows)
     }
   }
 }
@@ -984,8 +986,8 @@ fun TvQuitSheet(onBackground: () -> Unit, onQuit: () -> Unit, onCancel: () -> Un
         .tvModalPanel(),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Text(TvText.quitTitle, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
-      Text(TvText.quitText, fontSize = 15.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 16.dp))
+      TvLabel(TvText.quitTitle, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      TvLabel(TvText.quitText, fontSize = 15.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 16.dp))
       TvSheetOption(TvText.quitBackground, TvText.quitBackgroundNote, checked = false, modifier = Modifier.focusRequester(first), onClick = onBackground)
       TvSheetOption(TvText.quitAction, TvText.quitActionNote, checked = false, danger = true, onClick = onQuit)
       TvSheetOption(TvText.cancel, null, checked = false, onClick = onCancel)
@@ -1018,7 +1020,7 @@ private fun TvSheetPanel(
   ) {
     when (sheet) {
       is TvSheet.Choice -> {
-        Text(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
+        TvLabel(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
         val startAt = sheet.choices.indexOfFirst { it.id == sheet.current }.coerceAtLeast(0)
         sheet.choices.forEachIndexed { i, choice ->
           TvSheetOption(
@@ -1027,12 +1029,13 @@ private fun TvSheetPanel(
             checked = choice.id == sheet.current,
             danger = choice.danger,
             radio = true,
+            labelLanguage = choice.labelLanguage,
             modifier = if (i == startAt) Modifier.focusRequester(first) else Modifier,
           ) { sheet.onPick(choice.id) }
         }
       }
       is TvSheet.More -> {
-        Text(TvText.more, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
+        TvLabel(TvText.more, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
         sheet.rows.forEachIndexed { i, row ->
           TvSheetOption(
             label = row.label,
@@ -1043,7 +1046,7 @@ private fun TvSheetPanel(
         }
       }
       is TvSheet.Transition -> {
-        Text(TvText.transitionRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
+        TvLabel(TvText.transitionRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
         val p = playback
         if (p != null) {
           val startAt = transitionChoices.indexOfFirst { it.id == p.transition }.coerceAtLeast(0)
@@ -1068,7 +1071,7 @@ private fun TvSheetPanel(
         }
       }
       is TvSheet.Levelling -> {
-        Text(TvText.levellingRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
+        TvLabel(TvText.levellingRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
         val p = playback
         if (p != null) {
           val pick = { mode: String -> onLevelling(mode, p.loudnessTargetLufs) }
@@ -1112,8 +1115,8 @@ private fun TvSheetPanel(
         }
       }
       is TvSheet.Toggles -> {
-        Text(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
-        Text(sheet.note, fontSize = 14.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 12.dp))
+        TvLabel(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+        TvLabel(sheet.note, fontSize = 14.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 12.dp))
         var rank = 0
         lyricsSources.forEachIndexed { i, source ->
           if (source.enabled) rank++
@@ -1128,8 +1131,8 @@ private fun TvSheetPanel(
         }
       }
       is TvSheet.Confirm -> {
-        Text(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
-        Text(sheet.text, fontSize = 15.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 16.dp))
+        TvLabel(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+        TvLabel(sheet.text, fontSize = 15.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 16.dp))
         // The safe choice gets the first focus.
         TvSheetOption(TvText.cancel, null, checked = false, modifier = Modifier.focusRequester(first), onClick = onCancel)
         TvSheetOption(sheet.action, null, checked = false, danger = sheet.danger, onClick = sheet.onConfirm)
@@ -1140,19 +1143,26 @@ private fun TvSheetPanel(
 }
 
 @Composable
-private fun TvSheetOption(label: String, note: String?, checked: Boolean, modifier: Modifier = Modifier, danger: Boolean = false, radio: Boolean = false, onClick: () -> Unit) {
+private fun TvSheetOption(
+  label: String,
+  note: String?,
+  checked: Boolean,
+  modifier: Modifier = Modifier,
+  danger: Boolean = false,
+  radio: Boolean = false,
+  // A language listed by its own name ("Français") is read in that language's voice.
+  labelLanguage: String? = null,
+  onClick: () -> Unit,
+) {
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.fillMaxWidth().heightIn(min = 52.dp).semantics {
-      // The note is part of what TalkBack reads, not hidden behind the label.
-      contentDescription = TvRules.spoken(label, note)
+    // The note is part of what TalkBack reads, not hidden behind the label.
+    modifier = modifier.fillMaxWidth().heightIn(min = 52.dp).speaks(TvRules.spoken(label, note), if (checked && !radio) TvText.chosen else null, lang = labelLanguage ?: TvText.language) {
       if (radio) {
         // One of a set: TalkBack says "radio button" and whether it is the chosen one.
         role = Role.RadioButton
         selected = checked
-      } else if (checked) {
-        stateDescription = TvText.chosen
       }
     },
     shape = ClickableShape(10),
@@ -1161,16 +1171,16 @@ private fun TvSheetOption(label: String, note: String?, checked: Boolean, modifi
     scale = TvFocus.scale(),
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().silent().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
+        TvLabel(
           label,
           fontSize = 16.sp,
           fontWeight = if (checked || danger) FontWeight.SemiBold else FontWeight.Medium,
           // Red on the dark sheet; focused (light surface) the darker red keeps its contrast.
           color = if (!danger) androidx.compose.ui.graphics.Color.Unspecified else if (focusedLook) TvColors.RedDeep else TvColors.Red,
         )
-        if (!note.isNullOrEmpty()) Text(note, fontSize = 13.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
+        if (!note.isNullOrEmpty()) TvLabel(note, fontSize = 13.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
       }
       if (checked) TvIcon(TvIconPaths.Check, tint = if (focusedLook) TvColors.MauveDeep else TvColors.Mauve, size = 20.dp)
     }
@@ -1183,10 +1193,10 @@ private fun TvSheetToggle(label: String, note: String, on: Boolean, rank: Int?, 
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.fillMaxWidth().heightIn(min = 60.dp).semantics {
-      contentDescription = TvRules.spoken(label, note)
+    // A real switch: TalkBack says "on"/"off" itself and announces the change.
+    modifier = modifier.fillMaxWidth().heightIn(min = 60.dp).speaks(TvRules.spoken(label, note)) {
       role = Role.Switch
-      stateDescription = if (on) TvText.on else TvText.off
+      toggleableState = ToggleableState(on)
     },
     shape = ClickableShape(10),
     colors = TvFocus.colors(container = TvColors.Surface0),
@@ -1195,11 +1205,11 @@ private fun TvSheetToggle(label: String, note: String, on: Boolean, rank: Int?, 
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
     Row(
-      Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+      Modifier.fillMaxWidth().silent().padding(horizontal = 16.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text(
+      TvLabel(
         rank?.let { "$it." } ?: "–",
         fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold,
@@ -1207,8 +1217,8 @@ private fun TvSheetToggle(label: String, note: String, on: Boolean, rank: Int?, 
         modifier = Modifier.width(22.dp),
       )
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        if (note.isNotEmpty()) Text(note, fontSize = 13.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
+        TvLabel(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        if (note.isNotEmpty()) TvLabel(note, fontSize = 13.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext)
       }
       TvSwitch(on, focusedLook)
     }
@@ -1250,7 +1260,7 @@ private fun TvSheetStepper(label: String, value: String, modifier: Modifier = Mo
         true
       }
       .semantics {
-        contentDescription = label
+        spokenLabel(label)
         stateDescription = value
       },
     shape = ClickableShape(10),
@@ -1261,14 +1271,14 @@ private fun TvSheetStepper(label: String, value: String, modifier: Modifier = Mo
     val focusedLook = LocalContentColor.current == TvColors.Base
     val arrows = if (focusedLook) TvColors.MauveDeep else TvColors.Subtext
     Row(
-      Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+      Modifier.fillMaxWidth().silent().padding(horizontal = 16.dp, vertical = 10.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-      Text("‹", fontSize = 22.sp, color = arrows)
-      Text(value, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 52.dp), textAlign = TextAlign.Center)
-      Text("›", fontSize = 22.sp, color = arrows)
+      TvLabel(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+      TvLabel("‹", fontSize = 22.sp, color = arrows)
+      TvLabel(value, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 52.dp), textAlign = TextAlign.Center)
+      TvLabel("›", fontSize = 22.sp, color = arrows)
     }
   }
 }
@@ -1276,7 +1286,7 @@ private fun TvSheetStepper(label: String, value: String, modifier: Modifier = Mo
 /** A small heading over a run of rows ("Aktiv", "Weitere Server"). */
 @Composable
 private fun TvSectionLabel(text: String) {
-  Text(
+  TvLabel(
     text.uppercase(),
     fontSize = 12.sp,
     fontWeight = FontWeight.SemiBold,
@@ -1304,14 +1314,14 @@ private fun TvHubInfo(first: FocusRequester, onClose: () -> Unit) {
       .focusable(),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Text(TvText.hubInfoRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
-    Text(TvText.hubInfoWhat, fontSize = 15.sp, color = TvColors.Subtext)
-    Text(TvText.hubInfoNotServer, fontSize = 15.sp, color = TvColors.Subtext)
+    TvLabel(TvText.hubInfoRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+    TvLabel(TvText.hubInfoWhat, fontSize = 15.sp, color = TvColors.Subtext)
+    TvLabel(TvText.hubInfoNotServer, fontSize = 15.sp, color = TvColors.Subtext)
     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
       TvQrCode(TvRules.HUB_GUIDE_URL, 112.dp, TvText.hubInfoQr)
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(TvText.hubInfoScan, fontSize = 13.sp, color = TvColors.Subtext)
-        Text(TvRules.HUB_GUIDE_SHOWN, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TvColors.Mauve)
+        TvLabel(TvText.hubInfoScan, fontSize = 13.sp, color = TvColors.Subtext)
+        TvLabel(TvRules.HUB_GUIDE_SHOWN, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TvColors.Mauve)
       }
     }
   }

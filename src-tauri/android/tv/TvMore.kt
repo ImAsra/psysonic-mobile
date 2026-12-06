@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,17 +71,17 @@ private fun TvListRow(name: String, count: String?, chosen: Boolean, modifier: M
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.fillMaxWidth().height(40.dp).semantics { contentDescription = listOfNotNull(name, count).joinToString(", ") },
+    modifier = modifier.fillMaxWidth().height(40.dp).speaks(name, count),
     shape = ClickableShape(10),
     colors = TvFocus.colors(container = if (chosen) TvColors.Surface0 else TvColors.Base),
     border = TvFocus.border(shape),
     scale = TvFocus.scale(),
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
-    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(name, fontSize = 14.sp, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    Row(Modifier.fillMaxSize().silent().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      TvLabel(name, fontSize = 14.sp, fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
       if (marked) TvIcon(TvIconPaths.Favorites, if (focusedLook) TvColors.Base else TvColors.Mauve, size = 12.dp, filled = true)
-      if (count != null) Text(count, fontSize = 12.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Overlay2)
+      if (count != null) TvLabel(count, fontSize = 12.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Overlay2)
     }
   }
 }
@@ -100,7 +99,7 @@ private fun <T> TvSideList(
   row: @Composable (T, Boolean, Modifier) -> Unit,
 ) {
   Column(Modifier.width(260.dp).fillMaxHeight()) {
-    Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+    TvLabel(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
     Spacer(Modifier.height(10.dp))
     LazyColumn(
       Modifier.weight(1f).focusRestorer(entryFocus),
@@ -126,8 +125,8 @@ private fun <T> TvSideList(
 private fun TvPaneHeader(title: String, line: String?, actions: @Composable () -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Column(Modifier.weight(1f)) {
-      Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      if (line != null) Text(line, fontSize = 12.sp, color = TvColors.Subtext)
+      TvLabel(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (line != null) TvLabel(line, fontSize = 12.sp, color = TvColors.Subtext)
     }
     actions()
   }
@@ -238,7 +237,7 @@ fun TvGenresPage(
         }
       }
       if (albumsFor != memory.chosen) {
-        Text(TvText.loading, fontSize = 13.sp, color = TvColors.Subtext)
+        TvLabel(TvText.loading, fontSize = 13.sp, color = TvColors.Subtext)
       } else {
         LazyVerticalGrid(
           columns = GridCells.Fixed(5),
@@ -441,8 +440,8 @@ fun TvRadioPage(web: TvWeb, server: TvServer, memory: TvRadioMemory) {
             }
           }
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(chosen.name, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(420.dp))
-            Text(
+            TvLabel(chosen.name, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(420.dp))
+            TvLabel(
               listOfNotNull(if (isPlaying) TvText.playing else null, chosen.homePage?.let(::hostOf)).joinToString(" · ").ifEmpty { TvText.radio },
               fontSize = 14.sp,
               color = if (isPlaying) TvColors.Mauve else TvColors.Subtext,

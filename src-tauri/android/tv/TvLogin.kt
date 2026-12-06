@@ -35,7 +35,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.contentDescription
+import dev.psysonic.player.TvFieldSpeech.fieldLabel
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -48,7 +48,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -100,7 +99,7 @@ fun TvLogin(web: TvWeb, onAdded: (() -> Unit)? = null) {
   ) {
     Column(Modifier.width(310.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Image(TvWordmark, contentDescription = "Psysonic", modifier = Modifier.width(240.dp))
-      Text(if (adding) TvText.addServerTitle else TvText.loginTitle, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text)
+      TvLabel(if (adding) TvText.addServerTitle else TvText.loginTitle, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text)
     }
 
     Column(Modifier.width(380.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -120,9 +119,7 @@ fun TvLogin(web: TvWeb, onAdded: (() -> Unit)? = null) {
         )
         Surface(
           onClick = { showPassword = !showPassword },
-          modifier = Modifier.size(42.dp).semantics {
-            contentDescription = if (showPassword) TvText.hidePassword else TvText.showPassword
-          },
+          modifier = Modifier.size(42.dp).speaks(if (showPassword) TvText.hidePassword else TvText.showPassword),
           shape = ClickableShape(9),
           colors = TvFocus.colors(container = TvColors.Surface0),
           border = TvFocus.border(RoundedCornerShape(9.dp)),
@@ -136,22 +133,23 @@ fun TvLogin(web: TvWeb, onAdded: (() -> Unit)? = null) {
       Surface(
         onClick = { submit() },
         enabled = !busy,
-        modifier = Modifier.fillMaxWidth().height(44.dp).padding(top = 0.dp).focusRequester(submitFocus),
+        modifier = Modifier.fillMaxWidth().height(44.dp).padding(top = 0.dp).focusRequester(submitFocus)
+          .speaks(if (busy) TvText.connecting else TvText.signIn),
         shape = ClickableShape(9),
         colors = TvFocus.colors(container = TvColors.Mauve, content = TvColors.Base),
         border = TvFocus.border(RoundedCornerShape(9.dp)),
         scale = TvFocus.scale(),
       ) {
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().silent(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
           TvIcon(TvIconPaths.LogIn, tint = androidx.tv.material3.LocalContentColor.current, size = 18.dp)
-          Text(
+          TvLabel(
             if (busy) TvText.connecting else TvText.signIn,
             fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp),
           )
         }
       }
       // Read out as soon as it appears; a long message wraps instead of being cut off.
-      Text(error ?: "", fontSize = 13.sp, color = TvColors.Text, modifier = Modifier.heightIn(min = 20.dp).semantics { liveRegion = LiveRegionMode.Polite })
+      TvLabel(error ?: "", fontSize = 13.sp, color = TvColors.Text, modifier = Modifier.heightIn(min = 20.dp).semantics { liveRegion = LiveRegionMode.Polite })
     }
   }
 }
@@ -178,7 +176,7 @@ fun TvField(
   var focused by remember { mutableStateOf(false) }
   val shape = RoundedCornerShape(9.dp)
   Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = TvColors.Text)
+    TvLabel(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = TvColors.Text)
     BasicTextField(
       value = value,
       onValueChange = onChange,
@@ -210,7 +208,7 @@ fun TvField(
             true
           } else false
         }
-        .semantics { contentDescription = label },
+        .fieldLabel(label),
       decorationBox = { inner ->
         Row(
           Modifier
@@ -223,7 +221,7 @@ fun TvField(
         ) {
           TvIcon(icon, tint = if (focused) TvColors.Base else TvColors.Subtext, size = 17.dp)
           Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(placeholder, fontSize = 15.sp, color = if (focused) TvColors.Surface1 else TvColors.Subtext)
+            if (value.isEmpty()) TvLabel(placeholder, fontSize = 15.sp, color = if (focused) TvColors.Surface1 else TvColors.Subtext)
             inner()
           }
         }

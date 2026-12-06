@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -36,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -208,15 +208,15 @@ fun TvHubConnectPage(web: TvWeb, server: TvServer, knownAddress: String, onClose
   Box(Modifier.fillMaxSize().background(TvColors.Base)) {
     when (val s = current) {
       is TvHubStep.Finding -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(TvText.hubSearching, fontSize = 18.sp, color = TvColors.Subtext, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        TvLabel(TvText.hubSearching, fontSize = 18.sp, color = TvColors.Subtext, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
       }
       is TvHubStep.Address -> Column(
         Modifier.align(Alignment.CenterStart).padding(start = 64.dp).width(520.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        Text(TvText.hubAddressTitle, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+        TvLabel(TvText.hubAddressTitle, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
         if (s.error != null) {
-          Text(s.error, fontSize = 15.sp, color = TvColors.Red, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+          TvLabel(s.error, fontSize = 15.sp, color = TvColors.Red, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
         TvField(
           label = TvText.hubAddress, icon = TvIconPaths.Globe, value = address, onChange = { address = it },
@@ -238,8 +238,8 @@ fun TvHubConnectPage(web: TvWeb, server: TvServer, knownAddress: String, onClose
           horizontalArrangement = Arrangement.spacedBy(40.dp),
         ) {
           Column(Modifier.weight(1f)) {
-            Text(TvText.hubCodeLabel, fontSize = 15.sp, color = TvColors.Subtext)
-            Text(
+            TvLabel(TvText.hubCodeLabel, fontSize = 15.sp, color = TvColors.Subtext)
+            TvLabel(
               s.code,
               fontSize = 72.sp,
               lineHeight = 84.sp,
@@ -251,13 +251,14 @@ fun TvHubConnectPage(web: TvWeb, server: TvServer, knownAddress: String, onClose
               softWrap = false,
               // Read digit by digit: "4 8 2 9 1 3".
               // A code that ran out is replaced: TalkBack reads the new one.
-              modifier = Modifier.semantics {
-                contentDescription = "${TvText.hubCodeLabel}: ${s.code.filter { it.isDigit() }.toList().joinToString(" ")}"
+              // In place of the shown text (the digits run together there).
+              modifier = Modifier.clearAndSetSemantics {
+                spokenLabel("${TvText.hubCodeLabel}: ${s.code.filter { it.isDigit() }.toList().joinToString(" ")}")
                 liveRegion = LiveRegionMode.Polite
               },
             )
-            Text(s.name, fontSize = 18.sp, color = TvColors.Text, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
-            Text(
+            TvLabel(s.name, fontSize = 18.sp, color = TvColors.Text, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+            TvLabel(
               "${TvText.hubWaiting} · ${TvText.hubRemaining(left)}",
               fontSize = 15.sp,
               color = TvColors.Subtext,
@@ -273,7 +274,7 @@ fun TvHubConnectPage(web: TvWeb, server: TvServer, knownAddress: String, onClose
         }
       }
       is TvHubStep.Done -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(TvText.hubConnectedTitle, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Green, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        TvLabel(TvText.hubConnectedTitle, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Green, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
       }
     }
   }
@@ -285,7 +286,7 @@ private fun TvHubWhere(title: String, text: String) {
     Modifier.fillMaxWidth().background(TvColors.Mantle, RoundedCornerShape(12.dp)).padding(horizontal = 18.dp, vertical = 14.dp),
     verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
-    Text(text, fontSize = 14.sp, color = TvColors.Subtext)
+    TvLabel(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
+    TvLabel(text, fontSize = 14.sp, color = TvColors.Subtext)
   }
 }

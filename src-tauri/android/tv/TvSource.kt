@@ -32,14 +32,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import org.json.JSONObject
 
 // ── Source (Frank's draft B, 04.12.2026): a chip on the start page, a panel on the right with
@@ -111,14 +111,14 @@ fun TvSourceChip(source: TvSource, modifier: Modifier, onClick: () -> Unit) {
   val line = "${TvText.source}: ${source.summary}"
   Surface(
     onClick = onClick,
-    modifier = modifier.height(32.dp).semantics { contentDescription = line },
+    modifier = modifier.height(32.dp).speaks(line),
     shape = ClickableShape(16),
     colors = TvFocus.colors(container = TvColors.Surface0),
     border = TvFocus.border(shape),
     scale = TvFocus.scale(),
   ) {
-    Row(Modifier.fillMaxHeight().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text(line, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxHeight().silent().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+      TvLabel(line, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
 }
@@ -145,7 +145,7 @@ fun TvSourcePanel(
         .padding(start = 22.dp, end = 22.dp, top = 22.dp)
         .tvModalPanel(),
     ) {
-      Text(TvText.source, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      TvLabel(TvText.source, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
       LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = 27.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         var firstTaken = false
         fun firstModifier(): Modifier = if (!firstTaken) { firstTaken = true; Modifier.focusRequester(first) } else Modifier
@@ -180,7 +180,7 @@ fun TvSourcePanel(
 
 @Composable
 private fun TvPanelHead(text: String) {
-  Text(
+  TvLabel(
     text.uppercase(),
     fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = TvColors.Mauve,
     modifier = Modifier.padding(top = 10.dp, bottom = 2.dp).semantics { heading() },
@@ -192,14 +192,14 @@ private fun TvAddServerRow(onClick: () -> Unit) {
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
-    modifier = Modifier.padding(top = 10.dp).fillMaxWidth().height(44.dp).semantics { contentDescription = TvText.addServer },
+    modifier = Modifier.padding(top = 10.dp).fillMaxWidth().height(44.dp).speaks(TvText.addServer),
     shape = ClickableShape(10),
     colors = TvFocus.colors(container = TvColors.Surface0),
     border = TvFocus.border(shape),
     scale = TvFocus.scale(),
   ) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text("+  ${TvText.addServer}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    Row(Modifier.fillMaxSize().silent().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+      TvLabel("+  ${TvText.addServer}", fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
   }
 }
@@ -209,21 +209,22 @@ private fun TvTickRow(name: String, note: String, on: Boolean, modifier: Modifie
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.fillMaxWidth().height(48.dp).semantics {
-      role = Role.Checkbox
-      contentDescription = TvRules.spoken(name, note)
-      stateDescription = if (on) TvText.on else TvText.off
-    },
+    // A real checkbox: TalkBack says "checked"/"not checked" itself, so an "on"/"off" note is not read twice.
+    modifier = modifier.fillMaxWidth().height(48.dp)
+      .speaks(TvRules.spoken(name, note.takeUnless { it == TvText.on || it == TvText.off })) {
+        role = Role.Checkbox
+        toggleableState = ToggleableState(on)
+      },
     shape = ClickableShape(10),
     colors = TvFocus.colors(container = TvColors.Base),
     border = TvFocus.border(shape),
     scale = TvFocus.scale(),
   ) {
     val focusedLook = LocalContentColor.current == TvColors.Base
-    Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxSize().silent().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       Column(Modifier.weight(1f)) {
-        Text(name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(note, fontSize = 11.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Overlay2)
+        TvLabel(name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TvLabel(note, fontSize = 11.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Overlay2)
       }
       // The tick: filled with a check when on, an empty ring when off (not colour alone).
       val ring = if (focusedLook) TvColors.Base else TvColors.Surface1
