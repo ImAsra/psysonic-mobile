@@ -186,6 +186,28 @@ class TvRulesTest {
   @Test
   fun playAfterAHoldLetsItGo() {
     assertEquals(Toggle.Release, TvRules.toggle(playing = false, needsStart = false, starting = true, held = true))
+    assertEquals(Toggle.Release, TvRules.play(playing = false, needsStart = false, starting = true, held = true))
+  }
+
+  // ── Play (a remote, the session, a handover), never a pause.
+
+  @Test
+  fun playWhileASongLoadsLetsItStart() {
+    // A fresh hub handover starts the first song and then says Play: it held the song
+    // (desktop card Play on the TV left the album paused, 06.12.2026).
+    assertEquals(null, TvRules.play(playing = false, needsStart = false, starting = true))
+  }
+
+  @Test
+  fun playOnAPlayingSongChangesNothing() {
+    assertEquals(null, TvRules.play(playing = true, needsStart = false))
+    assertEquals(null, TvRules.play(playing = true, needsStart = true))
+  }
+
+  @Test
+  fun playStartsAPausedSong() {
+    assertEquals(Toggle.Resume, TvRules.play(playing = false, needsStart = false))
+    assertEquals(Toggle.Restart, TvRules.play(playing = false, needsStart = true))
   }
 
   // ── "Play next" in gapless.

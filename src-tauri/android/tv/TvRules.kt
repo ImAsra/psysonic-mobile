@@ -44,6 +44,19 @@ object TvRules {
   }
 
   /**
+   * Play (a remote's, the session's, a hub handover's): what it does, or null when nothing is
+   * to do. Never a pause: a song that loads starts by itself. As a toggle it held that song,
+   * and a fresh handover (a desktop's card Play aimed at this TV) starts the song and then
+   * says Play: the album sat paused until Play came a second time (06.12.2026).
+   */
+  fun play(playing: Boolean, needsStart: Boolean, starting: Boolean = false, held: Boolean = false): Toggle? = when {
+    held -> Toggle.Release
+    starting || playing -> null
+    needsStart -> Toggle.Restart
+    else -> Toggle.Resume
+  }
+
+  /**
    * Where "play next" goes in the queue. In gapless the engine already holds the next song
    * ([chained]) once the playing one is in its last 30 s and plays it whatever the queue says;
    * the new songs then follow that one, so the screen shows what is heard.
@@ -412,7 +425,8 @@ suspend fun tvTakeover(
   fresh: Boolean,
   load: suspend () -> Boolean,
   hasSong: () -> Boolean,
-  jumpToStart: () -> Unit,
+  loadedIndex: () -> Int,
+  startAt: (Int) -> Unit,
   play: () -> Unit,
   fail: suspend (String) -> Unit,
 ) {
@@ -420,7 +434,10 @@ suspend fun tvTakeover(
     fail("queue_unavailable")
     return
   }
-  if (fresh) jumpToStart()
+  // Fresh (a remote picked something to play here): the song the saved queue stands on, from
+  // its start, as the phone does. Not the queue's first song: a click on the 5th song of an
+  // album played the 1st (06.12.2026).
+  if (fresh) startAt(loadedIndex())
   play()
 }
 

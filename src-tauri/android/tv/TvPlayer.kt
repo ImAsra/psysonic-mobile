@@ -615,12 +615,22 @@ object TvPlayer {
     if (s.current == null) return
     // A queue taken from the server, or a song that failed: the engine has nothing to
     // resume, so the song starts anew at its position.
-    val action = TvRules.toggle(
-      s.playing,
-      needsStart = prepared || failed,
-      starting = s.buffering && !failed && !prepared,
-      held = heldStart,
+    carryOut(
+      TvRules.toggle(s.playing, needsStart = prepared || failed, starting = s.buffering && !failed && !prepared, held = heldStart),
+      s,
     )
+  }
+
+  fun play() {
+    val s = _state.value
+    if (s.current == null) return
+    val starting = s.buffering && !failed && !prepared
+    val action = TvRules.play(s.playing, needsStart = prepared || failed, starting = starting, held = heldStart)
+    android.util.Log.i("PsysonicTv", "play: playing=${s.playing} starting=$starting held=$heldStart -> ${action ?: "nothing"}")
+    action?.let { carryOut(it, s) }
+  }
+
+  private fun carryOut(action: TvRules.Toggle, s: State) {
     when (action) {
       TvRules.Toggle.Restart -> {
         playAt(s.index, startSecs = s.position)
@@ -652,21 +662,18 @@ object TvPlayer {
         syncSoon()
         return
       }
-      else -> {}
+      TvRules.Toggle.Pause, TvRules.Toggle.Resume -> {}
     }
-    if (!s.playing) beforePlay?.invoke()
+    val pausing = action == TvRules.Toggle.Pause
+    if (!pausing) beforePlay?.invoke()
     scope.launch {
-      runCatching { TvCore.call(if (s.playing) "pause" else "resume", JSONObject()) }
-        .onSuccess { _state.update { it.copy(playing = !s.playing) } }
+      runCatching { TvCore.call(if (pausing) "pause" else "resume", JSONObject()) }
+        .onSuccess { _state.update { it.copy(playing = !pausing) } }
         // Nothing left to resume (the output was released): start the song there instead.
-        .onFailure { if (!s.playing && _state.value.index == s.index) playAt(s.index, startSecs = _state.value.position) }
+        .onFailure { if (!pausing && _state.value.index == s.index) playAt(s.index, startSecs = _state.value.position) }
     }
-    if (s.playing) writeResumePoint()
+    if (pausing) writeResumePoint()
     syncSoon()
-  }
-
-  fun play() {
-    if (!_state.value.playing || heldStart) toggle()
   }
 
   /**

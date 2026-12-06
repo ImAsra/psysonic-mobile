@@ -80,6 +80,16 @@ object TvHubBridge {
 
   private suspend fun handle(o: JSONObject) {
     val web = web ?: return
+    // What came in, without ids or names: which command reached the player is the first thing
+    // to know when a remote's press does not do what it should.
+    android.util.Log.i(
+      "PsysonicTv",
+      "hub ${o.optString("action")}" + when (o.optString("action")) {
+        "takeover" -> " fresh=${o.optBoolean("fresh")} playing=${o.optBoolean("playing")}"
+        "playItem" -> " mode=${o.optString("mode")} songs=${o.optJSONArray("songs")?.length() ?: 0}"
+        else -> ""
+      },
+    )
     when (o.optString("action")) {
       "play" -> TvPlayer.play()
       "pause" -> TvPlayer.pause()
@@ -141,7 +151,8 @@ object TvHubBridge {
             loaded
           },
           hasSong = { TvPlayer.state.value.current != null },
-          jumpToStart = { TvPlayer.jumpTo(0) },
+          loadedIndex = { TvPlayer.state.value.index },
+          startAt = TvPlayer::jumpTo,
           play = { TvPlayer.play() },
           fail = { reason -> tvAttempt { web.call("hubTakeoverFailed", JSONObject().put("reason", reason)) } },
         )
