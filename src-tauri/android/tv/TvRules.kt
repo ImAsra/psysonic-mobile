@@ -251,6 +251,24 @@ object TvRules {
   /** A text field's label (its description or hint) is tagged with the app's language; other nodes carry it themselves. */
   fun fieldSpeechLanguage(editable: Boolean, lang: String): String? = if (editable) speechLanguage(lang) else null
 
+  /**
+   * How long a line that does not fit takes to glide to its end (and back): slow enough to read,
+   * [dpPerSecond] at the screen's density, never under 3 s (Frank 06.12.2026: 30 dp/s was too fast).
+   */
+  fun glideMillis(overflowPx: Int, density: Float, dpPerSecond: Float = 12f): Int =
+    maxOf(3000, (overflowPx / density / dpPerSecond * 1000f).toInt())
+
+  /**
+   * How strongly a gliding line fades at its left and right edge (0 = not, 1 = fully): only on a
+   * side where text runs on out of sight, growing over the first [fadePx] so it never pops.
+   */
+  fun glideFades(shift: Float, overflowPx: Int, fadePx: Float): Pair<Float, Float> {
+    if (overflowPx <= 0 || fadePx <= 0f) return 0f to 0f
+    val left = if (shift < 0f) (-shift / fadePx).coerceAtMost(1f) else 0f // never -0f
+    val right = ((overflowPx + shift) / fadePx).coerceIn(0f, 1f)
+    return left to right
+  }
+
   /** Where a text field sits on the screen, under the [key] its label is kept by. */
   data class FieldPlace(val key: Any, val left: Int, val top: Int, val right: Int, val bottom: Int)
 

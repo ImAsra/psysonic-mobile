@@ -236,22 +236,18 @@ private fun TvPlayingElsewhere(name: String) {
 @Composable
 private fun TvSongTitle(song: TvSong?, big: Boolean) {
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    TvLabel(
+    TvGlidingLabel(
       song?.title ?: TvText.nothingYet,
       fontSize = if (big) 28.sp else 20.sp,
       lineHeight = if (big) 34.sp else 25.sp,
       fontWeight = FontWeight.SemiBold,
       fontFamily = TvFonts.Display,
       color = TvColors.Text,
-      maxLines = 2,
-      overflow = TextOverflow.Ellipsis,
     )
-    TvLabel(
+    TvGlidingLabel(
       song?.let { "${it.artist} · ${it.album}" } ?: "",
       fontSize = 15.sp,
       color = TvColors.Subtext,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
     )
   }
 }
