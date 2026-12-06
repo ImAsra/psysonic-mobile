@@ -184,6 +184,7 @@ export const ja = {
   libraryCount_other: '{{n}} 個のライブラリ',
   artistCount_other: '{{n}} 人のアーティスト',
   playOnPlayingOn: '{{name}} で再生中',
+  actionOnDevice: '{{name}}で{{action}}',
   playOnCast: '{{from}} 経由でキャスト',
   playOnFailed: '切り替えられませんでした',
   playOnFailedServer: '切り替えられませんでした: 別の音楽サーバー',

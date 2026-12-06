@@ -188,6 +188,7 @@ export const nl = {
   artistCount_one: '{{n}} artiest',
   artistCount_other: '{{n}} artiesten',
   playOnPlayingOn: 'Speelt op {{name}}',
+  actionOnDevice: '{{action}} op {{name}}',
   playOnCast: 'Cast via {{from}}',
   playOnFailed: 'Niet gewisseld',
   playOnFailedServer: 'Niet gewisseld: andere muziekserver',

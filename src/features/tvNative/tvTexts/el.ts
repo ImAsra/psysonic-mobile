@@ -188,6 +188,7 @@ export const el = {
   artistCount_one: '{{n}} καλλιτέχνης',
   artistCount_other: '{{n}} καλλιτέχνες',
   playOnPlayingOn: 'Παίζει σε {{name}}',
+  actionOnDevice: '{{action}} στο {{name}}',
   playOnCast: 'Cast μέσω {{from}}',
   playOnFailed: 'Δεν έγινε εναλλαγή',
   playOnFailedServer: 'Δεν έγινε εναλλαγή: άλλος διακομιστής μουσικής',

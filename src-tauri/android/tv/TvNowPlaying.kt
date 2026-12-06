@@ -362,7 +362,7 @@ private fun TvTransport(
 
 /** A round icon button. [on] marks a switched-on toggle with a Mauve icon and a dot. */
 @Composable
-private fun TvPlayerButton(
+internal fun TvPlayerButton(
   label: String,
   icon: String,
   modifier: Modifier = Modifier,

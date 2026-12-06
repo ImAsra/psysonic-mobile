@@ -11,7 +11,7 @@ vi.mock('@/features/hub/hubLibrary', () => ({
 import { useHubStore } from '@/features/hub/hubStore';
 import { useAuthStore } from '@/store/authStore';
 import { currentServerKeys } from '@/features/hub/hubServerKeys';
-import { installTvHubLink, tvHubPlayOn, tvHubQueueWindow, tvHubReport, tvHubTransfer, tvHubYielded } from './tvHubLink';
+import { installTvHubLink, tvHubPlayOn, tvHubQueueWindow, tvHubRemoteCommand, tvHubReport, tvHubTransfer, tvHubYielded } from './tvHubLink';
 
 class FakeSocket {
   static OPEN = 1;
@@ -244,6 +244,67 @@ describe('tvHubLink', () => {
     const last = commands(vi.mocked(native)).length;
     expect(last).toBe(0);
     expect(JSON.parse(native.mock.calls[native.mock.calls.length - 1][0]).action).toBe('playOn');
+  });
+
+  it('shows what another device plays, and updates the bar only when song or play/pause change', async () => {
+    stop = installTvHubLink();
+    const sock = FakeSocket.last!;
+    sock.open();
+    await tick();
+    const devices = [{ id: 'tv-1', name: 'TV', kind: 'tv', active: false }, { id: 'phone-1', name: 'Phone', kind: 'phone', active: true }];
+    sock.receive({ t: 'welcome', devices, state: { from: 'phone-1', trackId: 's1', title: 'Song', artist: 'Band', playing: true } });
+    expect(tvHubPlayOn().remote).toEqual({ title: 'Song', artist: 'Band', playing: true });
+
+    const lists = () => native.mock.calls.filter(c => JSON.parse(c[0] as string).action === 'playOn').length;
+    const before = lists();
+    sock.receive({ t: 'state', state: { from: 'phone-1', trackId: 's1', title: 'Song', artist: 'Band', playing: true, positionSec: 40 } });
+    expect(lists()).toBe(before);
+    sock.receive({ t: 'state', state: { from: 'phone-1', trackId: 's1', title: 'Song', artist: 'Band', playing: false } });
+    expect(lists()).toBe(before + 1);
+    expect(tvHubPlayOn().remote?.playing).toBe(false);
+  });
+
+  it('shows no remote bar while the TV itself plays or the state is from a device that does not play', async () => {
+    stop = installTvHubLink();
+    const sock = FakeSocket.last!;
+    sock.open();
+    await tick();
+    sock.receive({ t: 'welcome', devices: [{ id: 'tv-1', name: 'TV', kind: 'tv', active: true }, { id: 'phone-1', name: 'Phone', kind: 'phone', active: false }] });
+    sock.receive({ t: 'state', state: { from: 'phone-1', title: 'Old', playing: false } });
+    expect(tvHubPlayOn().remote).toBeNull();
+    sock.receive({ t: 'state', state: { from: 'tv-1', title: 'Mine', playing: true } });
+    expect(tvHubPlayOn().remote).toBeNull();
+  });
+
+  it('remote buttons send the command to the playing device without taking the music over', async () => {
+    stop = installTvHubLink();
+    const sock = FakeSocket.last!;
+    sock.open();
+    await tick();
+    sock.receive({ t: 'welcome', devices: [{ id: 'tv-1', name: 'TV', kind: 'tv', active: false }, { id: 'phone-1', name: 'Phone', kind: 'phone', active: true }],
+      state: { from: 'phone-1', title: 'Song', playing: true } });
+    expect(tvHubRemoteCommand({ action: 'toggle' })).toEqual({ ok: true });
+    expect(sock.sent[sock.sent.length - 1]).toEqual({ t: 'command', to: 'phone-1', action: 'toggle', args: null });
+    expect(tvHubPlayOn().remote?.playing).toBe(false);
+    tvHubRemoteCommand({ action: 'next' });
+    tvHubRemoteCommand({ action: 'prev' });
+    expect(sock.sent.slice(-2).map(m => m.action)).toEqual(['next', 'prev']);
+    expect(sock.sent.some(m => m.t === 'transfer')).toBe(false);
+
+    const sent = sock.sent.length;
+    expect(tvHubRemoteCommand({ action: 'volume' })).toEqual({ ok: false });
+    expect(sock.sent.length).toBe(sent);
+  });
+
+  it('remote buttons do nothing while nothing plays elsewhere', async () => {
+    stop = installTvHubLink();
+    const sock = FakeSocket.last!;
+    sock.open();
+    await tick();
+    sock.receive({ t: 'welcome', devices: [{ id: 'tv-1', name: 'TV', kind: 'tv', active: true }] });
+    const sent = sock.sent.length;
+    expect(tvHubRemoteCommand({ action: 'toggle' })).toEqual({ ok: false });
+    expect(sock.sent.length).toBe(sent);
   });
 
   it('a pick asks the hub to hand over; done once the target plays, or a reason when it fails', async () => {

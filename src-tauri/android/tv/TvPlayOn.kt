@@ -66,7 +66,11 @@ data class TvPlayOn(
   val activeName: String? = null,
   val transferTo: String? = null,
   val failed: String? = null,
+  /** What the device playing elsewhere reported (title, play/pause), for the album page's bar. */
+  val remote: TvPlayOnRemote? = null,
 )
+
+data class TvPlayOnRemote(val title: String, val artist: String, val playing: Boolean)
 
 fun tvPlayOnOf(o: JSONObject?): TvPlayOn {
   if (o == null) return TvPlayOn()
@@ -90,6 +94,7 @@ fun tvPlayOnOf(o: JSONObject?): TvPlayOn {
     activeName = o.optString("activeName").takeIf { !o.isNull("activeName") && it.isNotEmpty() },
     transferTo = transfer?.optString("to")?.takeIf { it.isNotEmpty() },
     failed = transfer?.optString("failed")?.takeIf { !transfer.isNull("failed") && it.isNotEmpty() },
+    remote = o.optJSONObject("remote")?.let { TvPlayOnRemote(it.optString("title"), it.optString("artist"), it.optBoolean("playing")) },
   )
 }
 

@@ -3,7 +3,8 @@ import { useHubStore } from '@/features/hub/hubStore';
 import { toHubWsUrl } from '@/features/hub/hubAddress';
 import { currentServerKeys } from '@/features/hub/hubServerKeys';
 import { hubArtwork, hubBrowse, hubPlayableTracks, readHubBrowseRequest } from '@/features/hub/hubLibrary';
-import { MAX_HUB_FRAME_CHARS, readHubDevices, readHubFrame } from '@/features/hub/hubMessages';
+import { MAX_HUB_FRAME_CHARS, readHubDevices, readHubFrame, readHubRemoteState } from '@/features/hub/hubMessages';
+import type { HubRemoteState } from '@/features/hub/hubStore';
 import { deviceCompatible } from '@/features/hub/compat';
 import type { Track } from '@/lib/media/trackTypes';
 import { tvNativeHost } from './tvNativeHost';
@@ -68,6 +69,7 @@ export interface TvPlayOnDevice {
 const TRANSFER_TIMEOUT_MS = 15_000;
 
 let playOnDevices: TvPlayOnDevice[] = [];
+let remote: HubRemoteState | null = null;
 let connected = false;
 let transfer: { to: string; failed?: string } | null = null;
 let transferTimer: ReturnType<typeof setTimeout> | undefined;
@@ -107,17 +109,53 @@ export function tvHubPlayOn() {
       castFrom: d.castFrom ?? null,
       blocked: !d.active && !deviceCompatible(source, d, serverCheck !== false),
     }));
+  const elsewhere = active && active.id !== self ? active : null;
   return {
     connected,
     devices,
-    activeName: active && active.id !== self ? active.name : null,
+    activeName: elsewhere ? elsewhere.name : null,
     transfer: transfer ? { to: transfer.to, failed: transfer.failed ?? null } : null,
+    // What the playing device reported, for the album page's "Jetzt läuft" bar as a remote.
+    remote: elsewhere && remote?.from === elsewhere.id
+      ? { title: remote.title ?? '', artist: remote.artist ?? '', playing: remote.playing === true }
+      : null,
   };
 }
 
 /** Tells the native side that the list changed (devices, the playing one, a handoff). */
 function playOnChanged() {
   toNative({ action: 'playOn', state: tvHubPlayOn() });
+}
+
+/** The state another device reported; this TV's own reports come back from the hub only as its own `from`. */
+function takeRemoteState(raw: unknown) {
+  const next = readHubRemoteState(raw);
+  const own = next?.from === useHubStore.getState().deviceId;
+  const key = (s: HubRemoteState | null) => (s ? `${s.from}|${s.trackId ?? ''}|${s.title ?? ''}|${s.playing === true}` : '');
+  const before = key(remote);
+  remote = own ? null : next;
+  // Every few seconds a playing device repeats its state: the bar only changes with song or play/pause.
+  if (key(remote) !== before) playOnChanged();
+}
+
+const REMOTE_ACTIONS = new Set(['toggle', 'next', 'prev']);
+
+/**
+ * A button of the "Jetzt läuft" bar while another device plays: the command goes to that device
+ * through the hub, like from the phone; this TV does not take the music over.
+ */
+export function tvHubRemoteCommand(args: Args) {
+  const action = typeof args.action === 'string' ? args.action : '';
+  const self = useHubStore.getState().deviceId;
+  const to = playOnDevices.find(d => d.active && d.id !== self)?.id;
+  if (!REMOTE_ACTIONS.has(action) || !to || !sendFn) return { ok: false };
+  sendFn({ t: 'command', to, action, args: null });
+  // The bar shows the press at once; the device's next state confirms or corrects it.
+  if (action === 'toggle' && remote?.from === to) {
+    remote = { ...remote, playing: remote.playing !== true };
+    playOnChanged();
+  }
+  return { ok: true };
 }
 
 function endTransfer(failed?: string) {
@@ -129,6 +167,7 @@ function endTransfer(failed?: string) {
 function resetPlayOn() {
   connected = false;
   playOnDevices = [];
+  remote = null;
   clearTimeout(transferTimer);
   transfer = null;
   playOnChanged();
@@ -367,6 +406,8 @@ export function installTvHubLink(): () => void {
             sendFn = send;
             connected = true;
             playOnDevices = readPlayOnDevices(m.devices);
+            remote = null;
+            takeRemoteState(m.state);
             playOnChanged();
             setRuntime({ status: 'connected', devices: readHubDevices(m.devices), serverCheck: m.serverCheck !== false });
             lastStateKey = '';
@@ -389,6 +430,9 @@ export function installTvHubLink(): () => void {
             // The target plays: done, also after a timeout (a slow device took over after all).
             if (transfer && playOnDevices.some(d => d.id === transfer?.to && d.active)) endTransfer();
             else playOnChanged();
+            break;
+          case 'state':
+            takeRemoteState(m.state);
             break;
           case 'transfer-failed':
             if (transfer && transfer.to === m.to) endTransfer(String(m.reason ?? 'failed').slice(0, 40));

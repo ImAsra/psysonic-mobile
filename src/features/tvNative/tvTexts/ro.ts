@@ -192,6 +192,7 @@ export const ro = {
   artistCount_few: '{{n}} artiști',
   artistCount_other: '{{n}} de artiști',
   playOnPlayingOn: 'Se redă pe {{name}}',
+  actionOnDevice: '{{action}} pe {{name}}',
   playOnCast: 'Cast prin {{from}}',
   playOnFailed: 'Nu s-a comutat',
   playOnFailedServer: 'Nu s-a comutat: alt server de muzică',

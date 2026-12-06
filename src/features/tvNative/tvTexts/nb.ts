@@ -188,6 +188,7 @@ export const nb = {
   artistCount_one: '{{n}} artist',
   artistCount_other: '{{n}} artister',
   playOnPlayingOn: 'Spiller på {{name}}',
+  actionOnDevice: '{{action}} på {{name}}',
   playOnCast: 'Cast via {{from}}',
   playOnFailed: 'Ikke byttet',
   playOnFailedServer: 'Ikke byttet: annen musikkserver',

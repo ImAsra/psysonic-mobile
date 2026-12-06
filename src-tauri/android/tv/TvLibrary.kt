@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -664,18 +665,17 @@ fun TvAlbumPage(
         maxLines = 2,
       )
       Spacer(Modifier.height(6.dp))
-      // Round "open player" button right after Play while something plays (Frank, 04.12.2026,
-      // draft A). Only two round buttons fit beside Play in the cover-wide column (measured),
-      // so the favourite then joins "to artist" in the row below.
-      val playing = player.current != null
-      val artistFocus = remember { FocusRequester() }
-      // In the row below, "to artist" stands right of the heart: Right goes there, not to the list.
-      val besideArtist = playing && a.artistId != null
-      val favorite: @Composable () -> Unit = {
+      // The album's own buttons stay the same whatever plays (Frank, 06.12.2026, draft B); what
+      // plays is controlled in the "Jetzt läuft" bar below them.
+      // One row of icons (Frank, 06.12.2026): Play is the mauve one, the artist sits next to the
+      // heart. No words, so the row fits in every language; TalkBack reads each button's name.
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TvRoundButton(TvText.play, TvIconPaths.Play, Modifier.focusRequester(playFocus), filledIcon = true, accent = true) { TvPlayer.playQueue(server, songs.toList(), source = TvPlayer.Source("album", a.id, a.name)) }
+        TvRoundButton(TvText.shuffle, TvIconPaths.Shuffle) { TvPlayer.playQueue(server, songs.shuffled()) }
         TvRoundButton(
           if (a.starred) TvText.unfavorite else TvText.favorite,
           TvIconPaths.Favorites,
-          Modifier.focusProperties { right = if (besideArtist) artistFocus else listFocus },
+          if (a.artistId == null) Modifier.focusProperties { right = listFocus } else Modifier,
           filledIcon = a.starred,
         ) {
           val next = !a.starred
@@ -685,20 +685,27 @@ fun TvAlbumPage(
             if (!ok) album = album?.copy(starred = !next)
           }
         }
-      }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TvPill(TvText.play, TvIconPaths.Play, Modifier.focusRequester(playFocus), filledIcon = true) { TvPlayer.playQueue(server, songs.toList(), source = TvPlayer.Source("album", a.id, a.name)) }
-        if (playing) TvRoundButton(TvText.openPlayer, TvIconPaths.Now, onClick = onOpenPlayer)
-        TvRoundButton(TvText.shuffle, TvIconPaths.Shuffle, if (playing) Modifier.focusProperties { right = listFocus } else Modifier) { TvPlayer.playQueue(server, songs.shuffled()) }
-        if (!playing) favorite()
-      }
-      if (playing || a.artistId != null) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (playing) favorite()
-          if (a.artistId != null) {
-            TvPill(TvText.toArtist, TvIconPaths.Artists, Modifier.focusRequester(artistFocus).focusProperties { right = listFocus }) { onOpenArtist(a.artistId) }
-          }
+        if (a.artistId != null) {
+          TvRoundButton(TvText.toArtist, TvIconPaths.Artists, Modifier.focusProperties { right = listFocus }) { onOpenArtist(a.artistId) }
         }
+      }
+      val playOn by TvHubBridge.playOn.collectAsState()
+      tvNowBarOf(player.current, player.playing, playOn)?.let { bar ->
+        Spacer(Modifier.height(4.dp))
+        TvNowBarView(
+          bar,
+          right = listFocus,
+          onAction = { action ->
+            if (bar is TvNowBar.Elsewhere) {
+              scope.launch { tvAttempt { web.call("hubRemote", JSONObject().put("action", action.hub)) } }
+            } else when (action) {
+              TvNowAction.Previous -> TvPlayer.previous()
+              TvNowAction.Toggle -> TvPlayer.toggle()
+              TvNowAction.Next -> TvPlayer.next()
+            }
+          },
+          onOpenPlayer = onOpenPlayer,
+        )
       }
     }
     val entryIndex = songs.indexOfFirst { it.id == player.current?.id }.coerceAtLeast(0)
@@ -902,14 +909,17 @@ fun TvPill(label: String, icon: String, modifier: Modifier, filledIcon: Boolean 
   }
 }
 
-/** An icon-only round button; its name is read out by the screen reader. */
+/** An icon-only round button; its name is read out by the screen reader. [accent]: the page's main action, in mauve. */
 @Composable
-fun TvRoundButton(label: String, icon: String, modifier: Modifier = Modifier, filledIcon: Boolean = false, onClick: () -> Unit) {
+fun TvRoundButton(label: String, icon: String, modifier: Modifier = Modifier, filledIcon: Boolean = false, accent: Boolean = false, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
     modifier = modifier.size(36.dp).semantics { contentDescription = label },
     shape = ClickableShape(18),
-    colors = TvFocus.colors(container = TvColors.Surface0, content = if (filledIcon) TvColors.Mauve else TvColors.Text),
+    colors = when {
+      accent -> TvFocus.colors(container = TvColors.Mauve, content = TvColors.Crust)
+      else -> TvFocus.colors(container = TvColors.Surface0, content = if (filledIcon) TvColors.Mauve else TvColors.Text)
+    },
     border = TvFocus.border(CircleShape),
     scale = TvFocus.scale(),
   ) {

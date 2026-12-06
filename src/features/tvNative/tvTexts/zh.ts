@@ -184,6 +184,7 @@ export const zh = {
   libraryCount_other: '{{n}} 个音乐库',
   artistCount_other: '{{n}} 位艺人',
   playOnPlayingOn: '正在 {{name}} 上播放',
+  actionOnDevice: '在{{name}}上{{action}}',
   playOnCast: '通过 {{from}} 投放',
   playOnFailed: '未切换',
   playOnFailedServer: '未切换：其他音乐服务器',

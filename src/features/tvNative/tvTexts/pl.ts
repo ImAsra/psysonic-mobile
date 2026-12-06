@@ -196,6 +196,7 @@ export const pl = {
   artistCount_many: '{{n}} wykonawców',
   artistCount_other: '{{n}} wykonawcy',
   playOnPlayingOn: 'Gra na {{name}}',
+  actionOnDevice: '{{action}} na {{name}}',
   playOnCast: 'Cast przez {{from}}',
   playOnFailed: 'Nie przełączono',
   playOnFailedServer: 'Nie przełączono: inny serwer muzyki',

@@ -196,6 +196,7 @@ export const uk = {
   artistCount_many: '{{n}} виконавців',
   artistCount_other: '{{n}} виконавця',
   playOnPlayingOn: 'Грає на {{name}}',
+  actionOnDevice: '{{action}} на {{name}}',
   playOnCast: 'Cast через {{from}}',
   playOnFailed: 'Не перемкнено',
   playOnFailedServer: 'Не перемкнено: інший музичний сервер',

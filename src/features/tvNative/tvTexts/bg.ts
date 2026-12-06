@@ -188,6 +188,7 @@ export const bg = {
   artistCount_one: '{{n}} изпълнител',
   artistCount_other: '{{n}} изпълнители',
   playOnPlayingOn: 'Звучи на {{name}}',
+  actionOnDevice: '{{action}} на {{name}}',
   playOnCast: 'Cast чрез {{from}}',
   playOnFailed: 'Не е превключено',
   playOnFailedServer: 'Не е превключено: друг музикален сървър',

@@ -196,6 +196,7 @@ export const ru = {
   artistCount_many: '{{n}} исполнителей',
   artistCount_other: '{{n}} исполнителя',
   playOnPlayingOn: 'Играет на {{name}}',
+  actionOnDevice: '{{action}} на {{name}}',
   playOnCast: 'Cast через {{from}}',
   playOnFailed: 'Не переключено',
   playOnFailedServer: 'Не переключено: другой музыкальный сервер',

@@ -188,6 +188,7 @@ export const fr = {
   artistCount_one: '{{n}} artiste',
   artistCount_other: '{{n}} artistes',
   playOnPlayingOn: 'Lecture sur {{name}}',
+  actionOnDevice: '{{action}} sur {{name}}',
   playOnCast: 'Cast via {{from}}',
   playOnFailed: 'Pas de changement',
   playOnFailedServer: 'Pas de changement : autre serveur de musique',

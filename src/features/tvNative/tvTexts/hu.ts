@@ -188,6 +188,7 @@ export const hu = {
   artistCount_one: '{{n}} előadó',
   artistCount_other: '{{n}} előadó',
   playOnPlayingOn: 'Szól itt: {{name}}',
+  actionOnDevice: '{{action}} – {{name}}',
   playOnCast: 'Cast ezen keresztül: {{from}}',
   playOnFailed: 'Nem történt váltás',
   playOnFailedServer: 'Nem történt váltás: másik zenei szerver',

@@ -19,7 +19,7 @@ import { tvLuckyMixAvailable, tvLuckyMixFill, tvLuckyMixStart } from './tvLuckyM
 import { tvRadioPlay, tvRadioStop, tvRandomMix, watchTvRadio } from './tvMixPages';
 import { tvLibrarySync, tvLibrarySyncStatus } from './tvLibrarySync';
 import { tvHubCancel, tvHubPoll, tvHubSignOut, tvHubStart, tvHubState } from './tvHub';
-import { tvHubReport, tvHubTakeoverFailed, tvHubPlayOn, tvHubTransfer, tvHubYielded } from './tvHubLink';
+import { tvHubRemoteCommand, tvHubReport, tvHubTakeoverFailed, tvHubPlayOn, tvHubTransfer, tvHubYielded } from './tvHubLink';
 import { tvBrowsedServerIds, tvSourceAll, tvSourceServer, tvSourceState, tvSourceToggle } from './tvSource';
 import { runLocalLiveSearch, runNetworkLiveSearch } from '@/lib/library/liveSearchLocal';
 import { loadStarredFromAllLibraryIndexes, loadStarredFromAllServersOnline } from '@/features/offline';
@@ -388,6 +388,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   hubTakeoverFailed: (args: Args) => tvHubTakeoverFailed(args),
   hubPlayOn: () => tvHubPlayOn(),
   hubTransfer: (args: Args) => tvHubTransfer(args),
+  hubRemote: (args: Args) => tvHubRemoteCommand(args),
   setLyricsSource,
   setTransition: (args: Args) => {
     setTvTransition(args);

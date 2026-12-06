@@ -263,6 +263,8 @@ object TvText {
   fun libraryCount(n: Int) = plural("libraryCount", n)
   fun artistCount(n: Int) = plural("artistCount", n)
   fun playOnPlayingOn(name: String) = fill(s("playOnPlayingOn"), "name" to name)
+  /** A bar button on another device, for TalkBack: "Pause auf Psysonic Android". */
+  fun actionOnDevice(action: String, name: String) = fill(s("actionOnDevice"), "action" to action, "name" to name)
   fun playOnCast(from: String) = fill(s("playOnCast"), "from" to from)
   fun playOnFailed(reason: String) = when (reason) {
     "server_mismatch" -> s("playOnFailedServer")
