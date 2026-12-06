@@ -303,4 +303,14 @@ class TvRulesTest {
     assertEquals(TvRules.AgoUnit.Days to 2, TvRules.syncAgo(2 * 86_400_000L))
     assertEquals(TvRules.AgoUnit.JustNow to 0, TvRules.syncAgo(-5_000))
   }
+
+  @Test
+  fun settingNotesGetMoreLinesAsTheFontGrows() {
+    assertEquals(2, TvRules.noteLines(1f))
+    assertEquals(2, TvRules.noteLines(0.85f))
+    assertEquals(3, TvRules.noteLines(1.15f))
+    assertEquals(3, TvRules.noteLines(1.3f))
+    assertEquals(4, TvRules.noteLines(2f))
+    assertEquals(4, TvRules.noteLines(3f))
+  }
 }

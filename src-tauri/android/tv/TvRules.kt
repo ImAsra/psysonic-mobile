@@ -230,6 +230,13 @@ object TvRules {
   fun textWidth(base: Float, textPart: Float, fontScale: Float): Float =
     base + textPart * (fontScale.coerceIn(1f, 2f) - 1f)
 
+  /**
+   * How many lines a note under a setting may take: two at the normal size, more as the user's
+   * font grows, so the same text still fits instead of ending in an ellipsis.
+   */
+  fun noteLines(fontScale: Float): Int =
+    kotlin.math.ceil(2f * fontScale.coerceIn(1f, 2f) - 0.01f).toInt()
+
   /** Whether leaving the rail goes to the page's remembered card (5.4): only to the right. */
   fun railExitTarget(right: Boolean, remembered: String?): Boolean = right && remembered != null
 

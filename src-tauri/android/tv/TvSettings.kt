@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -883,7 +884,7 @@ private fun TvSettingRow(
     ) {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        if (note.isNotEmpty()) Text(note, fontSize = 14.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (note.isNotEmpty()) Text(note, fontSize = 14.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = TvRules.noteLines(LocalDensity.current.fontScale), overflow = TextOverflow.Ellipsis)
       }
       if (value != null) {
         Text(
@@ -944,7 +945,7 @@ private fun TvSettingStepper(title: String, note: String, value: String, onLower
     ) {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(note, fontSize = 14.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(note, fontSize = 14.sp, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, maxLines = TvRules.noteLines(LocalDensity.current.fontScale), overflow = TextOverflow.Ellipsis)
       }
       Text("‹", fontSize = 22.sp, color = arrows)
       Text(
