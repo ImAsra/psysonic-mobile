@@ -145,3 +145,12 @@ tauri-winrt-notification = "0.8"
 symphonia-format-isomp4 = { path = "patches/symphonia-format-isomp4" }
 # Registry 0.8.3 plus the optional MPRIS DesktopEntry property; keep both Linux backends aligned.
 souvlaki = { path = "patches/souvlaki" }
+
+# Release builds for the phone stores (and the lab's own desktop builds). One codegen unit
+# lets LLVM optimise the whole crate together: the Android library drops from 68.6 to
+# 59.5 MB (AAB 94.4 -> 89.3 MB, measured 06.12.2026). LTO on top of it changed nothing
+# measurable, so it stays off. Symbols are not stripped here: Android's Gradle build
+# strips the library and puts its symbol table into the AAB for Play's crash reports, and
+# the iOS `symbols` workflow mode still needs them.
+[profile.release]
+codegen-units = 1
