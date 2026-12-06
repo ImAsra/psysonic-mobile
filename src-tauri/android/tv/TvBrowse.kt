@@ -277,7 +277,7 @@ fun TvFavoritesPage(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Text(TvText.favorites, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      Text(TvText.favorites, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
       Spacer(Modifier.width(16.dp))
       // Coming up from the list lands on the open tab, not on whichever is nearest (the tab
       // follows the focus, so the nearest one would switch it).
@@ -394,7 +394,7 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
   }
   if (memory.playlists.isEmpty()) {
     Column(Modifier.padding(top = 14.dp)) {
-      Text(TvText.playlists, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.padding(start = 24.dp).semantics { heading() })
+      Text(TvText.playlists, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(start = 24.dp).semantics { heading() })
       TvHint(TvText.noPlaylists)
     }
     return
@@ -402,7 +402,7 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
   val chosen = memory.playlists.firstOrNull { it.id == memory.chosen }
   Row(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
     Column(Modifier.width(260.dp).fillMaxHeight()) {
-      Text(TvText.playlists, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      Text(TvText.playlists, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
       Spacer(Modifier.height(10.dp))
       LazyColumn(
         Modifier.weight(1f).focusRequester(listFocus).focusRestorer(entryFocus),
@@ -432,7 +432,7 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
       if (chosen != null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Column(Modifier.weight(1f)) {
-            Text(chosen.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(chosen.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${TvText.tracks(chosen.songCount)} · ${TvText.minutes(chosen.duration)}", fontSize = 12.sp, color = TvColors.Subtext)
           }
           val ready = songsFor == chosen.id && songs.isNotEmpty()

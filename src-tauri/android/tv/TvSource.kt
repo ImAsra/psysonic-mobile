@@ -145,7 +145,7 @@ fun TvSourcePanel(
         .padding(start = 22.dp, end = 22.dp, top = 22.dp)
         .tvModalPanel(),
     ) {
-      Text(TvText.source, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      Text(TvText.source, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
       LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = 27.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         var firstTaken = false
         fun firstModifier(): Modifier = if (!firstTaken) { firstTaken = true; Modifier.focusRequester(first) } else Modifier

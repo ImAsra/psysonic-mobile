@@ -145,7 +145,7 @@ fun TvPlayOnSheet(web: TvWeb, state: TvPlayOn, onClose: () -> Unit) {
         .tvModalPanel(),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Text(TvText.playOn, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      Text(TvText.playOn, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
       Text(TvText.playOnDevices, fontSize = 14.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 8.dp))
       val startAt = state.devices.indexOfFirst { !it.active && !it.blocked }.takeIf { it >= 0 } ?: 0
       state.devices.forEachIndexed { i, d ->

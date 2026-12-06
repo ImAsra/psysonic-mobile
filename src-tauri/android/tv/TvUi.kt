@@ -111,6 +111,26 @@ fun TvTheme(content: @Composable () -> Unit) {
 }
 
 /**
+ * The Psy apps' fonts (Frank, 06.12.2026): Space Grotesk for headings, like the desktop's
+ * `--font-display`; body text stays in the system font. Space Grotesk has Latin only: Android
+ * draws Cyrillic, Greek and CJK from the system font, glyph by glyph.
+ */
+object TvFonts {
+  @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+  private fun grotesk(weight: androidx.compose.ui.text.font.FontWeight) = androidx.compose.ui.text.font.Font(
+    R.font.space_grotesk,
+    weight = weight,
+    variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(weight.weight)),
+  )
+
+  val Display = androidx.compose.ui.text.font.FontFamily(
+    grotesk(androidx.compose.ui.text.font.FontWeight.Medium),
+    grotesk(androidx.compose.ui.text.font.FontWeight.SemiBold),
+    grotesk(androidx.compose.ui.text.font.FontWeight.Bold),
+  )
+}
+
+/**
  * The one focus look (look C, finer since 03.12.2026): the focused element turns light with
  * dark text, a thin Mauve edge and a slight lift, so focus never rests on colour alone.
  */

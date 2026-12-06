@@ -119,6 +119,18 @@ enum class TvPage(private val text: () -> String, val icon: String) {
 private val RailClosed = 56.dp
 private val RailOpen = 210.dp
 
+/** The rail's measures: all entries fit on a 540 dp screen without scrolling (TvRailTest). */
+object TvRail {
+  val header = 36.dp
+  val headerGap = 4.dp
+  val padding = 14.dp
+  val gap = 3.dp
+  fun itemHeight(twoLines: Boolean) = if (twoLines) 42.dp else 32.dp
+
+  /** The open rail's height with [entries] entries, one of them two lines high. */
+  fun height(entries: Int) = padding * 2 + header + headerGap + itemHeight(true) + itemHeight(false) * (entries - 1) + gap * (entries + 1)
+}
+
 /** Signed in: the rail on the left, the chosen page beside it. */
 @Composable
 fun TvHome(web: TvWeb, server: TvServer) {
@@ -452,19 +464,19 @@ private fun TvRail(
       .background(TvColors.Mantle)
       // With large text the entries are taller than the screen: the focus scrolls them along.
       .verticalScroll(rememberScrollState())
-      .padding(horizontal = 12.dp, vertical = 14.dp)
+      .padding(horizontal = 12.dp, vertical = TvRail.padding)
       .semantics { contentDescription = TvText.library }
       .onFocusChanged { onOpenChange(it.hasFocus) }
       .focusProperties { onExit = { onLeave(requestedFocusDirection == FocusDirection.Right) } }
       .focusRestorer(activeFocus)
       .focusGroup(),
-    verticalArrangement = Arrangement.spacedBy(2.dp),
+    verticalArrangement = Arrangement.spacedBy(TvRail.gap),
   ) {
-    Box(Modifier.height(36.dp).padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.height(TvRail.header).padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
       if (open) Image(TvWordmark, contentDescription = "Psysonic", modifier = Modifier.width(125.dp))
       else Image(TvMark, contentDescription = "Psysonic", modifier = Modifier.width(22.dp))
     }
-    Spacer(Modifier.height(4.dp))
+    Spacer(Modifier.height(TvRail.headerGap))
     for (entry in entries) {
       val active = entry == page
       val shape = RoundedCornerShape(8.dp)
@@ -472,7 +484,6 @@ private fun TvRail(
         onClick = { onPick(entry) },
         modifier = Modifier
           .fillMaxWidth()
-          .heightIn(min = if (entry == TvPage.NowPlaying && open) 40.dp else 32.dp)
           .then(if (active) Modifier.focusRequester(activeFocus) else Modifier)
           // The open page is "selected" for TalkBack, not only coloured.
           .semantics {
@@ -488,7 +499,9 @@ private fun TvRail(
         scale = TvFocus.scale(),
       ) {
         Row(
-          Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+          // The row carries the height, so icon and label sit in the middle of the pill (Frank,
+          // 06.12.2026: the text sat at the top).
+          Modifier.fillMaxWidth().heightIn(min = TvRail.itemHeight(entry == TvPage.NowPlaying && open)).padding(horizontal = 8.dp, vertical = 3.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -753,6 +766,7 @@ private fun TvRowTitle(text: String) {
     text,
     fontSize = 17.sp,
     fontWeight = FontWeight.SemiBold,
+    fontFamily = TvFonts.Display,
     color = TvColors.Text,
     modifier = Modifier.padding(start = 24.dp, bottom = 6.dp).semantics { heading() },
   )
@@ -946,7 +960,7 @@ private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 @Composable
 private fun TvNotBuilt(page: TvPage) {
   Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp)) {
-    Text(page.label, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+    Text(page.label, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
     Spacer(Modifier.height(8.dp))
     Text(TvText.notBuilt, fontSize = 14.sp, color = TvColors.Subtext)
   }

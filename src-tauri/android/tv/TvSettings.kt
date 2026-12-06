@@ -205,6 +205,34 @@ private val replayGainChoices get() = listOf(
 /** "−12 LUFS", with a real minus sign as the phone shows it. */
 private fun lufsLabel(target: Int) = "${if (target < 0) "\u2212" else ""}${kotlin.math.abs(target)} LUFS"
 
+/** A settings group's subtitle: its set values, joined; null while none is known yet. */
+fun tvGroupSubtitle(vararg parts: String?): String? =
+  parts.filterNotNull().filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null }
+
+/** The enabled lyrics sources in order, "off" when none; null while not loaded. */
+private fun lyricsValueOf(sources: List<TvLyricsSource>?): String? {
+  val on = sources?.filter { it.enabled }?.map { lyricsSourceName(it.id) } ?: return null
+  return if (on.isEmpty()) TvText.lyricsOffValue else on.joinToString(" → ")
+}
+
+/** The TV's language by name, "system" when it follows the device; null while not loaded. */
+private fun languageLabelOf(languages: JSONObject?): String? {
+  if (languages == null) return null
+  val list = languages.optJSONArray("languages")
+  val current = languages.optString("current")
+  if (list != null) for (i in 0 until list.length()) {
+    val o = list.optJSONObject(i) ?: continue
+    if (o.optString("code") == current) return o.optString("name")
+  }
+  return TvText.languageSystem
+}
+
+private fun backdropLabelOf(b: TvLook.Backdrop) = when (b) {
+  TvLook.Backdrop.Cover -> TvText.backdropCover
+  TvLook.Backdrop.Artist -> TvText.backdropArtist
+  TvLook.Backdrop.Off -> TvText.backdropOff
+}
+
 private fun transitionValue(p: TvPlaybackSettings) = when (p.transition) {
   "gapless" -> TvText.transitionGapless
   "autodj" -> TvText.transitionAutodj
@@ -249,6 +277,10 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
   var now by remember { mutableStateOf(System.currentTimeMillis()) }
   var syncKick by remember { mutableStateOf(0) }
   var hub by remember { mutableStateOf<TvHubInfo?>(null) }
+  // Also the Personalization group's subtitle, so loaded with the page.
+  var languages by remember { mutableStateOf<JSONObject?>(null) }
+  LaunchedEffect(Unit) { languages = runCatching { web.call("languages") as? JSONObject }.getOrNull() }
+  val backdropNow by TvLook.backdrop.collectAsState()
   var hubConnectOpen by remember { mutableStateOf(false) }
   var hubKick by remember { mutableStateOf(0) }
   val hubEntry = remember { FocusRequester() }
@@ -315,6 +347,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
         TvText.settings,
         fontSize = 24.sp,
         fontWeight = FontWeight.SemiBold,
+        fontFamily = TvFonts.Display,
         color = TvColors.Text,
         modifier = Modifier.padding(bottom = 20.dp).semantics { heading() },
       )
@@ -325,9 +358,18 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
           verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           for (g in TvSettingsGroup.entries) {
+            // Each group says what is set in it (Frank, 06.12.2026), nothing while still loading.
+            val subtitle = when (g) {
+              TvSettingsGroup.Server -> tvGroupSubtitle(servers?.firstOrNull { it.active }?.label)
+              TvSettingsGroup.Hub -> tvGroupSubtitle(hub?.let { if (it.signedIn) TvText.hubOn else TvText.hubOff })
+              TvSettingsGroup.Playback -> tvGroupSubtitle(playback?.let(::transitionValue), playback?.let { TvText.eqRow + " " + eqValue(it) })
+              TvSettingsGroup.Lyrics -> tvGroupSubtitle(lyricsValueOf(lyricsSources))
+              TvSettingsGroup.Personal -> tvGroupSubtitle(languageLabelOf(languages), backdropLabelOf(backdropNow))
+              TvSettingsGroup.About -> tvGroupSubtitle(version.takeIf { it.isNotEmpty() }?.let { TvText.versionRow + " " + it })
+            }
             TvGroupItem(
               label = g.label,
-              hint = if (g == TvSettingsGroup.Hub) hub?.let { if (it.signedIn) TvText.hubOn else TvText.hubOff } else null,
+              subtitle = subtitle,
               selected = g == group,
               modifier = (if (g == group) Modifier.focusRequester(groupsEntry) else Modifier)
                 .onFocusChanged { if (it.isFocused) group = g }
@@ -561,12 +603,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
             }
             TvSettingsGroup.Lyrics -> {
               val lyricsFocus = remember { FocusRequester() }
-              val on = lyricsSources?.filter { it.enabled }?.map { lyricsSourceName(it.id) }
-              val value = when {
-                on == null -> TvText.loading
-                on.isEmpty() -> TvText.lyricsOffValue
-                else -> on.joinToString(" → ")
-              }
+              val value = lyricsValueOf(lyricsSources) ?: TvText.loading
               TvSettingRow(TvText.lyricsRow, "", value = value, arrow = true, onLeft = groupsEntry, modifier = Modifier.focusRequester(lyricsFocus)) {
                 returnTo = lyricsFocus
                 sheet = TvSheet.Toggles(TvText.lyricsSourcesTitle, TvText.lyricsSourcesNote)
@@ -575,11 +612,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
             TvSettingsGroup.Personal -> {
               val backdrop by TvLook.backdrop.collectAsState()
               val backdropFocus = remember { FocusRequester() }
-              val backdropLabel = when (backdrop) {
-                TvLook.Backdrop.Cover -> TvText.backdropCover
-                TvLook.Backdrop.Artist -> TvText.backdropArtist
-                TvLook.Backdrop.Off -> TvText.backdropOff
-              }
+              val backdropLabel = backdropLabelOf(backdrop)
               TvSettingRow(
                 TvText.backdropRow, TvText.backdropRowNote, value = backdropLabel, arrow = true, onLeft = groupsEntry,
                 modifier = Modifier.focusRequester(backdropFocus),
@@ -599,15 +632,13 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
                 }
               }
               // The TV's own language: one of the app's languages, or the device's.
-              var languages by remember { mutableStateOf<JSONObject?>(null) }
-              LaunchedEffect(Unit) { languages = runCatching { web.call("languages") as? JSONObject }.getOrNull() }
               val languageFocus = remember { FocusRequester() }
               val list = languages?.optJSONArray("languages")
               val current = languages?.optString("current").orEmpty()
               val names = buildList {
                 if (list != null) for (i in 0 until list.length()) list.optJSONObject(i)?.let { add(it.optString("code") to it.optString("name")) }
               }
-              val languageLabel = if (languages == null) TvText.loading else names.firstOrNull { it.first == current }?.second ?: TvText.languageSystem
+              val languageLabel = languageLabelOf(languages) ?: TvText.loading
               TvSettingRow(
                 TvText.languageRow, "", value = languageLabel, arrow = true, onLeft = groupsEntry,
                 modifier = Modifier.focusRequester(languageFocus),
@@ -781,7 +812,7 @@ fun TvSoundSheet(web: TvWeb, onClose: () -> Unit) {
 }
 
 @Composable
-private fun TvGroupItem(label: String, selected: Boolean, modifier: Modifier, hint: String? = null, onClick: () -> Unit) {
+private fun TvGroupItem(label: String, selected: Boolean, modifier: Modifier, subtitle: String? = null, onClick: () -> Unit) {
   val shape = RoundedCornerShape(10.dp)
   Surface(
     onClick = onClick,
@@ -792,17 +823,24 @@ private fun TvGroupItem(label: String, selected: Boolean, modifier: Modifier, hi
     scale = TvFocus.scale(),
   ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text(
-        label,
-        fontSize = 16.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (selected || LocalContentColor.current == TvColors.Base) LocalContentColor.current else TvColors.Subtext,
-        modifier = Modifier.weight(1f),
-      )
-      if (hint != null) {
-        Text(hint, fontSize = 13.sp, maxLines = 1, color = if (LocalContentColor.current == TvColors.Base) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.padding(start = 8.dp, end = 6.dp))
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(
+          label,
+          fontSize = 16.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+          color = if (selected || LocalContentColor.current == TvColors.Base) LocalContentColor.current else TvColors.Text,
+        )
+        if (subtitle != null) {
+          Text(
+            subtitle,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (LocalContentColor.current == TvColors.Base) TvColors.Surface1 else TvColors.Subtext,
+          )
+        }
       }
       // Not colour alone: the chosen group also carries an arrow toward its rows.
       if (selected) Text("›", fontSize = 20.sp, color = if (LocalContentColor.current == TvColors.Base) TvColors.MauveDeep else TvColors.Mauve)
@@ -945,7 +983,7 @@ fun TvQuitSheet(onBackground: () -> Unit, onQuit: () -> Unit, onCancel: () -> Un
         .tvModalPanel(),
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Text(TvText.quitTitle, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      Text(TvText.quitTitle, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
       Text(TvText.quitText, fontSize = 15.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 16.dp))
       TvSheetOption(TvText.quitBackground, TvText.quitBackgroundNote, checked = false, modifier = Modifier.focusRequester(first), onClick = onBackground)
       TvSheetOption(TvText.quitAction, TvText.quitActionNote, checked = false, danger = true, onClick = onQuit)
@@ -979,7 +1017,7 @@ private fun TvSheetPanel(
   ) {
     when (sheet) {
       is TvSheet.Choice -> {
-        Text(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
+        Text(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
         val startAt = sheet.choices.indexOfFirst { it.id == sheet.current }.coerceAtLeast(0)
         sheet.choices.forEachIndexed { i, choice ->
           TvSheetOption(
@@ -993,7 +1031,7 @@ private fun TvSheetPanel(
         }
       }
       is TvSheet.More -> {
-        Text(TvText.more, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
+        Text(TvText.more, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
         sheet.rows.forEachIndexed { i, row ->
           TvSheetOption(
             label = row.label,
@@ -1004,7 +1042,7 @@ private fun TvSheetPanel(
         }
       }
       is TvSheet.Transition -> {
-        Text(TvText.transitionRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
+        Text(TvText.transitionRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
         val p = playback
         if (p != null) {
           val startAt = transitionChoices.indexOfFirst { it.id == p.transition }.coerceAtLeast(0)
@@ -1029,7 +1067,7 @@ private fun TvSheetPanel(
         }
       }
       is TvSheet.Levelling -> {
-        Text(TvText.levellingRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
+        Text(TvText.levellingRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(bottom = 12.dp).semantics { heading() })
         val p = playback
         if (p != null) {
           val pick = { mode: String -> onLevelling(mode, p.loudnessTargetLufs) }
@@ -1073,7 +1111,7 @@ private fun TvSheetPanel(
         }
       }
       is TvSheet.Toggles -> {
-        Text(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+        Text(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
         Text(sheet.note, fontSize = 14.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 12.dp))
         var rank = 0
         lyricsSources.forEachIndexed { i, source ->
@@ -1089,7 +1127,7 @@ private fun TvSheetPanel(
         }
       }
       is TvSheet.Confirm -> {
-        Text(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+        Text(sheet.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
         Text(sheet.text, fontSize = 15.sp, color = TvColors.Subtext, modifier = Modifier.padding(bottom = 16.dp))
         // The safe choice gets the first focus.
         TvSheetOption(TvText.cancel, null, checked = false, modifier = Modifier.focusRequester(first), onClick = onCancel)
@@ -1265,7 +1303,7 @@ private fun TvHubInfo(first: FocusRequester, onClose: () -> Unit) {
       .focusable(),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Text(TvText.hubInfoRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+    Text(TvText.hubInfoRow, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
     Text(TvText.hubInfoWhat, fontSize = 15.sp, color = TvColors.Subtext)
     Text(TvText.hubInfoNotServer, fontSize = 15.sp, color = TvColors.Subtext)
     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {

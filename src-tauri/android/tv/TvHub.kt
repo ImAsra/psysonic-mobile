@@ -214,7 +214,7 @@ fun TvHubConnectPage(web: TvWeb, server: TvServer, knownAddress: String, onClose
         Modifier.align(Alignment.CenterStart).padding(start = 64.dp).width(520.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        Text(TvText.hubAddressTitle, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+        Text(TvText.hubAddressTitle, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
         if (s.error != null) {
           Text(s.error, fontSize = 15.sp, color = TvColors.Red, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
@@ -273,7 +273,7 @@ fun TvHubConnectPage(web: TvWeb, server: TvServer, knownAddress: String, onClose
         }
       }
       is TvHubStep.Done -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(TvText.hubConnectedTitle, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Green, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Text(TvText.hubConnectedTitle, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Green, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
       }
     }
   }

@@ -100,7 +100,7 @@ private fun <T> TvSideList(
   row: @Composable (T, Boolean, Modifier) -> Unit,
 ) {
   Column(Modifier.width(260.dp).fillMaxHeight()) {
-    Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+    Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
     Spacer(Modifier.height(10.dp))
     LazyColumn(
       Modifier.weight(1f).focusRestorer(entryFocus),
@@ -126,7 +126,7 @@ private fun <T> TvSideList(
 private fun TvPaneHeader(title: String, line: String?, actions: @Composable () -> Unit) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Column(Modifier.weight(1f)) {
-      Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
       if (line != null) Text(line, fontSize = 12.sp, color = TvColors.Subtext)
     }
     actions()
@@ -441,7 +441,7 @@ fun TvRadioPage(web: TvWeb, server: TvServer, memory: TvRadioMemory) {
             }
           }
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(chosen.name, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(420.dp))
+            Text(chosen.name, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(420.dp))
             Text(
               listOfNotNull(if (isPlaying) TvText.playing else null, chosen.homePage?.let(::hostOf)).joinToString(" · ").ifEmpty { TvText.radio },
               fontSize = 14.sp,

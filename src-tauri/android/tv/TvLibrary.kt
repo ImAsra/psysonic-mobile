@@ -519,7 +519,7 @@ fun <T> TvGridPage(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.semantics { heading() })
+      Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.semantics { heading() })
       Spacer(Modifier.weight(1f))
       chips()
       if (letter != null) Text(letter, fontSize = 14.sp, color = TvColors.Overlay2, modifier = Modifier.padding(start = 8.dp))
@@ -657,13 +657,10 @@ fun TvAlbumPage(
     Column(Modifier.width(208.dp).focusGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       TvCover(server, a.coverArt, coverPx(208.dp), RoundedCornerShape(10.dp), a.name, Modifier.size(208.dp))
       Spacer(Modifier.height(4.dp))
-      Text(a.name, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-      Text(
-        listOfNotNull(a.artist.ifEmpty { null }, a.year?.toString(), TvText.tracks(songs.size), TvText.minutes(songs.sumOf { it.duration })).joinToString(" · "),
-        fontSize = 12.sp,
-        color = TvColors.Subtext,
-        maxLines = 2,
-      )
+      Text(a.name, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+      tvAlbumMeta(a.artist, a.year, TvText.tracks(songs.size), TvText.minutes(songs.sumOf { it.duration })).forEach { line ->
+        Text(line, fontSize = 12.sp, color = TvColors.Subtext, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
       Spacer(Modifier.height(6.dp))
       // The album's own buttons stay the same whatever plays (Frank, 06.12.2026, draft B); what
       // plays is controlled in the "Jetzt läuft" bar below them.
@@ -785,7 +782,7 @@ fun TvArtistPage(web: TvWeb, server: TvServer, detail: TvDetail.Artist, player: 
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     item {
-      Text(n, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text, modifier = Modifier.padding(start = 24.dp).semantics { heading() })
+      Text(n, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text, modifier = Modifier.padding(start = 24.dp).semantics { heading() })
     }
     item {
       Row(Modifier.padding(horizontal = 24.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -888,6 +885,16 @@ fun TvTrackRow(
       Text(clock(duration), fontSize = 13.sp, color = dim)
     }
   }
+}
+
+/**
+ * The lines under an album's title (Frank, 06.12.2026: "41 / min" was split over two lines):
+ * the artist on its own line, then year, tracks and length. No part is ever split, a long
+ * artist name is cut at the end of its line instead.
+ */
+fun tvAlbumMeta(artist: String, year: Int?, tracks: String, minutes: String): List<String> {
+  val details = listOfNotNull(year?.toString(), tracks, minutes).filter { it.isNotEmpty() }.joinToString(" · ") { it.replace(' ', ' ') }
+  return listOf(artist, details).filter { it.isNotEmpty() }
 }
 
 /** A labelled button: icon and text in a pill. */

@@ -241,6 +241,7 @@ private fun TvSongTitle(song: TvSong?, big: Boolean) {
       fontSize = if (big) 28.sp else 20.sp,
       lineHeight = if (big) 34.sp else 25.sp,
       fontWeight = FontWeight.SemiBold,
+      fontFamily = TvFonts.Display,
       color = TvColors.Text,
       maxLines = 2,
       overflow = TextOverflow.Ellipsis,

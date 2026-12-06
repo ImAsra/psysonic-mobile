@@ -111,7 +111,7 @@ fun TvServerEditPage(web: TvWeb, server: TvServerItem, onDone: (saved: Boolean) 
     Column(Modifier.width(310.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Text(
         TvText.serverEditTitle(server.label),
-        fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text,
+        fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, fontFamily = TvFonts.Display, color = TvColors.Text,
         modifier = Modifier.semantics { heading() },
       )
     }
