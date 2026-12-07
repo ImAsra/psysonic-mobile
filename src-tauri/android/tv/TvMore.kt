@@ -181,8 +181,12 @@ class TvGenresMemory {
   var chosen by mutableStateOf<String?>(null)
 }
 
+/** The genre page's mix: as many songs, played like Lucky Mix (the first at once, the rest queued). */
+const val TV_GENRE_MIX_SIZE = 50
+
 @Composable
 fun TvGenresPage(
+  web: TvWeb,
   server: TvServer,
   memory: TvGenresMemory,
   onOpenAlbum: (TvAlbum) -> Unit,
@@ -194,6 +198,8 @@ fun TvGenresPage(
   var albumsFor by remember { mutableStateOf<String?>(null) }
   val scope = rememberCoroutineScope()
 
+  // Opened by the focus resting on its rail entry, the page keeps its first focus for later.
+  val entry = LocalTvPageEntry.current
   LaunchedEffect(Unit) {
     if (!memory.loaded) {
       val list = tvAttempt { TvSubsonic.genres(server) }.getOrDefault(emptyList())
@@ -202,7 +208,7 @@ fun TvGenresPage(
       memory.loaded = true
     }
     if (memory.chosen == null) memory.chosen = memory.genres.firstOrNull()?.name
-    if (memory.genres.isNotEmpty()) focusWhenReady(entryFocus)
+    if (memory.genres.isNotEmpty()) entry.focus(entryFocus)
   }
   LaunchedEffect(memory.chosen) {
     val genre = memory.chosen ?: return@LaunchedEffect
@@ -212,13 +218,25 @@ fun TvGenresPage(
     albums.addAll(list)
     albumsFor = genre
   }
-  fun play(shuffle: Boolean) {
+  // "Abspielen" and "Zufällig" put every song of the genre in the queue (a genre can hold
+  // thousands of albums); the mix takes 50 random ones of it instead.
+  var mixing by remember { mutableStateOf(false) }
+  fun mix() {
     val genre = memory.chosen ?: return
+    if (mixing) return
+    mixing = true
     scope.launch {
-      val songs = tvAttempt { TvSubsonic.songsByGenre(server, genre) }.getOrDefault(emptyList())
-      if (songs.isEmpty()) return@launch
-      TvPlayer.playQueue(server, if (shuffle) songs.shuffled() else songs)
-      onOpenPlayer()
+      try {
+        val o = tvAttempt {
+          web.call("randomMix", JSONObject().put("serverId", server.id).put("genre", genre).put("size", TV_GENRE_MIX_SIZE)) as? JSONObject
+        }.getOrNull()
+        val songs = (o?.optJSONArray("songs") as JSONArray?).mapObjects(::tvSongOf)
+        if (songs.isEmpty()) return@launch
+        TvPlayer.playQueue(server, songs)
+        onOpenPlayer()
+      } finally {
+        mixing = false
+      }
     }
   }
 
@@ -232,8 +250,11 @@ fun TvGenresPage(
     Column(PaneModifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
       if (chosen != null) {
         TvPaneHeader(chosen.name, "${TvText.albumCount(chosen.albumCount)} · ${TvText.tracks(chosen.songCount)}") {
-          TvPill(TvText.play, TvIconPaths.Play, Modifier.focusRequester(playFocus).focusProperties { left = entryFocus }, filledIcon = true) { play(false) }
-          TvRoundButton(TvText.shuffle, TvIconPaths.Shuffle) { play(true) }
+          TvPill(
+            "${TvText.randomMix} · ${TvText.tracks(TV_GENRE_MIX_SIZE)}",
+            TvIconPaths.Shuffle,
+            Modifier.focusRequester(playFocus).focusProperties { left = entryFocus },
+          ) { mix() }
         }
       }
       if (albumsFor != memory.chosen) {
@@ -274,6 +295,8 @@ fun TvRandomMixPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
   val scope = rememberCoroutineScope()
   var round by remember { mutableStateOf(0) }
 
+  // Opened by the focus resting on its rail entry, the page keeps its first focus for later.
+  val entry = LocalTvPageEntry.current
   LaunchedEffect(Unit) {
     if (!memory.loaded) {
       val list = tvAttempt { TvSubsonic.genres(server) }.getOrDefault(emptyList())
@@ -281,7 +304,7 @@ fun TvRandomMixPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
       memory.genres.addAll(list.sortedByDescending { it.songCount })
       memory.loaded = true
     }
-    focusWhenReady(entryFocus)
+    entry.focus(entryFocus)
   }
   // The mix follows the focus in the list; "Neu mischen" asks again for the same genre.
   LaunchedEffect(memory.chosen, round) {
@@ -402,6 +425,8 @@ fun TvRadioPage(web: TvWeb, server: TvServer, memory: TvRadioMemory) {
   var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet()).orEmpty()) }
   fun keyOf(s: TvStation) = "${server.id}:${s.id}"
 
+  // Opened by the focus resting on its rail entry, the page keeps its first focus for later.
+  val entry = LocalTvPageEntry.current
   LaunchedEffect(Unit) {
     if (!memory.loaded) {
       val list = tvAttempt { TvSubsonic.radioStations(server) }.getOrDefault(emptyList())
@@ -410,7 +435,7 @@ fun TvRadioPage(web: TvWeb, server: TvServer, memory: TvRadioMemory) {
       memory.loaded = true
     }
     if (memory.chosen == null) memory.chosen = memory.stations.firstOrNull()?.id
-    if (memory.stations.isNotEmpty()) focusWhenReady(entryFocus)
+    if (memory.stations.isNotEmpty()) entry.focus(entryFocus)
   }
 
   if (!memory.loaded) return TvHint(TvText.loading)

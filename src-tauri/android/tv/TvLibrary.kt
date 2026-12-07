@@ -54,6 +54,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -95,9 +100,12 @@ class TvGridMemory<T> {
   var lastKey by mutableStateOf<String?>(null)
   var sort by mutableStateOf(TvAlbumSort.AZ)
   var loadedSort: TvAlbumSort? = null
-  /** Artists: the whole list and the chosen letter (`items` holds what the letter lets through). */
+  /** Artists, albums A–Z: the whole list and the chosen letter (`items` holds what the letter lets through). */
   var all by mutableStateOf<List<T>>(emptyList())
   var filter by mutableStateOf(TV_ALL)
+  /** Albums A–Z: how far the source has given (the next page starts there), and which source. */
+  var fetched = 0
+  var fromIndex = false
 }
 
 // ── Letter bar (desktop's `ALPHABET`: all, digits, A–Z, everything else)
@@ -146,6 +154,79 @@ fun tvArtistBucket(name: String, ignoredArticles: String? = null): String {
   if (first in '0'..'9') return "#"
   val up = first.lowercaseChar().uppercaseChar()
   return if (up in 'A'..'Z') up.toString() else TV_OTHER
+}
+
+/** What a letter lets through, in the list's order. */
+fun <T> tvLetterShown(all: List<T>, filter: String, letterOf: (T) -> String): List<T> =
+  if (filter == TV_ALL) all else all.filter { letterOf(it) == filter }
+
+/**
+ * A letter can be chosen when it has entries, or while the list still loads (it may get some).
+ * The chosen one keeps the focus, also when it ends up empty.
+ */
+fun tvLetterUsable(count: Int, complete: Boolean, selected: Boolean) = count > 0 || !complete || selected
+
+/** The most albums a Subsonic server gives per page; A–Z loads the whole list in these. */
+const val TV_AZ_PAGE = 500
+
+/** One page of the whole A–Z list and where it came from. [done]: nothing comes after it. */
+class TvAzPage(val albums: List<TvAlbum>, val fromIndex: Boolean, val done: Boolean)
+
+/**
+ * The next page of the A–Z list from [offset]. The server first; the local index only when the
+ * server fails on the first page (its order differs, so one list never mixes both). Null: the
+ * page failed, the load pauses and the next visit asks again.
+ */
+suspend fun tvAzPage(
+  offset: Int,
+  fromIndex: Boolean,
+  server: suspend (offset: Int, size: Int) -> List<TvAlbum>,
+  index: suspend (offset: Int, size: Int) -> Pair<List<TvAlbum>, Boolean>,
+  retryDelayMs: Long = 1000,
+): TvAzPage? {
+  if (!fromIndex) {
+    val page = tvAttempt(retries = 1, retryDelayMs = retryDelayMs) { server(offset, TV_AZ_PAGE) }.getOrNull()
+    if (page != null) return TvAzPage(page, fromIndex = false, done = page.size < TV_AZ_PAGE)
+    if (offset > 0) return null
+  }
+  val (page, more) = tvAttempt { index(offset, TV_AZ_PAGE) }.getOrNull() ?: return null
+  return TvAzPage(page, fromIndex = true, done = !more || page.isEmpty())
+}
+
+/**
+ * How many A–Z pages are asked for at once. Measured 07.12.2026 on the beamer against Navidrome,
+ * 12,491 albums: 7.0 s one page at a time, 3.7 s two and 2.2 s four at a time.
+ */
+const val TV_AZ_SIDE = 4
+
+/**
+ * Asks for the A–Z pages from [offset] on, up to [side] at once, and hands each to [take] in the
+ * list's order. Ends after the last page, when a page fails (null: the pages after it are
+ * dropped, the next visit asks again from there) or when [take] says to stop.
+ */
+suspend fun tvAzPagesInOrder(
+  offset: Int,
+  side: Int,
+  fetch: suspend (offset: Int) -> TvAzPage?,
+  take: (TvAzPage) -> Boolean,
+) = coroutineScope {
+  val asked = ArrayDeque<Deferred<TvAzPage?>>()
+  var next = offset
+  fun ask() {
+    val at = next
+    next += TV_AZ_PAGE
+    asked.addLast(async { fetch(at) })
+  }
+  repeat(side.coerceAtLeast(1)) { ask() }
+  try {
+    while (true) {
+      val page = asked.removeFirst().await() ?: break
+      if (!take(page) || page.done) break
+      ask()
+    }
+  } finally {
+    asked.forEach { it.cancel() }
+  }
 }
 
 private const val PAGE = 60
@@ -198,37 +279,73 @@ suspend fun tvAlbumTracks(web: TvWeb, server: TvServer, albumId: String): List<T
 fun TvAlbumsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvAlbum>, onOpen: (TvAlbum) -> Unit) {
   val scope = rememberCoroutineScope()
   val sortFocus = remember { FocusRequester() }
+  // The running load: a new sort stops it, so an old page never lands in the new list.
+  val running = remember { arrayOfNulls<Job>(1) }
+
+  // A–Z loads the whole list (the letter bar needs every album; the server has no letter
+  // filter), page by page, and the grid fills while the rest comes in.
+  suspend fun loadAz() {
+    val started = System.currentTimeMillis()
+    var pages = 0
+    suspend fun fetch(offset: Int) = tvAzPage(
+      offset,
+      memory.fromIndex,
+      server = { at, size -> TvSubsonic.albumList(server, TvAlbumSort.AZ.serverType, size, at) },
+      index = { at, size ->
+        val o = web.call("albums", JSONObject().put("serverId", server.id).put("offset", at).put("size", size)) as? JSONObject
+        o?.optJSONArray("albums").mapObjects(::tvAlbumOf) to (o?.optBoolean("hasMore") ?: false)
+      },
+    )
+    // True: go on with the next page.
+    fun take(page: TvAzPage): Boolean {
+      if (memory.sort != TvAlbumSort.AZ) return false
+      pages++
+      memory.fetched += page.albums.size
+      memory.fromIndex = page.fromIndex
+      val known = memory.all.mapTo(HashSet()) { it.key }
+      val fresh = page.albums.filter { known.add(it.key) }
+      memory.all = memory.all + fresh
+      memory.items.addAll(tvLetterShown(fresh, memory.filter) { it.letter })
+      memory.hasMore = !page.done
+      return memory.hasMore
+    }
+    if (memory.sort != TvAlbumSort.AZ || !memory.hasMore) return
+    // The first page alone, so the grid fills as soon as it can; it also tells where the list
+    // comes from. The rest four at a time from one server (the server's answers were 96 % of
+    // the time); the local index and several servers merged into one list go one by one.
+    if (memory.fetched == 0 && !take(fetch(0) ?: return)) return
+    val side = if (memory.fromIndex || TvSubsonic.fansOut(server)) 1 else TV_AZ_SIDE
+    tvAzPagesInOrder(memory.fetched, side, fetch = { fetch(it) }, take = { take(it) })
+    if (!memory.hasMore) {
+      android.util.Log.i(
+        "PsysonicTv",
+        "albums A–Z: ${memory.all.size} in ${System.currentTimeMillis() - started} ms, $pages pages, $side at a time (index: ${memory.fromIndex})",
+      )
+    }
+  }
+
+  // The rankings page as the grid scrolls.
+  suspend fun loadPage(sort: TvAlbumSort) {
+    val offset = memory.items.size
+    val size = if (sort == TvAlbumSort.Random) RANDOM_SIZE else PAGE
+    val page = tvAttempt(retries = 1) { TvSubsonic.albumList(server, sort.serverType, size, offset) }.getOrDefault(emptyList())
+    if (sort != memory.sort) return
+    val known = memory.items.mapTo(HashSet()) { it.key }
+    memory.items.addAll(page.filter { known.add(it.key) })
+    memory.hasMore = sort != TvAlbumSort.Random && page.size == size
+  }
 
   fun loadMore() {
     if (memory.loading || !memory.hasMore) return
     memory.loading = true
     val sort = memory.sort
-    val offset = memory.items.size
-    scope.launch {
+    running[0] = scope.launch {
       // Left while loading: the next visit loads again instead of finding it "busy" forever.
       try {
-        // The server first (A–Z from the local index took about 8 s on the projector); the
-        // index only steps in for A–Z when the server cannot be reached.
-        val size = if (sort == TvAlbumSort.Random) RANDOM_SIZE else PAGE
-        val fromServer = tvAttempt(retries = 1) {
-          val list = TvSubsonic.albumList(server, sort.serverType, size, offset)
-          list to (sort != TvAlbumSort.Random && list.size == size)
-        }
-        val (page, more) = fromServer.getOrNull() ?: if (sort == TvAlbumSort.AZ) {
-          tvAttempt {
-            val o = web.call("albums", JSONObject().put("serverId", server.id).put("offset", offset).put("size", PAGE)) as? JSONObject
-            o?.optJSONArray("albums").mapObjects(::tvAlbumOf) to (o?.optBoolean("hasMore") ?: false)
-          }.getOrDefault(emptyList<TvAlbum>() to false)
-        } else {
-          emptyList<TvAlbum>() to false
-        }
-        if (sort == memory.sort) {
-          val known = memory.items.mapTo(HashSet()) { it.key }
-          memory.items.addAll(page.filter { known.add(it.key) })
-          memory.hasMore = more && page.isNotEmpty()
-        }
+        if (sort == TvAlbumSort.AZ) loadAz() else loadPage(sort)
       } finally {
-        memory.loading = false
+        // A load stopped by a new sort leaves the flag to the one that replaced it.
+        if (running[0] === currentCoroutineContext()[Job]) memory.loading = false
       }
     }
   }
@@ -236,9 +353,14 @@ fun TvAlbumsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvAlbum>, on
   fun pick(sort: TvAlbumSort) {
     // Random again: a new set of 18.
     if (sort == memory.sort && memory.loadedSort == sort && sort != TvAlbumSort.Random) return
+    running[0]?.cancel()
     memory.sort = sort
     memory.loadedSort = sort
     memory.items.clear()
+    memory.all = emptyList()
+    memory.filter = TV_ALL
+    memory.fetched = 0
+    memory.fromIndex = false
     memory.hasMore = true
     memory.loading = false
     memory.lastKey = null
@@ -246,16 +368,45 @@ fun TvAlbumsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvAlbum>, on
     loadMore()
   }
 
-  LaunchedEffect(Unit) { if (memory.loadedSort == null) pick(memory.sort) }
+  fun pickLetter(letter: String) {
+    if (letter == memory.filter) return
+    memory.filter = letter
+    memory.lastKey = null
+    memory.items.clear()
+    memory.items.addAll(tvLetterShown(memory.all, letter) { it.letter })
+    scope.launch { memory.grid.scrollToItem(0) }
+  }
+
+  LaunchedEffect(Unit) {
+    // Left during the A–Z load: it carries on where it stopped.
+    if (memory.loadedSort == null) pick(memory.sort) else if (memory.sort == TvAlbumSort.AZ) loadMore()
+  }
   LaunchedEffect(memory) {
     snapshotFlow { memory.grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
       .collect { last -> if (last >= memory.items.size - 18) loadMore() }
   }
 
-  val letter = if (memory.sort == TvAlbumSort.AZ) {
-    memory.items.getOrNull(memory.grid.firstVisibleItemIndex)?.name?.firstOrNull()?.uppercaseChar()
-      ?.let { if (it.isLetter()) it.toString() else "#" }
-  } else null
+  val az = memory.sort == TvAlbumSort.AZ
+  val chosenFocus = remember { FocusRequester() }
+  val allFocus = remember { FocusRequester() }
+  var barHasFocus by remember { mutableStateOf(false) }
+  // With a letter chosen, Back first goes up to that letter, then back to all albums.
+  BackHandler(enabled = az && memory.filter != TV_ALL) {
+    if (!barHasFocus) {
+      runCatching { chosenFocus.requestFocus() }
+    } else {
+      runCatching { allFocus.requestFocus() }
+      pickLetter(TV_ALL)
+    }
+  }
+  val counts = remember(memory.all) { memory.all.groupingBy { it.letter }.eachCount() }
+  val shownLabel = if (memory.filter == TV_ALL) TvText.allLetters else tvLetterLabel(memory.filter)
+  val letter = if (az && memory.all.isNotEmpty()) "$shownLabel · ${TvText.albumCount(memory.items.size)}" else null
+  val empty = when {
+    memory.loading || (az && memory.hasMore) -> TvText.loading
+    az && memory.filter != TV_ALL -> TvText.noAlbums
+    else -> TvText.nothingYet
+  }
 
   TvGridPage(
     title = TvText.albums,
@@ -280,7 +431,20 @@ fun TvAlbumsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvAlbum>, on
     letter = letter,
     memory = memory,
     keyOf = { it.key },
-    empty = if (memory.loading) TvText.loading else TvText.nothingYet,
+    empty = empty,
+    bar = if (!az || memory.all.isEmpty()) null else {
+      {
+        Box(Modifier.onFocusChanged { barHasFocus = it.hasFocus }) {
+          TvLetterBar(
+            memory.filter, counts, memory.all.size, chosenFocus, allFocus,
+            complete = !memory.hasMore,
+            countText = TvText::albumCount,
+            emptyText = TvText.noAlbums,
+            onPick = ::pickLetter,
+          )
+        }
+      }
+    },
   ) { album, modifier ->
     TvAlbumCard(server, album, modifier) {
       memory.lastKey = album.key
@@ -383,7 +547,13 @@ fun TvArtistsPage(web: TvWeb, server: TvServer, memory: TvGridMemory<TvArtist>, 
     bar = if (memory.all.isEmpty()) null else {
       {
         Box(Modifier.onFocusChanged { barHasFocus = it.hasFocus }) {
-          TvLetterBar(memory.filter, counts, memory.all.size, chosenFocus, allFocus, ::pick)
+          TvLetterBar(
+            memory.filter, counts, memory.all.size, chosenFocus, allFocus,
+            complete = true,
+            countText = TvText::artistCount,
+            emptyText = TvText.noArtists,
+            onPick = ::pick,
+          )
         }
       }
     },
@@ -401,7 +571,10 @@ private fun tvLetterLabel(key: String) = when (key) {
   else -> key
 }
 
-/** Alle · # · A–Z · Andere. The letter follows the focus; letters without artists are skipped. */
+/**
+ * Alle · # · A–Z · Andere. The letter follows the focus; letters without entries are skipped
+ * once the list is [complete] (while it loads, a letter may still get some).
+ */
 @Composable
 private fun TvLetterBar(
   chosen: String,
@@ -409,6 +582,9 @@ private fun TvLetterBar(
   total: Int,
   chosenFocus: FocusRequester,
   allFocus: FocusRequester,
+  complete: Boolean,
+  countText: (Int) -> String,
+  emptyText: String,
   onPick: (String) -> Unit,
 ) {
   // Coming up from the grid lands on the chosen letter, not the one above the card.
@@ -426,6 +602,9 @@ private fun TvLetterBar(
         label = tvLetterLabel(key),
         count = count,
         selected = key == chosen,
+        complete = complete,
+        countText = countText,
+        emptyText = emptyText,
         modifier = if (key == chosen) base.focusRequester(chosenFocus) else base,
       ) { onPick(key) }
     }
@@ -433,11 +612,25 @@ private fun TvLetterBar(
 }
 
 @Composable
-private fun TvLetterKey(label: String, count: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TvLetterKey(
+  label: String,
+  count: Int,
+  selected: Boolean,
+  complete: Boolean,
+  countText: (Int) -> String,
+  emptyText: String,
+  modifier: Modifier,
+  onClick: () -> Unit,
+) {
   val shape = RoundedCornerShape(14.dp)
   var focused by remember { mutableStateOf(false) }
   val pick by rememberUpdatedState(onClick)
-  val usable = count > 0
+  val usable = tvLetterUsable(count, complete, selected)
+  val spoken = when {
+    count > 0 -> countText(count)
+    !complete -> TvText.loading
+    else -> emptyText
+  }
   LaunchedEffect(focused, selected) {
     if (focused && !selected) {
       delay(250)
@@ -450,13 +643,13 @@ private fun TvLetterKey(label: String, count: Int, selected: Boolean, modifier: 
       .focusProperties { canFocus = usable }
       .onFocusChanged { focused = it.isFocused }
       // TalkBack says which letter is chosen; the colour alone said it before.
-      .speaks(label, if (usable) TvText.artistCount(count) else TvText.noArtists) { this.selected = selected },
+      .speaks(label, spoken) { this.selected = selected },
     shape = ClickableShape(14),
     colors = TvFocus.colors(
       container = if (selected) TvColors.Mauve.copy(alpha = 0.22f) else TvColors.Surface0,
       content = when {
         selected -> TvColors.Mauve
-        usable -> TvColors.Text
+        count > 0 -> TvColors.Text
         else -> TvColors.Text.copy(alpha = 0.35f)
       },
     ),
@@ -500,11 +693,13 @@ fun <T> TvGridPage(
   // The list arrives late (a cold index can take seconds): it takes the focus only if the
   // page has none yet, never away from a chip the user is already on.
   var pageHasFocus by remember { mutableStateOf(false) }
+  // Opened by the focus resting on its rail entry, the page keeps its first focus for later.
+  val entry = LocalTvPageEntry.current
   LaunchedEffect(Unit) {
     snapshotFlow { memory.items.isNotEmpty() }.first { it }
     if (!pageHasFocus) {
       val toBar = entryFocus != null && memory.lastKey == null
-      if (!(toBar && focusWhenReady(entryFocus!!))) focusWhenReady(target)
+      if (!(toBar && entry.focus(entryFocus!!))) entry.focus(target)
     }
   }
   val targetKey = memory.lastKey?.takeIf { key -> memory.items.any { keyOf(it) == key } }
@@ -912,13 +1107,13 @@ fun TvPill(label: String, icon: String, modifier: Modifier, filledIcon: Boolean 
 fun TvRoundButton(label: String, icon: String, modifier: Modifier = Modifier, filledIcon: Boolean = false, accent: Boolean = false, onClick: () -> Unit) {
   Surface(
     onClick = onClick,
-    modifier = modifier.size(36.dp).speaks(label),
+    modifier = modifier.size(TvButtonSize.round).speaks(label),
     shape = ClickableShape(18),
     colors = when {
-      accent -> TvFocus.colors(container = TvColors.Mauve, content = TvColors.Crust)
+      accent -> TvFocus.colors(container = TvColors.Accent, content = TvColors.OnAccent)
       else -> TvFocus.colors(container = TvColors.Surface0, content = if (filledIcon) TvColors.Mauve else TvColors.Text)
     },
-    border = TvFocus.border(CircleShape),
+    border = if (accent) TvFocus.ring(CircleShape) else TvFocus.border(CircleShape),
     scale = TvFocus.scale(),
   ) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

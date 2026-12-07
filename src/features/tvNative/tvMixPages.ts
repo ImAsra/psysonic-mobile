@@ -19,10 +19,12 @@ import { filterRandomMixSongs } from '@/features/randomMix';
 
 type Args = Record<string, unknown>;
 
-/** A random mix of the user's size, all genres or one. */
+/** A random mix of the user's size (or the size asked for), all genres or one. */
 export async function tvRandomMix(args: Args): Promise<{ size: number; songs: SubsonicSong[] }> {
   const auth = useAuthStore.getState();
-  const size = auth.randomMixSize;
+  // The genre page asks for a fixed 50 (07.12.2026); the random mix page takes the user's size.
+  const asked = typeof args.size === 'number' && Number.isInteger(args.size) && args.size > 0 ? args.size : null;
+  const size = asked ?? auth.randomMixSize;
   const genre = typeof args.genre === 'string' && args.genre ? args.genre : undefined;
   const mixRatingCfg = getMixMinRatingsConfigFromAuth();
   const raw = await fetchRandomMixSongsUntilFull(mixRatingCfg, { genre, targetSize: size, timeout: 45000 });

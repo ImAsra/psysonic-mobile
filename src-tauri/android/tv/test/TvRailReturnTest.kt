@@ -38,6 +38,21 @@ class TvRailReturnTest {
     assertTrue(Regex("""private fun TvContinueCard\([\s\S]{0,600}tvRemembered\(""").containsMatchIn(home))
   }
 
+  @Test fun fromThePlayerTheRailOpensOnItsOpenPlayerButton() {
+    // Measured 07.12.2026 on the projector: the "open player" button only existed in the open
+    // rail, so the focus first took Genres, and TalkBack pulled it back there from the button.
+    // The closed rail now holds the same block, showing only that button.
+    assertTrue(home.contains("collapsed = !open,"))
+    assertFalse(home.contains("if (open) {\n        TvNowBarView("))
+    // The button comes after what only the open block shows, so it stays the same node (and
+    // keeps the focus) when the rail opens.
+    val bar = File("src/main/java/dev/psysonic/player/TvNowBar.kt").readText()
+    assertTrue(
+      Regex("""Row\([^\n]*\) \{\s*if \(!collapsed\) \{[\s\S]*?\n      \}\s*(//[^\n]*\n\s*)*if \(bar is TvNowBar\.Here\) \{[\s\S]{0,200}TvOpenPlayerButton\(collapsed""")
+        .containsMatchIn(bar),
+    )
+  }
+
   @Test fun onlyRightGoesBackToTheCard() {
     assertTrue(TvRules.railExitTarget(right = true, remembered = "new:album-1"))
     assertFalse(TvRules.railExitTarget(right = false, remembered = "new:album-1"))

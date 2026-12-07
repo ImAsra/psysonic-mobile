@@ -106,7 +106,8 @@ fun TvSearchPage(
 ) {
   val fieldFocus = remember { FocusRequester() }
   var searching by remember { mutableStateOf(false) }
-  LaunchedEffect(Unit) { focusWhenReady(fieldFocus) }
+  val entry = LocalTvPageEntry.current
+  LaunchedEffect(Unit) { entry.focus(fieldFocus) }
   // Asks a short moment after the last letter, so typing stays smooth.
   LaunchedEffect(memory.query) {
     val q = memory.query.trim()
@@ -266,7 +267,8 @@ fun TvFavoritesPage(
     val o = tvAttempt { web.call("starred", JSONObject().put("serverId", server.id)) as? JSONObject }.getOrNull()
     memory.lists = tvListsOf(o)
   }
-  LaunchedEffect(Unit) { focusWhenReady(tabFocus) }
+  val entry = LocalTvPageEntry.current
+  LaunchedEffect(Unit) { entry.focus(tabFocus) }
 
   val lists = memory.lists
   Column(Modifier.fillMaxSize()) {
@@ -375,7 +377,8 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
     memory.loaded = true
     if (memory.chosen == null || memory.playlists.none { it.id == memory.chosen }) memory.chosen = memory.playlists.firstOrNull()?.id
   }
-  LaunchedEffect(memory.loaded) { if (memory.loaded && memory.playlists.isNotEmpty()) focusWhenReady(entryFocus) }
+  val entry = LocalTvPageEntry.current
+  LaunchedEffect(memory.loaded) { if (memory.loaded && memory.playlists.isNotEmpty()) entry.focus(entryFocus) }
   // The songs follow the focus in the list, a short moment after it settles.
   LaunchedEffect(memory.chosen) {
     val id = memory.chosen ?: return@LaunchedEffect

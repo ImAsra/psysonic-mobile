@@ -111,6 +111,8 @@ private sealed class TvSheet {
   class Confirm(val title: String, val text: String, val action: String, val danger: Boolean = false, val onConfirm: () -> Unit) : TvSheet()
   /** What the hub is and where to get it (Frank, 05.12.2026, draft C). */
   object HubInfo : TvSheet()
+  /** The rail's entries: on and off, and in which order (07.12.2026). */
+  object Rail : TvSheet()
 }
 
 /** The index state of one server, as `librarySyncStatus` answers it. */
@@ -328,11 +330,13 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
     scope.launch { take(runCatching { web.call(call, args) as? JSONObject }.getOrNull()) }
   }
 
+  // Opened by the focus resting on its rail entry, the page keeps its first focus for later.
+  val entry = LocalTvPageEntry.current
   LaunchedEffect(Unit) {
     val answer = runCatching { web.call("settings") as? JSONObject }.getOrNull()
     take(answer)
     if (lyricsSources == null) lyricsSources = emptyList()
-    focusWhenReady(groupsEntry)
+    entry.focus(groupsEntry)
   }
 
   fun closeSheet() {
@@ -660,6 +664,18 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
                   }
                 }
               }
+              // The rail's entries: hide and reorder them (07.12.2026).
+              val railLayout by TvLook.rail.collectAsState()
+              val railRowFocus = remember { FocusRequester() }
+              TvSettingRow(
+                TvText.railRow, TvText.railRowNote,
+                value = TvText.railShown(railLayout.order.count { it !in railLayout.hidden }, railLayout.order.size),
+                arrow = true, onLeft = groupsEntry,
+                modifier = Modifier.focusRequester(railRowFocus),
+              ) {
+                returnTo = railRowFocus
+                sheet = TvSheet.Rail
+              }
             }
             TvSettingsGroup.About -> {
               TvSettingRow(TvText.versionRow, "", value = version, onLeft = groupsEntry)
@@ -671,7 +687,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
 
     // The sheet from the right, over a dimmed page.
     val open = sheet
-    if (open != null) Box(Modifier.fillMaxSize().background(TvColors.Crust.copy(alpha = 0.6f)))
+    if (open != null) Box(Modifier.fillMaxSize().background(TvColors.PanelScrim))
     AnimatedVisibility(
       visible = open != null,
       modifier = Modifier.align(Alignment.CenterEnd),
@@ -790,7 +806,7 @@ fun TvSoundSheet(web: TvWeb, onClose: () -> Unit) {
   } }
 
   Box(Modifier.fillMaxSize()) {
-    Box(Modifier.fillMaxSize().background(TvColors.Crust.copy(alpha = 0.6f)))
+    Box(Modifier.fillMaxSize().background(TvColors.PanelScrim))
     if (sheet != null) {
       Box(Modifier.align(Alignment.CenterEnd)) {
         TvSheetPanel(
@@ -975,7 +991,7 @@ fun TvQuitSheet(onBackground: () -> Unit, onQuit: () -> Unit, onCancel: () -> Un
   val first = remember { FocusRequester() }
   LaunchedEffect(Unit) { focusWhenReady(first) }
   Box(Modifier.fillMaxSize()) {
-    Box(Modifier.fillMaxSize().background(TvColors.Crust.copy(alpha = 0.72f)))
+    Box(Modifier.fillMaxSize().background(TvColors.QuestionScrim))
     Column(
       Modifier
         .align(Alignment.CenterEnd)
@@ -1138,6 +1154,7 @@ private fun TvSheetPanel(
         TvSheetOption(sheet.action, null, checked = false, danger = sheet.danger, onClick = sheet.onConfirm)
       }
       TvSheet.HubInfo -> TvHubInfo(first, onCancel)
+      TvSheet.Rail -> TvRailCustomizer(first)
     }
   }
 }
@@ -1227,7 +1244,7 @@ private fun TvSheetToggle(label: String, note: String, on: Boolean, rank: Int?, 
 
 /** The switch: a track with a knob; on is Mauve with the knob on the right. */
 @Composable
-private fun TvSwitch(on: Boolean, focusedLook: Boolean) {
+internal fun TvSwitch(on: Boolean, focusedLook: Boolean) {
   Box(
     Modifier
       .width(44.dp)

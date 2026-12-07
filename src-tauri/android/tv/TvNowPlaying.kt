@@ -339,7 +339,7 @@ private fun TvTransport(
       }
       val playLabel = if (player.playing) TvText.pause else TvText.resume
       TvPlayerButton(TvText.previous, TvIconPaths.SkipBack, Modifier.named(TvText.previous)) { TvPlayer.previous() }
-      TvPlayerButton(playLabel, if (player.playing) TvIconPaths.Pause else TvIconPaths.Play, Modifier.focusRequester(toggleFocus).named(playLabel), filled = true, big = true) { TvPlayer.toggle() }
+      TvPlayerButton(playLabel, if (player.playing) TvIconPaths.Pause else TvIconPaths.Play, Modifier.focusRequester(toggleFocus).named(playLabel), filled = true, big = true, accent = true) { TvPlayer.toggle() }
       TvPlayerButton(TvText.next, TvIconPaths.SkipForward, Modifier.named(TvText.next)) { TvPlayer.next() }
       val starLabel = if (starred) TvText.unfavorite else TvText.favorite
       TvPlayerButton(starLabel, TvIconPaths.Favorites, Modifier.padding(start = 10.dp).named(starLabel), filled = starred, on = starred, state = if (starred) TvText.on else TvText.off, onClick = onStar)
@@ -358,7 +358,11 @@ private fun TvTransport(
   }
 }
 
-/** A round icon button. [on] marks a switched-on toggle with a Mauve icon and a dot. */
+/**
+ * A round icon button. [on] marks a switched-on toggle with a Mauve icon and a dot; [accent]
+ * fills it in Mauve as the main action (07.12.2026: Play in the "Jetzt läuft" block and
+ * the full-screen player, like the desktop's `.fs-btn-play`).
+ */
 @Composable
 internal fun TvPlayerButton(
   label: String,
@@ -367,17 +371,21 @@ internal fun TvPlayerButton(
   filled: Boolean = false,
   big: Boolean = false,
   on: Boolean = false,
+  accent: Boolean = false,
   state: String? = null,
   onClick: () -> Unit,
 ) {
-  val size = if (big) 54.dp else 44.dp
+  val size = if (big) TvButtonSize.playerBig else TvButtonSize.player
   Box(contentAlignment = Alignment.BottomCenter) {
     Surface(
       onClick = onClick,
       modifier = modifier.size(size).speaks(label, state),
       shape = ClickableShape(if (big) 27 else 22),
-      colors = TvFocus.colors(container = TvColors.Surface0, content = if (on) TvColors.Mauve else TvColors.Text),
-      border = TvFocus.border(CircleShape),
+      colors = when {
+        accent -> TvFocus.colors(container = TvColors.Accent, content = TvColors.OnAccent)
+        else -> TvFocus.colors(container = TvColors.Surface0, content = if (on) TvColors.Mauve else TvColors.Text)
+      },
+      border = if (accent) TvFocus.ring(CircleShape) else TvFocus.border(CircleShape),
       scale = TvFocus.scale(),
     ) {
       Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
