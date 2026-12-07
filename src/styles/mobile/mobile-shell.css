@@ -17,6 +17,9 @@ html[data-mobile-app] {
   --mobile-folded-height: 52px;
   --mobile-bars-motion: 0.4s cubic-bezier(0.22, 1, 0.36, 1);
   --mobile-bottom-edge: max(12px, calc(env(safe-area-inset-bottom, 0px) - 8px));
+  /* Dimming under sheets and the queue drawer, and the shadow they cast. */
+  --mobile-scrim: rgba(0, 0, 0, 0.45);
+  --mobile-sheet-shadow-color: rgba(0, 0, 0, 0.35);
   --mobile-glass-bg: color-mix(in srgb, var(--bg-elevated, var(--bg-card)) 74%, transparent);
   --mobile-glass-border: color-mix(in srgb, var(--text-primary) 12%, transparent);
   --mobile-row-border: color-mix(in srgb, var(--text-primary) 8%, transparent);
@@ -221,7 +224,7 @@ html[data-mobile-app] .mobile-search-overlay {
   background: var(--mobile-glass-bg);
   border: 1px solid var(--mobile-glass-border);
   /* 8 px, not 22: the blur is redrawn every frame anything moves underneath, and on a
-     Galaxy S22 a wide radius under the tab and player bars doubled the dropped frames
+     120 Hz phone a wide radius under the tab and player bars doubled the dropped frames
      when a sheet opened. */
   -webkit-backdrop-filter: blur(8px) saturate(160%);
   backdrop-filter: blur(8px) saturate(160%);
@@ -919,7 +922,7 @@ html[data-mobile-app][data-mobile-bars='collapsed'] .mobile-miniplayer {
 
 /* The shared fade-in also slides up 8px. The cover fills the card and the card does not clip
    (the dots sit below it), so the slide let the new cover peek out square under the rounded
-   bottom edge on every album change (Frank 23.10.). Here it only fades. */
+   bottom edge on every album change. Here it only fades. */
 .app-shell[data-mobile-app] .hero-cover-mobile.animate-fade-in {
   animation-name: heroCoverFade;
 }
@@ -1264,7 +1267,7 @@ html[data-mobile-app][data-mobile-bars='collapsed'] .mobile-miniplayer {
   z-index: 9000;
   display: flex;
   align-items: flex-end;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--mobile-scrim);
   animation: mobile-sheet-fade 0.2s ease both;
 }
 
@@ -1294,7 +1297,7 @@ html[data-mobile-app]:has(.mobile-sheet-backdrop) :is(
   color: var(--text-primary);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   box-sizing: border-box;
-  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 -12px 40px var(--mobile-sheet-shadow-color);
   /* `backwards`, not `both`: a filled-forward animation outranks the inline transform, and
      the sheet ignored the finger while it was dragged (TestFlight 22.10.). */
   animation: mobile-sheet-up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
@@ -4906,7 +4909,7 @@ button.mobile-source-check::after {
   color: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   /* Three rings when listening starts, then still: a pulse without end kept the whole
-     app drawing at the display's full rate (120 frames a second on a Galaxy S22). */
+     app drawing at the display's full rate (up to 120 frames a second). */
   animation: mobile-live-pulse 2s ease-out 3;
 }
 

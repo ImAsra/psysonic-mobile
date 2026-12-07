@@ -76,11 +76,22 @@ it('loads adjacent tracks on the receiver without advancing the phone queue', as
 });
 
 it('answers library requests and publishes Up next as the selected receiver', async () => {
+  // The receiver's castId is a real SHA-256: it settles outside the fake clock, and on a busy
+  // machine later than any timer step. Slowed down here, so the test has to wait for the
+  // hello itself.
+  const realSetTimeout = globalThis.setTimeout;
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  const slowDigest = vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (algorithm, data) => {
+    await new Promise(resolve => realSetTimeout(resolve, 20));
+    return digest(algorithm, data);
+  });
   vi.useFakeTimers();
   const original = useHubStore.getState();
   const { activeServerId: originalServer, infiniteQueueEnabled } = useAuthStore.getState();
   useAuthStore.setState({ activeServerId: 'cast-server' });
   const messages: Record<string, unknown>[] = [];
+  let helloSent = () => {};
+  const hello = new Promise<void>(resolve => { helloSent = resolve; });
   class Socket {
     static OPEN = 1;
     static connections: Socket[] = [];
@@ -88,7 +99,11 @@ it('answers library requests and publishes Up next as the selected receiver', as
     onmessage?: (event: {data: string}) => Promise<void>;
     onopen?: () => void;
     constructor() { Socket.connections.push(this); }
-    send(text: string) { messages.push(JSON.parse(text)); }
+    send(text: string) {
+      const message = JSON.parse(text);
+      messages.push(message);
+      if (message.t === 'hello') helloSent();
+    }
     close() {}
   }
   vi.stubGlobal('WebSocket', Socket);
@@ -107,7 +122,7 @@ it('answers library requests and publishes Up next as the selected receiver', as
     const socket = Socket.connections[0];
     expect(bridge.discover).toHaveBeenCalledWith(true);
     socket.onopen?.();
-    await vi.advanceTimersByTimeAsync(0);
+    await hello;
     expect(messages).toContainEqual(expect.objectContaining({ t: 'hello', groupCapable: false, server: ['server-key'], castId: '3eb1bd439947eb762998e566ccc2e099' }));
     const result = { albums: [{ id: 'album', name: 'Test album' }] };
     vi.mocked(hubBrowse).mockResolvedValue(result);
@@ -164,6 +179,7 @@ it('answers library requests and publishes Up next as the selected receiver', as
 
     expect(messages).toContainEqual(expect.objectContaining({ t: 'queue', queue: expect.objectContaining({ total: 2, index: 0 }) }));
   } finally {
+    slowDigest.mockRestore();
     stop?.();
     delete window.PsysonicGoogleCast;
     useHubStore.setState(original);

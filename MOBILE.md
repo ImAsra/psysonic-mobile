@@ -26,7 +26,7 @@ mobile apps with the next merge, so desktop, iOS and Android stay in step.
 | Native (Swift) | `src-tauri/ios/widgets/` (home and lock screen widgets, Control Center controls) | | |
 | Touch UI (React) | `src/features/mobileShell/ios/` | `src/features/mobileShell/android/`, `src/styles/mobile/mobile-android.css` | the rest of `src/features/mobileShell/` and code behind `IS_MOBILE_SHELL` |
 | Build config | `src-tauri/tauri.ios.conf.json`, `src-tauri/Info.ios.plist`, `src-tauri/ios/patch-gen.mjs` (adds the widget extension to the generated Xcode project) | `src-tauri/tauri.android.conf.json`, `src-tauri/android/patch-gen.mjs` (patches the generated Gradle project) | `src-tauri/tauri.conf.json` |
-| CI | `.github/workflows/ios.yml` | `.github/workflows/android.yml`, `.github/workflows/android-lint.yml` | |
+| CI | `.github/workflows/ios.yml`, `.github/workflows/ios-ipad-sim.yml` (layout screenshots) | `.github/workflows/android.yml`, `.github/workflows/android-lint.yml` | |
 
 Rules of thumb:
 
@@ -147,6 +147,16 @@ when changing the files involved. Pure layout swaps (touch components, `DesktopO
 | A long press on a song, album or playlist opens the ring with quick actions that follow the context; the middle opens the full menu. On track rows "Select" is a piece of the ring and starts the multi-selection. Artists keep the plain menu. | The ring is the touch shell's signature gesture; before, a long press opened a plain menu or started a selection. | `src/features/mobileShell/components/MobileTouchContextMenu.tsx`, `utils/ringItemActions.ts`, `src/features/playback/store/contextMenuInterceptor.ts` | A list gets the ring by asking for its normal menu on `contextmenu`. Rows that can be selected carry `data-ring-select`. The interceptor is only set during a touch-shell long press, so `openContextMenu` is unchanged on the desktop. |
 | Favorites has its own filter field, and the Mainstage favorites rail shows a hint when there are no favorite albums. | The touch search covers the whole page and always searches everything; a rail that vanishes can leave Mainstage blank. | `src/features/favorites/components/FavoritesFilterField.tsx`, `src/features/home/components/StarredEmptyRail.tsx` | Gated with `IS_MOBILE_SHELL`. |
 
+### Tablets and foldables
+
+| What | Why | Where | Watch out |
+|---|---|---|---|
+| The window width picks the layout: under 600 px the phone shell, 600–1023 px medium (the desktop sidebar collapsed to icons, the queue as a drawer), from 1024 px wide (sidebar, queue column, desktop player bar). It follows the window live: unfolding, turning or a Split View switches without a reload. | Tablets, unfolded foldables and an iPad Split View get the desktop's layout instead of a stretched phone. | `src/features/mobileShell/utils/shellLayout.ts`, `hooks/useShellLayout.ts`, `src/app/AppShell.tsx`, `src/styles/mobile/mobile-layouts.css` | `data-mobile` is set only in the phone layout: the desktop's small-window rules hang on it and would restyle the sidebar and player bar. |
+| The sidebar layouts use the desktop `Sidebar` and `PlayerBar`. The sidebar leaves out Statistics, Help, device sync and CD burning; the bar leaves out the volume, the mini player, the desktop equalizer and the rating stars, never floats, and its cover opens the touch player. The hub button stays in sight next to the "…" menu, as in the phone's bar. A top bar takes the desktop header's place: search, server chip, the Mainstage buttons, Orbit and the queue button. | No such pages on touch; the device buttons set the volume; the touch player has its own equalizer; stars are no finger target, the track menus rate. | `src/config/navRoutes.ts` (`NOT_IN_TOUCH_SIDEBAR`), `src/features/sidebar/components/Sidebar.tsx`, `src/features/playback/store/playerBarLayoutStore.ts` (`playerBarItemVisible`), `PlayerBar.tsx`, `playerBar/PlayerOverflowMenu.tsx`, `mobileShell/components/ShellTopBar.tsx`, `ShellQueue.tsx` | Gated with `IS_MOBILE_SHELL`; the desktop is unchanged. |
+| The search overlay lives in `MobileSearchHost`, opened through `requestOpenSearch()` in every layout. | The sidebar layouts have no tab bar. | `src/features/mobileShell/components/MobileSearchHost.tsx` | |
+| While a cast receiver plays (Android), the sidebar layouts show the touch mini player in the player row instead of the desktop bar. | Store actions do not reach the receiver; the touch bar sends its commands. | `src/app/AppShell.tsx` | |
+| Android: a phone stays upright except in the full-screen player; from 600 dp shortest width the app turns freely. The lock is worked out again on every screen change, so a foldable gets the right one folded and unfolded. | As on the iPhone and iPad; Android 16 ignores a lock on large screens anyway. | `src-tauri/android/MainActivity.kt` (`allowLandscape`, `onConfigurationChanged`), `PsysonicRules.kt` (`screenOrientation`) | Keep the line `  fun allowLandscape(allowed: Boolean) {` as it is: the TV gate in `patch-gen.mjs` matches it. |
+
 ### Settings and defaults
 
 | What | Why | Where |
@@ -163,6 +173,11 @@ phone from a desktop backup. Check the touch side when adding one.
 ## Building
 
 - iOS: `ios.yml` (`check`, `testflight`, `crashlogs`, `feedback`, `symbols`), runs on macOS in CI.
+- iPad and iPhone layout: `ios-ipad-sim.yml` builds a debug app for the simulator and takes
+  screenshots upright and in landscape against a throwaway local server with an invented
+  library. Start it by hand or add the label `ipad-screenshots` to a pull request; the
+  pictures are the run's artifact. The hooks it uses are in `src-tauri/src/ios/sim_screenshots.rs`
+  (debug builds only).
 - Android: `android.yml` (`check`, `apk`), runs on Linux in CI; local builds need the Android
   SDK, NDK, CMake with Ninja and JDK 17. After `npx tauri android init`, run
   `node src-tauri/android/patch-gen.mjs` before building. Build test APKs with

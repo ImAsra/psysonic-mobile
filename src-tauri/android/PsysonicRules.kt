@@ -55,4 +55,20 @@ object PsysonicRules {
   /** A widget or tile action runs only with the installation's own token. */
   fun actionAllowed(given: String?, expected: String): Boolean =
     given != null && expected.isNotEmpty() && given == expected
+
+  /** Android's line between a phone and a large screen (tablet, unfolded foldable). */
+  const val LARGE_SCREEN_DP = 600
+
+  /**
+   * The orientation the activity asks for. A large screen turns freely, as the iPad does
+   * (Android 16 ignores a lock there anyway). A phone stays upright unless the web layer
+   * allows landscape (the full-screen player). Checked again on every screen change, so a
+   * foldable gets the right one folded and unfolded.
+   */
+  fun screenOrientation(smallestWidthDp: Int, landscapeAllowed: Boolean, free: Int, user: Int, portrait: Int): Int =
+    when {
+      smallestWidthDp >= LARGE_SCREEN_DP -> free
+      landscapeAllowed -> user
+      else -> portrait
+    }
 }

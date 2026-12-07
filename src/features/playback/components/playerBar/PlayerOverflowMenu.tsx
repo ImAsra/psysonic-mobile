@@ -7,9 +7,11 @@ import { PlayerVolume } from '@/features/playback/components/playerBar/PlayerVol
 import { PlayerPlaybackRateMenuSection } from '@/features/playback/components/playerBar/PlayerPlaybackRate';
 import { ScrobbleMenuSection } from '@/features/playback/components/playerBar/ScrobbleStatus';
 import {
+  playerBarItemVisible,
   usePlayerBarLayoutStore,
   type PlayerBarLayoutItemId,
 } from '@/features/playback/store/playerBarLayoutStore';
+import { IS_MOBILE_SHELL } from '@/lib/util/platform';
 
 interface Props {
   utilityMenuRef: React.RefObject<HTMLDivElement | null>;
@@ -37,8 +39,7 @@ export function PlayerOverflowMenu({
   handleVolume, handleVolumeWheel, volumeStyle, volumeFixed, t,
 }: Props) {
   const layoutItems = usePlayerBarLayoutStore(s => s.items);
-  const isLayoutVisible = (id: PlayerBarLayoutItemId) =>
-    layoutItems.find(i => i.id === id)?.visible !== false;
+  const isLayoutVisible = (id: PlayerBarLayoutItemId) => playerBarItemVisible(layoutItems, id);
   const showEqualizer = isLayoutVisible('equalizer');
   const showMiniPlayer = isLayoutVisible('miniPlayer');
   const showPlaybackRate = isLayoutVisible('playbackRate');
@@ -81,7 +82,8 @@ export function PlayerOverflowMenu({
       {utilityMenuMode === 'full' && showPlaybackRate && (
         <PlayerPlaybackRateMenuSection t={t} />
       )}
-      <PlayerVolume
+      {/* Touch shell: the device's own buttons set the volume. */}
+      {!IS_MOBILE_SHELL && <PlayerVolume
         volume={volume}
         setVolume={setVolume}
         premuteVolumeRef={premuteVolumeRef}
@@ -95,7 +97,7 @@ export function PlayerOverflowMenu({
         sectionModifier="menu"
         wrapModifier={utilityMenuMode === 'volume' ? 'menu-only' : undefined}
         t={t}
-      />
+      />}
     </div>,
     document.body,
   );

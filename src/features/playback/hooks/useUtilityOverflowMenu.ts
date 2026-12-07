@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TRANSIENT_UI_CLOSE_EVENT } from '@/lib/dom/transientUi';
+import { IS_MOBILE_SHELL } from '@/lib/util/platform';
+
+/**
+ * Whether the bar's extras go into the "…" menu: below 980 px (floating) or 1140 px
+ * (docked). The touch shell (tablets) always uses the menu: its bar keeps the room for the
+ * transport and the seekbar, and most extras have no place there anyway.
+ */
+export function utilityItemsOverflow(width: number, floating: boolean, touch: boolean = IS_MOBILE_SHELL): boolean {
+  return touch || width < (floating ? 980 : 1140);
+}
 
 /** Wires the utility-overflow Ellipsis button + its portaled menu:
  *  - watches the player-bar width via ResizeObserver and flips `utilityOverflow`
@@ -13,7 +23,7 @@ export function useUtilityOverflowMenu(
   playerBarRef: React.RefObject<HTMLElement | null>,
   floatingPlayerBar: boolean,
 ) {
-  const [utilityOverflow, setUtilityOverflow] = useState(false);
+  const [utilityOverflow, setUtilityOverflow] = useState(IS_MOBILE_SHELL);
   const [utilityMenuOpen, setUtilityMenuOpen] = useState(false);
   const [utilityMenuMode, setUtilityMenuMode] = useState<'full' | 'volume'>('full');
   const [utilityMenuStyle, setUtilityMenuStyle] = useState<React.CSSProperties>({});
@@ -25,8 +35,7 @@ export function useUtilityOverflowMenu(
   useEffect(() => {
     const updateOverflow = () => {
       const width = playerBarRef.current?.clientWidth ?? window.innerWidth;
-      const threshold = floatingPlayerBar ? 980 : 1140;
-      setUtilityOverflow(width < threshold);
+      setUtilityOverflow(utilityItemsOverflow(width, floatingPlayerBar));
     };
 
     updateOverflow();

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { IS_MOBILE_SHELL } from '@/lib/util/platform';
 
 export type PlayerBarLayoutItemId =
   | 'stop'
@@ -59,6 +60,23 @@ export const DEFAULT_PLAYER_BAR_LAYOUT_ITEMS: PlayerBarLayoutItemConfig[] = [
 ];
 
 export const DEFAULT_PLAYER_BAR_TRACK_INFO_MODE: PlayerBarTrackInfoMode = 'title';
+
+/**
+ * Touch shell (tablets): there is no mini player window, the touch player has its own
+ * equalizer, and five stars of about 13 px are no finger target (the track menus rate). The
+ * bar leaves them out, whatever a desktop backup says.
+ */
+export const TOUCH_HIDDEN_PLAYER_BAR_ITEMS: ReadonlySet<PlayerBarLayoutItemId> = new Set(['equalizer', 'miniPlayer', 'starRating']);
+
+/** Whether the player bar shows an item: the user's layout, less what the touch shell leaves out. */
+export function playerBarItemVisible(
+  items: PlayerBarLayoutItemConfig[],
+  id: PlayerBarLayoutItemId,
+  touch: boolean = IS_MOBILE_SHELL,
+): boolean {
+  if (touch && TOUCH_HIDDEN_PLAYER_BAR_ITEMS.has(id)) return false;
+  return items.find(i => i.id === id)?.visible !== false;
+}
 
 interface PlayerBarLayoutStore {
   items: PlayerBarLayoutItemConfig[];

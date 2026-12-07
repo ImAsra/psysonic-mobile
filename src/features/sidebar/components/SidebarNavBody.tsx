@@ -83,6 +83,7 @@ export default function SidebarNavBody(props: Props) {
       to="/now-playing"
       className={({ isActive }) => `nav-link nav-link-nowplaying ${isActive ? 'active' : ''}`}
       data-tooltip={isCollapsed ? t('sidebar.nowPlaying') : undefined}
+      aria-label={isCollapsed ? t('sidebar.nowPlaying') : undefined}
       data-tooltip-pos="bottom"
     >
       <span className="nav-np-icon-wrap">
@@ -176,6 +177,7 @@ export default function SidebarNavBody(props: Props) {
               end={item.to === '/'}
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
               data-tooltip={isCollapsed ? t(item.labelKey, { defaultValue: item.defaultLabel }) : undefined}
+              aria-label={t(item.labelKey, { defaultValue: item.defaultLabel })}
               data-tooltip-pos="bottom"
               {...mainstageBrowseNavHandlers(item.to)}
             >
@@ -234,6 +236,7 @@ export default function SidebarNavBody(props: Props) {
             to="/offline"
             className={({ isActive }) => `nav-link nav-link-offline ${isActive ? 'active' : ''}`}
             data-tooltip={isCollapsed ? t('sidebar.offlineLibrary') : undefined}
+            aria-label={isCollapsed ? t('sidebar.offlineLibrary') : undefined}
             data-tooltip-pos="bottom"
           >
             <HardDriveDownload size={isCollapsed ? 22 : 18} />
@@ -263,6 +266,7 @@ export default function SidebarNavBody(props: Props) {
               to={item.to}
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
               data-tooltip={isCollapsed ? t(item.labelKey, { defaultValue: item.defaultLabel }) : undefined}
+              aria-label={t(item.labelKey, { defaultValue: item.defaultLabel })}
               data-tooltip-pos="bottom"
             >
               <item.icon size={isCollapsed ? 22 : 18} />
@@ -291,6 +295,7 @@ export default function SidebarNavBody(props: Props) {
           to="/settings"
           className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
           data-tooltip={isCollapsed ? t('sidebar.settings') : undefined}
+          aria-label={isCollapsed ? t('sidebar.settings') : undefined}
           data-tooltip-pos="bottom"
         >
           <Settings size={isCollapsed ? 22 : 18} />

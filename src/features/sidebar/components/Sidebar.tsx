@@ -51,8 +51,16 @@ import {
   summarizeMusicFoldersByServer,
 } from '@/lib/library/multiServerDebug';
 import { useShareSettingsStore } from '@/features/share';
+import { ALL_NAV_ITEMS } from '@/config/navItems';
+import { NOT_IN_TOUCH_SIDEBAR } from '@/config/navRoutes';
+import { IS_MOBILE_SHELL } from '@/lib/util/platform';
 
 const EMPTY_LIBRARY_IDS: string[] = [];
+
+/** Touch shell: entries with no page there (desktop-only, or reached another way). */
+function hiddenOnTouch(id: string): boolean {
+  return IS_MOBILE_SHELL && NOT_IN_TOUCH_SIDEBAR.has(ALL_NAV_ITEMS[id]?.to ?? '');
+}
 
 
 export default function Sidebar({
@@ -192,7 +200,7 @@ export default function Sidebar({
   const visibleLibraryConfigs = useMemo(
     () =>
       libraryItemsForReorder.filter(c => {
-        if (!c.visible) return false;
+        if (!c.visible || hiddenOnTouch(c.id)) return false;
         if (c.id === 'shared' && !navidromeSharingEnabled) return false;
         if (c.id === 'shared') return true;
         if (c.id === 'luckyMix' && !luckyMixAvailable) return false;
@@ -211,7 +219,7 @@ export default function Sidebar({
   );
   const visibleSystemConfigs = useMemo(
     () => systemItemsForReorder.filter(c => {
-      if (!c.visible) return false;
+      if (!c.visible || hiddenOnTouch(c.id)) return false;
       if (isServerOffline && !isOfflineSidebarNavAllowed(
         c.id,
         offlineNav.favoritesOfflineBrowse,

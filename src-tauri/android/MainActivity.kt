@@ -165,17 +165,31 @@ class MainActivity : TauriActivity() {
     onBackPressedDispatcher.onBackPressed()
   }
 
+  /** What the web layer last asked for; the lock is worked out again on every screen change. */
+  private var landscapeAllowed = false
+
   /**
    * Phones stay upright except in the full-screen player, as on the iPhone; tablets turn
    * freely, as the iPad does. Landscape follows the sensor unless the user locked rotation.
    */
   fun allowLandscape(allowed: Boolean) {
-    if (resources.configuration.smallestScreenWidthDp >= 600) return
-    requestedOrientation = if (allowed) {
-      ActivityInfo.SCREEN_ORIENTATION_USER
-    } else {
-      ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-    }
+    landscapeAllowed = allowed
+    val wanted = PsysonicRules.screenOrientation(
+      smallestWidthDp = resources.configuration.smallestScreenWidthDp,
+      landscapeAllowed = allowed,
+      free = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
+      user = ActivityInfo.SCREEN_ORIENTATION_USER,
+      portrait = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+    )
+    if (requestedOrientation != wanted) requestedOrientation = wanted
+  }
+
+  // A foldable folded or unfolded: the activity stays (configChanges) and the lock follows
+  // the new screen. Without this, an app started unfolded turned sideways on the folded
+  // phone, and one started folded kept the phone's lock on the unfolded screen.
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    allowLandscape(landscapeAllowed)
   }
 
   /** Android TV / Google TV (leanback). Phones and tablets: false, nothing below changes for them. */

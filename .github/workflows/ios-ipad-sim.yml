@@ -1,0 +1,216 @@
+name: iPad layout screenshots
+
+# A debug build for the simulator, shown on iPads, the iPhone Duo and an iPhone, upright and in landscape,
+# against a throwaway local server with an invented library (.github/scripts/ipad-sim-library.py).
+# Screenshots only: no signing, no secrets, no upload anywhere but this run's artifact.
+# Starts by hand, or on a pull request when the label `ipad-screenshots` is added.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: psysonic-ipad-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  # Xcode 27: only its image has the iPhone Duo simulator (iOS 27.1 and later), and only an
+  # app built with the 27.1 SDK or later fills the Duo's inner screen.
+  XCODE_VERSION: '27.2'
+  NAVIDROME_VERSION: '0.65.0'
+  # navidrome_0.65.0_darwin_arm64.tar.gz in the release's navidrome_checksums.txt.
+  NAVIDROME_SHA256: f3a4adaa00c983876dff05eca9565a2cf603d067a80d8d5f01fe96af269c8243
+
+jobs:
+  screenshots:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ipad-screenshots'
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Select Xcode
+        run: |
+          app="/Applications/Xcode_${XCODE_VERSION}.app"
+          if [ ! -d "$app" ]; then
+            echo "::error::$app is not on this runner image"
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -s "$app"
+          xcodebuild -version
+
+      # Folding the Duo from the command line is not documented. What this image's simctl
+      # offers is logged, so a later change can fold it.
+      - name: Show the SDKs and the simulator's commands
+        run: |
+          xcodebuild -showsdks | grep -i -E "iphoneos|iphonesimulator" || true
+          xcrun simctl list devicetypes | grep -i -E "duo|ipad|iphone 1" || true
+          xcrun simctl help 2>&1 | grep -i -E "fold|posture|hinge" || echo "simctl: no fold, posture or hinge command"
+          echo "--- simctl help io"; xcrun simctl help io 2>&1 || true
+          echo "--- simctl help ui"; xcrun simctl help ui 2>&1 || true
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          # The tested Rust, not whatever stable is today.
+          toolchain: 1.98.1
+          targets: aarch64-apple-ios-sim
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+
+      - name: Start a throwaway server with an invented library
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/library"
+          "$RUNNER_TEMP/library/bin/pip" install --quiet mutagen==1.48.1
+          "$RUNNER_TEMP/library/bin/python" -I .github/scripts/ipad-sim-library.py "$RUNNER_TEMP/music"
+
+          archive="$RUNNER_TEMP/navidrome.tar.gz"
+          curl -fsSL -o "$archive" \
+            "https://github.com/navidrome/navidrome/releases/download/v${NAVIDROME_VERSION}/navidrome_${NAVIDROME_VERSION}_darwin_arm64.tar.gz"
+          echo "${NAVIDROME_SHA256}  $archive" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/navidrome" "$RUNNER_TEMP/navidrome-data"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/navidrome"
+
+          ND_MUSICFOLDER="$RUNNER_TEMP/music" ND_DATAFOLDER="$RUNNER_TEMP/navidrome-data" \
+          ND_ADDRESS=127.0.0.1 ND_PORT=4533 ND_LOGLEVEL=info \
+          ND_ENABLEEXTERNALSERVICES=false ND_ENABLEINSIGHTSCOLLECTOR=false \
+            nohup "$RUNNER_TEMP/navidrome/navidrome" > "$RUNNER_TEMP/navidrome.log" 2>&1 &
+          for _ in $(seq 1 60); do curl -fs http://127.0.0.1:4533/ping > /dev/null && break; sleep 1; done
+
+          # A new password every run, for a server that lives only as long as this job.
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          curl -fsS -X POST -H 'Content-Type: application/json' \
+            -d "{\"username\":\"admin\",\"password\":\"$password\"}" \
+            http://127.0.0.1:4533/auth/createAdmin > /dev/null
+
+          api="http://127.0.0.1:4533/rest"
+          auth="u=admin&p=$password&v=1.16.1&c=ipad-screenshots&f=json"
+          curl -fsS "$api/startScan?$auth" > /dev/null
+          for _ in $(seq 1 90); do
+            status=$(curl -fsS "$api/getScanStatus?$auth")
+            if python3 -c 'import json,sys; s=json.load(sys.stdin)["subsonic-response"]["scanStatus"]; sys.exit(0 if not s["scanning"] and s["count"] > 0 else 1)' <<<"$status"; then
+              break
+            fi
+            sleep 2
+          done
+          echo "scan: $status"
+
+          album=$(curl -fsS "$api/search3?$auth&query=Glass%20Harbour&albumCount=1&artistCount=0&songCount=0" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["subsonic-response"]["searchResult3"]["album"][0]["id"])')
+          {
+            echo "ALBUM_ROUTE=/album/$album"
+            echo "TEST_LOGIN={\"url\":\"http://127.0.0.1:4533\",\"username\":\"admin\",\"password\":\"$password\"}"
+          } >> "$GITHUB_ENV"
+
+      - run: npm ci
+
+      - run: brew list xcodegen > /dev/null 2>&1 || brew install xcodegen
+
+      - run: npx tauri ios init --ci
+
+      # The app target compiles the widgets' shared Swift, so the extension comes along.
+      - name: Add the widget extension
+        run: node src-tauri/ios/patch-gen.mjs
+
+      - run: npx tauri icon src-tauri/icons/ios-app-icon.png
+
+      # Debug: the screenshot hooks (src-tauri/src/ios/sim_screenshots.rs) exist only there.
+      # Optimised all the same (MOBILE.md): unoptimised Rust holds up the first library sync.
+      - name: Build for the simulator
+        env:
+          PSY_MOBILE_SHELL: '1'
+          CARGO_PROFILE_DEV_OPT_LEVEL: '3'
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+        run: npx tauri ios build --ci --debug --target aarch64-sim --no-sign
+
+      - name: Take the screenshots
+        run: |
+          set -euo pipefail
+          app=$(find src-tauri/gen/apple/build -type d -name '*.app' -not -path '*.xcarchive/*' -not -path '*/PlugIns/*' | head -n 1)
+          if [ -z "$app" ]; then echo "::error::No simulator app in src-tauri/gen/apple/build"; exit 1; fi
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          echo "app: $app ($bundle)"
+          mkdir -p screenshots logs
+
+          # The newest of each kind on the runner: narrow, medium and wide windows, and the
+          # Duo as the image starts it (folded or unfolded).
+          xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          def version(runtime):
+              return [int(n) for n in re.findall(r"\d+", runtime.rsplit(".", 1)[-1])]
+          wanted = [("iphone", r"^iPhone \d+$"), ("iphone-duo", r"^iPhone Duo"),
+                    ("ipad-mini", r"^iPad mini"), ("ipad-pro-11", r"^iPad Pro 11"),
+                    ("ipad-pro-13", r"^iPad Pro 13")]
+          ios = sorted((r for r in runtimes if ".iOS-" in r), key=version, reverse=True)
+          for label, pattern in wanted:
+              found = next((d for r in ios for d in runtimes[r] if re.search(pattern, d["name"])), None)
+              if found:
+                  print(label, found["udid"], re.sub(r"[^A-Za-z0-9]+", "-", found["name"]).strip("-"))
+              else:
+                  print(f"::warning::no simulator matching {pattern}", file=sys.stderr)
+          ' > devices.txt
+          cat devices.txt
+
+          shoot() {
+            local udid=$1 name=$2 orientation=$3 page=$4 route=$5
+            xcrun simctl terminate "$udid" "$bundle" > /dev/null 2>&1 || true
+            SIMCTL_CHILD_PSYSONIC_TEST_ORIENTATION="$orientation" \
+            SIMCTL_CHILD_PSYSONIC_TEST_LOGIN="$TEST_LOGIN" \
+            SIMCTL_CHILD_PSYSONIC_TEST_ROUTE="$route" \
+              xcrun simctl launch --stdout="$PWD/logs/$name-$orientation-$page.out.log" \
+                --stderr="$PWD/logs/$name-$orientation-$page.err.log" "$udid" "$bundle" > /dev/null
+            # First launch of a device: login and the first library sync take longer.
+            sleep "$6"
+            xcrun simctl io "$udid" screenshot "screenshots/$name-$orientation-$page.png"
+          }
+
+          # The list comes in on its own descriptor: simctl must not read it from stdin.
+          while read -r -u 3 name udid model; do
+            echo "::group::$name ($model)"
+            xcrun simctl bootstatus "$udid" -b > /dev/null
+            xcrun simctl ui "$udid" appearance dark
+            xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3
+            xcrun simctl install "$udid" "$app"
+            first=60
+            for orientation in portrait landscape; do
+              # The iPhone turns only in the full-screen player; one upright set is enough.
+              if [ "$name" = iphone ] && [ "$orientation" = landscape ]; then continue; fi
+              shoot "$udid" "$name" "$orientation" home "" "$first"
+              first=20
+              shoot "$udid" "$name" "$orientation" album "$ALBUM_ROUTE" 20
+            done
+            xcrun simctl shutdown "$udid"
+            echo "::endgroup::"
+          done 3< devices.txt
+
+          {
+            echo "### Screenshots"
+            ls screenshots | sed 's/^/- /'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: ipad-layout-screenshots
+          path: |
+            screenshots
+            logs
+          retention-days: 7
+
+      - name: Server log
+        if: failure()
+        run: tail -n 100 "$RUNNER_TEMP/navidrome.log" || true

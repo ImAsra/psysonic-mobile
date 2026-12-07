@@ -66,6 +66,7 @@ import { AppShellQueueResizerSeam } from '@/app/AppShellQueueResizerSeam';
 import { IS_ANDROID, IS_IOS, IS_LINUX, IS_MACOS, IS_MOBILE_SHELL, IS_WINDOWS } from '@/lib/util/platform';
 import {
   MobileActionSheet,
+  MobileHubButton,
   MobileMiniPlayer,
   MobileOrbitAccountSheet,
   MobileOrbitHelpSheet,
@@ -78,7 +79,13 @@ import {
   MobileSwipeNavigation,
   MobileSelectionBar,
   MobileTouchContextMenu,
+  MobileSearchHost,
+  ShellTopBar,
+  ShellQueue,
   preventShellContextMenu,
+  useCastState,
+  useShellLayout,
+  useShellQueue,
 } from '@/features/mobileShell/shell';
 import { useConnectionStatus } from '@/lib/hooks/useConnectionStatus';
 import { useIdlePlayQueuePull } from '@/app/hooks/useIdlePlayQueuePull';
@@ -274,6 +281,12 @@ export function AppShell() {
 
   const isMobilePlayer = (isMobile || IS_MOBILE_SHELL) && location.pathname === '/now-playing';
 
+  // Touch shell: the layout follows the window's width (narrow = the phone's tab bar;
+  // medium and wide = the desktop's sidebar, queue and player bar).
+  const shellLayout = useShellLayout();
+  const shellQueue = useShellQueue(shellLayout);
+  const casting = useCastState().status === 'connected';
+
   // Also done at start-up (main.tsx); repeated for shells mounted on their own (tests).
   useEffect(() => {
     prepareTouchDocument();
@@ -332,19 +345,38 @@ export function AppShell() {
   if (IS_MOBILE_SHELL) {
     // Browse pages scroll in their own in-page area; the route viewport must not.
     const inpageRoute = !!mainRouteInpageScrollViewportId(location.pathname);
+    // Medium and wide: sidebar, top bar, queue and player bar as on the desktop; the
+    // full-screen player still covers everything. `data-mobile` (the desktop's small-window
+    // rules) only for the phone layout, so these parts keep their desktop look.
+    const sidebarLayout = shellLayout !== 'narrow' && !isMobilePlayer;
     return (
       <div
         className="app-shell"
-        data-mobile
+        data-mobile={shellLayout === 'narrow' || undefined}
         data-mobile-app
+        data-layout={shellLayout}
         data-mobile-player={isMobilePlayer || undefined}
         onContextMenu={preventShellContextMenu}
+        style={sidebarLayout ? {
+          '--sidebar-width': shellLayout === 'medium' ? '72px' : 'clamp(200px, 15vw, 220px)',
+          '--queue-width': shellLayout === 'wide' && shellQueue.open ? '340px' : '0px',
+        } as React.CSSProperties : undefined}
       >
+        {sidebarLayout && <Sidebar isCollapsed={shellLayout === 'medium'} />}
         <main className="main-content">
           <div className="main-content-zoom">
             {/* No desktop session strip on the phone: the Orbit tab is the session room
                 (MobileOrbitRoom). The exit notices (ended, removed, …) still show. */}
             <OrbitExitModal />
+            {sidebarLayout && (
+              <ShellTopBar
+                serverName={serverName}
+                connStatus={connStatus}
+                isLan={isLan}
+                queueOpen={shellQueue.open}
+                onToggleQueue={shellQueue.toggle}
+              />
+            )}
             {connStatus === 'disconnected' && (
               <TouchOfflineBanner onRetry={connRetry} isChecking={connRetrying} showSettingsLink={!hasOfflineBrowse} serverName={serverName} />
             )}
@@ -355,18 +387,21 @@ export function AppShell() {
                   ? 'app-shell-route-scroll__viewport app-shell-route-scroll__viewport--inpage-split'
                   : 'app-shell-route-scroll__viewport'}
                 viewportId={APP_MAIN_SCROLL_VIEWPORT_ID}
-                measureDeps={[location.pathname]}
+                measureDeps={[location.pathname, shellLayout, shellQueue.open]}
                 railInset="panel"
               >
                 {!isMobilePlayer && <MobileTopBar serverName={serverName} connStatus={connStatus} isLan={isLan} />}
                 <Suspense fallback={null}>
                   <AppRoutes />
                 </Suspense>
-                {!isMobilePlayer && !inpageRoute && <div className="mobile-shell-bottom-spacer" aria-hidden="true" />}
+                {!isMobilePlayer && !inpageRoute && !sidebarLayout && <div className="mobile-shell-bottom-spacer" aria-hidden="true" />}
               </OverlayScrollArea>
             </div>
           </div>
         </main>
+        {sidebarLayout && (
+          <ShellQueue layout={shellLayout} open={shellQueue.open} onClose={shellQueue.close} />
+        )}
         <MobileRadioBridge />
         {IS_IOS && <MobileIosBridge />}
         {IS_ANDROID && <MobileAndroidBridge />}
@@ -374,8 +409,15 @@ export function AppShell() {
         <MobileTouchContextMenu />
         <MobileSwipeNavigation />
         <MobileSelectionBar />
-        {!isMobilePlayer && <MobileMiniPlayer />}
-        {!isMobilePlayer && <MobileTabBar />}
+        <MobileSearchHost />
+        {/* The desktop bar controls this device; while a cast receiver plays, the touch
+            bar does (it sends the receiver's commands). The hub button stays in sight in
+            both, as in the phone's bar. */}
+        {sidebarLayout && !casting && (
+          <PlayerBar pinnedControls={<MobileHubButton className="player-btn player-btn-sm player-hub-btn" iconSize={16} />} />
+        )}
+        {!isMobilePlayer && (!sidebarLayout || casting) && <MobileMiniPlayer />}
+        {!isMobilePlayer && !sidebarLayout && <MobileTabBar />}
         <MobileRewindAnnouncement />
         <MobileRewindStoryHost />
         {globalOverlays}
