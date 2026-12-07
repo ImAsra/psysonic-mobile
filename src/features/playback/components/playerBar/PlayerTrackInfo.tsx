@@ -23,6 +23,7 @@ import { useDebouncedBuffering } from '@/features/playback/hooks/useDebouncedBuf
 import { usePlayerStore } from '@/features/playback/store/playerStore';
 import { renderPresetIcon, useEnrichmentPrimaryIcon, useEnrichmentPrimaryLabel } from '@/music-network/ui';
 import {
+  playerBarItemVisible,
   usePlayerBarLayoutStore,
   type PlayerBarLayoutItemId,
 } from '@/features/playback/store/playerBarLayoutStore';
@@ -95,8 +96,7 @@ export function PlayerTrackInfo({
   const activeCoverRef = showPreviewMeta ? previewCoverRef : playbackCoverRef;
   const directCoverUrl = !isRadio && !showPreviewMeta ? currentTrack?.directCoverArtUrl : undefined;
   const layoutItems = usePlayerBarLayoutStore(s => s.items);
-  const isLayoutVisible = (id: PlayerBarLayoutItemId) =>
-    layoutItems.find(i => i.id === id)?.visible !== false;
+  const isLayoutVisible = (id: PlayerBarLayoutItemId) => playerBarItemVisible(layoutItems, id);
   const trackInfoMode = usePlayerBarLayoutStore(s => s.trackInfoMode);
   // Radio has no album, and a preview shows the previewed track's own meta.
   const albumLine = trackInfoMode === 'titleAlbum' && !isRadio && !showPreviewMeta

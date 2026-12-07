@@ -1,0 +1,274 @@
+/* ─── Sidebar layouts of the touch shell ───
+   Medium and wide windows (tablets, unfolded foldables, a wide iPad Split View) get the
+   desktop's grid: sidebar, content, queue column and player bar. `data-layout` comes from
+   src/features/mobileShell/utils/shellLayout.ts; the full-screen player keeps the phone's
+   single area. The parts are the desktop's own components; here they get the touch shell's
+   safe areas and finger-sized targets. */
+
+.app-shell[data-mobile-app]:is([data-layout='medium'], [data-layout='wide']):not([data-mobile-player]) {
+  grid-template-columns:
+    calc(var(--sidebar-width) + env(safe-area-inset-left, 0px))
+    minmax(0, 1fr)
+    var(--queue-width);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "sidebar main queue"
+    "player  player player";
+  /* No tab bar and no floating mini player: pages need no room for them at the bottom. */
+  --mobile-tabbar-height: 0px;
+  --mobile-miniplayer-height: 0px;
+}
+
+/* The sidebar's width follows the window, not a button. */
+.app-shell[data-mobile-app] .collapse-btn {
+  display: none;
+}
+
+.app-shell[data-mobile-app] .sidebar {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  box-sizing: border-box;
+}
+
+.app-shell[data-mobile-app] .sidebar .nav-link {
+  min-height: 44px;
+}
+
+/* The collapsed sidebar's What's New button, a finger target like the links. */
+.app-shell[data-mobile-app] .sidebar .whats-new-banner--collapsed {
+  width: 44px;
+  height: 44px;
+}
+
+/* ─── Top bar: the desktop header's place ─── */
+
+.mobile-shell-topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 64px;
+  padding: 0 var(--space-6);
+  box-sizing: border-box;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  position: relative;
+  z-index: 10;
+}
+
+/* The search field gives way first: at 600 px (a narrow Split View) the private mode flag or
+   the Rewind ring would otherwise push the queue button off the edge. */
+.mobile-shell-topbar__search {
+  flex: 0 1 420px;
+  min-width: 44px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.mobile-shell-topbar__search > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mobile-shell-topbar .mobile-round-btn {
+  position: relative;
+}
+
+.mobile-shell-topbar__orbit[aria-current='page'] {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border-color: transparent;
+}
+
+.mobile-shell-topbar__orbit .mobile-tabbar__badge,
+.mobile-shell-topbar__orbit .mobile-tabbar__live-dot {
+  position: absolute;
+  top: 4px;
+  left: auto;
+  right: 4px;
+}
+
+/* The main column keeps the status bar clear (mobile-shell.css); the page starts right
+   under the top bar. */
+.app-shell[data-mobile-app]:is([data-layout='medium'], [data-layout='wide']):not([data-mobile-player]) .content-body.app-shell-route-host {
+  padding-top: 0 !important;
+}
+
+/* ─── Queue: column (wide) and drawer (medium) ─── */
+
+.mobile-shell-queue {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-sidebar);
+  box-sizing: border-box;
+}
+
+.mobile-shell-queue--column {
+  grid-area: queue;
+  border-left: 1px solid var(--border-subtle);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  overflow: hidden;
+}
+
+/* Wide: the column's title row sits on the top bar's line and carries its divider on. */
+.mobile-shell-queue--column .queue-touch-header__row {
+  min-height: 64px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* The head stays in one column: the phone's sideways two-column head (mobile-shell.css,
+   for the sheet over the sideways player) does not fit the column or the drawer. */
+.mobile-shell-queue .queue-panel--touch .queue-touch-header {
+  display: flex;
+  align-items: stretch;
+}
+
+/* The drawer covers the content, not the player bar: playback stays at hand. */
+.mobile-shell-queue-scrim {
+  position: fixed;
+  inset: 0 0 calc(var(--player-height) + env(safe-area-inset-bottom, 0px)) 0;
+  z-index: 8000;
+  background: var(--mobile-scrim);
+  animation: mobile-shell-scrim-in 0.24s ease-out;
+  transition: background 0.24s ease;
+}
+
+.mobile-shell-queue-scrim.is-closing {
+  background: transparent;
+}
+
+.mobile-shell-queue--drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(360px, 88vw);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  border-left: 1px solid var(--border-subtle);
+  box-shadow: -12px 0 40px var(--mobile-sheet-shadow-color);
+  outline: none;
+  animation: mobile-shell-drawer-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  touch-action: pan-y;
+}
+
+@keyframes mobile-shell-scrim-in {
+  from { background: transparent; }
+}
+
+@keyframes mobile-shell-drawer-in {
+  from { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-shell-queue-scrim,
+  .mobile-shell-queue--drawer {
+    animation: none;
+  }
+}
+
+/* ─── Player bar: the desktop bar, with the home indicator kept clear ─── */
+
+.app-shell[data-mobile-app] .player-bar {
+  height: calc(var(--player-height) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: calc(var(--space-5) + env(safe-area-inset-left, 0px));
+  padding-right: calc(var(--space-5) + env(safe-area-inset-right, 0px));
+  box-sizing: border-box;
+}
+
+.app-shell[data-mobile-app] .player-bar .player-btn,
+.app-shell[data-mobile-app] .player-bar .player-btn-sm {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* The hub button stays in sight next to the "…" menu, as in the phone's bar, in the accent
+   while another device plays. */
+.app-shell[data-mobile-app] .player-bar .player-overflow-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.app-shell[data-mobile-app] .player-bar .player-hub-btn.is-active {
+  color: var(--accent);
+}
+
+/* Medium: one row of the desktop bar does not fit under about 1100 px. The transport sits
+   above the seekbar in the middle, the track on the left, the "…" menu on the right. The
+   bar's extras always sit in that menu here (useUtilityOverflowMenu). */
+.app-shell[data-mobile-app][data-layout='medium']:not([data-mobile-player]) .player-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(max-content, 1.2fr) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  grid-template-areas:
+    "track transport more"
+    "track seek      more";
+  column-gap: var(--space-5);
+  row-gap: 0;
+  align-content: center;
+}
+
+/* Under 760 px (an unfolded foldable, a small Split View) equal sides left the title two
+   letters: the track takes the room, the right side only holds the "…" button. */
+@media (max-width: 759px) {
+  .app-shell[data-mobile-app][data-layout='medium']:not([data-mobile-player]) .player-bar {
+    grid-template-columns: minmax(0, 1fr) max-content max-content;
+  }
+}
+
+.app-shell[data-mobile-app][data-layout='medium']:not([data-mobile-player]) .player-bar > .player-track-info {
+  grid-area: track;
+  max-width: 320px;
+}
+
+.app-shell[data-mobile-app][data-layout='medium']:not([data-mobile-player]) .player-bar > .player-buttons {
+  grid-area: transport;
+  justify-self: center;
+}
+
+.app-shell[data-mobile-app][data-layout='medium']:not([data-mobile-player]) .player-bar > .player-waveform-section {
+  grid-area: seek;
+  margin: 0;
+  min-width: 0;
+  /* The middle column is as wide as the transport: the waveform canvas keeps the pixel
+     width of its last layout (a turned tablet) and would widen the column instead. */
+  contain: inline-size;
+}
+
+.app-shell[data-mobile-app][data-layout='medium']:not([data-mobile-player]) .player-bar > .player-overflow-wrap {
+  grid-area: more;
+  justify-self: end;
+}
+
+.app-shell[data-mobile-app][data-layout='medium']:not([data-mobile-player]) .player-bar .player-btn-primary {
+  width: 44px;
+  height: 44px;
+}
+
+/* While a cast receiver plays, the touch bar stands in the player row (it sends the
+   receiver's commands). */
+.app-shell[data-mobile-app]:is([data-layout='medium'], [data-layout='wide']):not([data-mobile-player]) .mobile-miniplayer {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  grid-area: player;
+  height: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+}
+
+/* Pages the sidebar opens have no back button: their buttons stay on the right. */
+.app-shell[data-mobile-app]:is([data-layout='medium'], [data-layout='wide']) .mobile-browse-header__actions {
+  margin-left: auto;
+}

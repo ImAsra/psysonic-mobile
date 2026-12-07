@@ -36,20 +36,31 @@ import { useFloatingPlayerBar } from '@/features/playback/hooks/useFloatingPlaye
 import { useUtilityOverflowMenu } from '@/features/playback/hooks/useUtilityOverflowMenu';
 import { HubDevicePicker, HubPlayingOnStrip, hubRemoteVolumeFixed, useHubRemote } from '@/features/hub';
 import {
+  playerBarItemVisible,
   usePlayerBarLayoutStore,
   type PlayerBarLayoutItemId,
 } from '@/features/playback/store/playerBarLayoutStore';
+import { useNavigate } from 'react-router';
+import { IS_MOBILE_SHELL } from '@/lib/util/platform';
 import {
   TRANSIENT_UI_CLOSE_EVENT,
   prepareTransientUiOpen,
 } from '@/lib/dom/transientUi';
 
-export default function PlayerBar() {
+interface PlayerBarProps {
+  /**
+   * Controls that stay in sight next to the "…" menu while the bar folds its extras into it
+   * (the touch shell's hub button). The desktop passes none.
+   */
+  pinnedControls?: React.ReactNode;
+}
+
+export default function PlayerBar({ pinnedControls }: PlayerBarProps = {}) {
   const { t } = useTranslation();
   const navigatePlaybackLibrary = usePlaybackLibraryNavigate();
   const layoutItems = usePlayerBarLayoutStore(s => s.items);
-  const isLayoutVisible = (id: PlayerBarLayoutItemId) =>
-    layoutItems.find(i => i.id === id)?.visible !== false;
+  const isLayoutVisible = (id: PlayerBarLayoutItemId) => playerBarItemVisible(layoutItems, id);
+  const navigate = useNavigate();
   const [eqOpen, setEqOpen] = useState(false);
   const [showVolPct, setShowVolPct] = useState(false);
   const [localShowRemaining, setLocalShowRemaining] = useState(() => useThemeStore.getState().showRemainingTime);
@@ -96,7 +107,8 @@ export default function PlayerBar() {
   const repeatMode = hubRemote?.state.repeat ?? localRepeat;
   const shuffleMode = hubRemote?.state.shuffle ?? localShuffle;
   const enrichmentPrimaryId = useAuthStore(s => s.enrichmentPrimaryId);
-  const floatingPlayerBar = useThemeStore(s => s.floatingPlayerBar);
+  // Touch shell (tablets): the bar is a row of the layout, never floating over it.
+  const floatingPlayerBar = useThemeStore(s => s.floatingPlayerBar) && !IS_MOBILE_SHELL;
   const playerBarRef = useRef<HTMLElement>(null);
   const perfFlags = usePerfProbeFlags();
   const floatingStyle = useFloatingPlayerBar(playerBarRef, floatingPlayerBar);
@@ -114,6 +126,9 @@ export default function PlayerBar() {
     suppressOverflowTooltip,
     setSuppressOverflowTooltip,
   } = useUtilityOverflowMenu(playerBarRef, floatingPlayerBar);
+
+  // Touch shell: the cover opens the touch full-screen player, a page of its own.
+  const openTouchPlayer = useCallback(() => navigate('/now-playing'), [navigate]);
 
   const toggleEqualizer = useCallback(() => {
     if (!eqOpen) prepareTransientUiOpen();
@@ -233,7 +248,7 @@ export default function PlayerBar() {
         networkLoved={networkLoved}
         toggleNetworkLove={toggleNetworkLove}
         userRatingOverrides={userRatingOverrides}
-        toggleFullscreen={toggleFullscreen}
+        toggleFullscreen={IS_MOBILE_SHELL ? openTouchPlayer : toggleFullscreen}
         navigate={navigatePlaybackLibrary}
         openContextMenu={openContextMenu}
         t={t}
@@ -270,6 +285,7 @@ export default function PlayerBar() {
 
       {utilityOverflow ? (
         <div className="player-overflow-wrap">
+          {pinnedControls}
           <button
             ref={utilityBtnRef}
             className={`player-btn player-btn-sm${utilityMenuOpen ? ' active' : ''}`}
@@ -323,7 +339,8 @@ export default function PlayerBar() {
             </button>
           )}
 
-          <PlayerVolume
+          {/* Touch shell: the device's own buttons set the volume. */}
+          {!IS_MOBILE_SHELL && <PlayerVolume
             volume={volume}
             setVolume={setVolume}
             premuteVolumeRef={premuteVolumeRef}
@@ -335,7 +352,7 @@ export default function PlayerBar() {
             inputId="player-volume"
             volumeFixed={volumeFixed}
             t={t}
-          />
+          />}
         </>
       )}
 

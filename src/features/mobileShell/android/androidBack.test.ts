@@ -33,6 +33,11 @@ describe('androidBack', () => {
     expect(seen).toEqual(['menu:Escape']);
   });
 
+  it('counts the queue drawer of the medium layout (tablets, unfolded foldables)', () => {
+    add('<div class="mobile-shell-queue mobile-shell-queue--drawer" id="drawer"></div>');
+    expect(topOverlay()?.id).toBe('drawer');
+  });
+
   /**
    * The context menu renders inside the app root, before the sheet portals at the end of the body.
    * A menu opened from the queue sheet sat above it on screen, yet the back key closed the sheet

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AlarmClock, ChevronRight, HardDriveDownload, Search, type LucideIcon } from 'lucide-react';
 import { useMobileNavItems } from '@/features/sidebar';
 import { requestOpenSearch } from '@/lib/dom/openSearch';
-import { NOT_IN_TOUCH_LIBRARY as NOT_IN_LIBRARY } from '@/config/navItems';
+import { NOT_IN_TOUCH_LIBRARY as NOT_IN_LIBRARY } from '@/config/navRoutes';
 import { IS_ANDROID } from '@/lib/util/platform';
 import { ANDROID_ALARM_AVAILABLE } from '@/features/mobileShell/alarm/alarmAvailability';
 import { nextAlarmTime, useAlarmStore } from '@/features/mobileShell/alarm/alarmStore';
@@ -30,7 +30,7 @@ export default function MobileLibraryHub() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { items } = useMobileNavItems(NOT_IN_LIBRARY);
-  // Android: the music alarm, with the next one that rings (Frank 21.10.).
+  // Android: the music alarm, with the next one that rings.
   const nextAlarm = useAlarmStore(s => s.alarms
     .map(alarm => ({ alarm, at: nextAlarmTime(alarm) }))
     .filter(entry => entry.at)

@@ -37,6 +37,7 @@ export default function WhatsNewBanner({ collapsed }: Props) {
         type="button"
         className="whats-new-banner whats-new-banner--collapsed"
         onClick={open}
+        aria-label={t('whatsNew.bannerCollapsed', { version })}
         data-tooltip={t('whatsNew.bannerCollapsed', { version })}
         data-tooltip-pos="bottom"
       >
