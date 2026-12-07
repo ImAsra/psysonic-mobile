@@ -41,6 +41,12 @@ const ANSWER_WAIT: Duration = Duration::from_secs(6);
 const WAIT_LIMIT: Duration = Duration::from_secs(120);
 /// `INVocabularyStringTypeMediaMusicArtistName` (Intents SDK, `INVocabulary.h`).
 const VOCABULARY_MUSIC_ARTIST: isize = 701;
+/// Whether this build hands the artist names to Siri. `INVocabulary` needs the Siri
+/// entitlement; without it, it throws inside a `dispatch_once`, where the exception is not
+/// safe to catch, and the app dies. Device builds are signed with it (`ios.yml`). A
+/// simulator build made without signing, as the iPad screenshot job makes it, has no
+/// entitlements, so the simulator does without the vocabulary.
+const VOCABULARY: bool = !cfg!(target_abi = "sim");
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static WEB_READY: AtomicBool = AtomicBool::new(false);
@@ -334,6 +340,10 @@ pub(crate) fn install() {
 /// # Safety
 /// Main thread.
 unsafe fn set_artist_vocabulary(names: &[String]) {
+    if !VOCABULARY {
+        crate::app_eprintln!("[siri] vocabulary left out: simulator build");
+        return;
+    }
     let array: Allocated<AnyObject> = msg_send![class!(NSMutableArray), alloc];
     let array: Retained<AnyObject> = msg_send![array, init];
     for name in names {

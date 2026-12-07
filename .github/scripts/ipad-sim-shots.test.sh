@@ -144,12 +144,18 @@ rm -f screenshots/*
 shoot_devices devices.txt > shoot.log 2>&1
 check "iPhone: upright only" [ "$(ls screenshots | tr '\n' ' ')" = "iphone-portrait-album.png iphone-portrait-home.png " ]
 
-# An app that is gone at screenshot time is reported and its system log kept.
-printf '%s\n' "ipad-d GONE iPad-D" > devices.txt
+# An app that is gone at screenshot time (it crashed) fails its device: no picture of the
+# home screen, its system log kept, and the devices after it still run.
+printf '%s\n' "ipad-d GONE iPad-D" "ipad-e PHONE iPad-E" > devices.txt
 rm -f screenshots/* logs/*
 shoot_devices devices.txt > shoot.log 2>&1
-check "app gone: warned" grep -q "::warning::ipad-d-portrait-home: the app is not running" shoot.log
+check "app gone: reported" grep -q "::error::ipad-d-portrait-home: the app is not running" shoot.log
 check "app gone: system log kept" exists logs/ipad-d-portrait-home.system.log
+check "app gone: no picture" not exists screenshots/ipad-d-portrait-home.png
+check "app gone: stops after the first picture" not_called "simctl launch --stdout=$work/logs/ipad-d-portrait-album"
+check "app gone: listed" lists ipad-d
+check "device after it: not listed" not lists ipad-e
+check "device after it: all four pictures" [ "$(ls screenshots/ipad-e-* | wc -l | tr -d ' ')" = 4 ]
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"

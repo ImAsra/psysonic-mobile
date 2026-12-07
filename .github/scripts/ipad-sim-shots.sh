@@ -6,6 +6,7 @@
 # from the server step. Writes screenshots/ and logs/.
 #
 # A device that fails does not stop the others: the step fails at the end and names it.
+# An app that is gone when a picture is due (it crashed) fails its device.
 # Written for the runner's /bin/bash 3.2 (no mapfile, no empty arrays under set -u).
 #
 # Sourcing the file only defines the functions (.github/scripts/ipad-sim-shots.test.sh).
@@ -69,11 +70,14 @@ shoot() {
   sleep "$wait"
   state=$(app_state "$udid")
   echo "$base: before the screenshot: $state"
+  # A picture of the home screen is no picture of the app: the device fails, and the
+  # simulator's log and the crash report (collect_crashes) say why.
   if [ "$state" = "not running" ]; then
-    echo "::warning::$base: the app is not running when the screenshot is taken"
+    echo "::error::$base: the app is not running when the screenshot is taken"
     xcrun simctl spawn "$udid" log show --last 2m --style compact \
       --predicate "process == \"$executable\" OR (process == \"runningboardd\" AND eventMessage CONTAINS \"$bundle\")" \
       < /dev/null > "logs/$base.system.log" 2>&1 || true
+    return 1
   fi
   capture "$udid" "screenshots/$base.png"
 }
