@@ -24,7 +24,10 @@ FAIL_DISPLAY=""
 sleep() { :; }
 
 # The stand-in. Devices: DUO has two screens and no default display; BROKENINSTALL fails to
-# install; BROKENSHOT cannot take a screenshot; GONE has no app running.
+# install; BROKENSHOT cannot take a screenshot; GONE has no app running. Only PHONE's app has
+# written its log file.
+mkdir -p "$work/containers/PHONE/tmp"
+echo "[12:00:00] app log line" > "$work/containers/PHONE/tmp/psysonic-cli.log"
 xcrun() {
   echo "$*" >> "$calls"
   [ "$1" = simctl ] || return 99
@@ -60,6 +63,10 @@ xcrun() {
       esac
       ;;
     install) [ "$2" != BROKENINSTALL ] ;;
+    get_app_container)
+      [ "$2" != BROKENINSTALL ] || return 1
+      echo "$work/containers/$2"
+      ;;
     launch)
       echo "handed over: orientation=${SIMCTL_CHILD_PSYSONIC_TEST_ORIENTATION:-} route=${SIMCTL_CHILD_PSYSONIC_TEST_ROUTE:-} login=${SIMCTL_CHILD_PSYSONIC_TEST_LOGIN:-}" >> "$calls"
       echo "$bundle: 1234"
@@ -116,6 +123,15 @@ check "screenshot error: fails" [ "$result" = 1 ]
 check "app running: its launchd line" [ "$(app_state PHONE)" = "$(printf '1234\t0\tUIKitApplication:%s[ab12][rb-legacy]' "$bundle")" ]
 check "app gone: not running" [ "$(app_state GONE)" = "not running" ]
 
+# only_device: one device of the list, every device, or a failure for one the runner lacks.
+printf '%s\n' "iphone U1 iPhone-17" "ipad-pro-11 U2 iPad-Pro-11" > all-devices.txt
+check "one device: its line only" [ "$(only_device ipad-pro-11 < all-devices.txt)" = "ipad-pro-11 U2 iPad-Pro-11" ]
+check "all: every device" [ "$(only_device all < all-devices.txt | wc -l | tr -d ' ')" = 2 ]
+check "nothing chosen (pull request): every device" [ "$(only_device "" < all-devices.txt | wc -l | tr -d ' ')" = 2 ]
+if only_device ipad-pro-13 < all-devices.txt > /dev/null 2> only.log; then result=0; else result=1; fi
+check "device the runner lacks: fails" [ "$result" = 1 ]
+check "device the runner lacks: named" grep -q "::error::no simulator for ipad-pro-13" only.log
+
 # shoot_devices: a failing device stops itself, not the ones after it.
 printf '%s\n' \
   "ipad-a BROKENINSTALL iPad-A" \
@@ -137,6 +153,9 @@ check "every device shut down" [ "$(grep -c '^simctl shutdown' "$calls")" = 4 ]
 check "album page: orientation, route and login handed over" \
   called "handed over: orientation=landscape route=/album/release-1 login=$TEST_LOGIN"
 check "home page: no route" called "handed over: orientation=portrait route= login=$TEST_LOGIN"
+check "app log: kept" grep -q "app log line" logs/ipad-c.app.log
+check "app log: none without an installed app" missing logs/ipad-a.app.log
+check "app log: a warning when there is none" grep -q "::warning::iphone-duo: no psysonic-cli.log" shoot.log
 
 # The iPhone takes no landscape set.
 printf '%s\n' "iphone PHONE iPhone-17" > devices.txt

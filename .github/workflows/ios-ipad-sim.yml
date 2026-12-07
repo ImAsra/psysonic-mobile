@@ -3,9 +3,16 @@ name: iPad layout screenshots
 # A debug build for the simulator, shown on iPads, the iPhone Duo and an iPhone, upright and in landscape,
 # against a throwaway local server with an invented library (.github/scripts/ipad-sim-library.py).
 # Screenshots only: no signing, no secrets, no upload anywhere but this run's artifact.
-# Starts by hand, or on a pull request when the label `ipad-screenshots` is added.
+# Starts by hand, or on a pull request when the label `ipad-screenshots` is added. By hand it can
+# take one device only: most of the time goes into booting each simulator.
 on:
   workflow_dispatch:
+    inputs:
+      device:
+        description: Only this device
+        type: choice
+        default: all
+        options: [all, iphone, iphone-duo, ipad-mini, ipad-pro-11, ipad-pro-13]
   pull_request:
     types: [labeled]
 
@@ -143,6 +150,9 @@ jobs:
       # iPhone Duo: one picture per screen. A device that fails does not stop the others;
       # the step fails at the end and names it.
       - name: Take the screenshots
+        env:
+          # Empty on a pull request: every device.
+          ONLY_DEVICE: ${{ inputs.device }}
         run: /bin/bash .github/scripts/ipad-sim-shots.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

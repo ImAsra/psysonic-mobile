@@ -3,7 +3,8 @@
 # it picks, upright and in landscape, the home page and an album page.
 #
 # Needs the simulator app built under src-tauri/gen/apple/build, and TEST_LOGIN and ALBUM_ROUTE
-# from the server step. Writes screenshots/ and logs/.
+# from the server step. ONLY_DEVICE (a name from pick_devices) limits it to that device.
+# Writes screenshots/ and logs/.
 #
 # A device that fails does not stop the others: the step fails at the end and names it.
 # An app that is gone when a picture is due (it crashed) fails its device.
@@ -116,6 +117,7 @@ shoot_devices() {
     )
     status=$?
     set -e
+    collect_app_log "$udid" "$name"
     xcrun simctl shutdown "$udid" < /dev/null > /dev/null 2>&1 || true
     echo "::endgroup::"
     if [ "$status" -ne 0 ]; then
@@ -145,6 +147,35 @@ for label, pattern in wanted:
 '
 }
 
+# The app's own log file (psysonic-cli.log in its data container) to logs/<name>.app.log.
+# The files of simctl launch --stdout/--stderr stay empty for this app.
+collect_app_log() {
+  local udid=$1 name=$2 data log
+  data=$(xcrun simctl get_app_container "$udid" "$bundle" data < /dev/null 2> /dev/null) || return 0
+  log=$(find "$data" -type f -name psysonic-cli.log 2> /dev/null | head -n 1 || true)
+  if [ -n "$log" ]; then
+    cp "$log" "logs/$name.app.log" || echo "::warning::$name: the app log was not copied"
+  else
+    echo "::warning::$name: no psysonic-cli.log in $data"
+  fi
+}
+
+# only_device <name>: the line of device <name> from the device list on stdin; every line for
+# "all" or "". Fails when the runner has no simulator of that kind.
+only_device() {
+  local wanted=$1 name rest found=0
+  while read -r name rest; do
+    if [ -z "$wanted" ] || [ "$wanted" = all ] || [ "$wanted" = "$name" ]; then
+      echo "$name $rest"
+      found=1
+    fi
+  done
+  if [ -n "$wanted" ] && [ "$wanted" != all ] && [ "$found" = 0 ]; then
+    echo "::error::no simulator for $wanted on this runner" >&2
+    return 1
+  fi
+}
+
 # Crash reports of the app written since <marker>, into logs/crash.
 collect_crashes() {
   local marker=$1 report
@@ -165,7 +196,8 @@ main() {
   mkdir -p screenshots logs
   marker=$(mktemp)
 
-  pick_devices > devices.txt
+  pick_devices > all-devices.txt
+  only_device "${ONLY_DEVICE:-all}" < all-devices.txt > devices.txt
   cat devices.txt
   shoot_devices devices.txt
   collect_crashes "$marker"
