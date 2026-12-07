@@ -37,7 +37,10 @@ xcrun() {
       local udid=$2 op=$3 display="" file="" arg
       shift 3
       case "$op" in
-        enumerate) echo "ports of $udid" ;;
+        enumerate)
+          echo "ports of $udid"
+          printf '%s\n' "    Screen Type: Integrated" "    Pixel Size: {1668, 2420}" "    UI Orientation: Portrait"
+          ;;
         screenshot)
           for arg in "$@"; do
             case "$arg" in
@@ -98,6 +101,15 @@ missing() { [ ! -f "$1" ]; }
 lists() { grep -qx "$1" failed.txt; }
 called() { grep -qF -- "$1" "$calls"; }
 not_called() { ! grep -qF -- "$1" "$calls"; }
+# in_order <call> <call> …: each call is made, the first of each after the first of the one before.
+in_order() {
+  local last=0 line
+  for call in "$@"; do
+    line=$(grep -n -F -- "$call" "$calls" | head -n 1 | cut -d: -f1)
+    [ -n "$line" ] && [ "$line" -gt "$last" ] || return 1
+    last=$line
+  done
+}
 
 # capture: one screen.
 check "one screen: one picture" capture PHONE screenshots/phone.png
@@ -153,6 +165,13 @@ check "every device shut down" [ "$(grep -c '^simctl shutdown' "$calls")" = 4 ]
 check "album page: orientation, route and login handed over" \
   called "handed over: orientation=landscape route=/album/release-1 login=$TEST_LOGIN"
 check "home page: no route" called "handed over: orientation=portrait route= login=$TEST_LOGIN"
+check "landscape probe: the screen set to landscape size" \
+  called "simctl io PHONE screenConfig --display=1 geometry 2420x1668"
+check "landscape probe: before and after kept" [ "$(grep -c 'UI Orientation' logs/ipad-c-landscape-probe.txt)" = 2 ]
+check "landscape probe: between the landscape home and album pictures" in_order \
+  "logs/ipad-c-landscape-home.out.log" "simctl io PHONE screenConfig" "logs/ipad-c-landscape-album.out.log"
+check "landscape probe: none for the upright pictures" in_order \
+  "logs/ipad-c-portrait-album.out.log" "simctl io PHONE screenConfig"
 check "app log: kept" grep -q "app log line" logs/ipad-c.app.log
 check "app log: none without an installed app" missing logs/ipad-a.app.log
 check "app log: a warning when there is none" grep -q "::warning::iphone-duo: no psysonic-cli.log" shoot.log

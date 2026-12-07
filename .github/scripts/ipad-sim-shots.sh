@@ -83,6 +83,26 @@ shoot() {
   capture "$udid" "screenshots/$base.png"
 }
 
+# Measurement, between the landscape pictures of the home page and the album: sets the main
+# screen to its landscape size (simctl io screenConfig geometry, height x width) and keeps what
+# the simulator reports about the screen before and after in logs/<name>-landscape-probe.txt.
+# Never fails the device.
+probe_landscape_screen() {
+  local udid=$1 name=$2 size
+  {
+    echo "before:"
+    xcrun simctl io "$udid" enumerate < /dev/null 2>&1 | grep -E 'Pixel Size|UI Orientation' || true
+    size=$(xcrun simctl io "$udid" enumerate < /dev/null 2>&1 \
+      | sed -nE '/Screen Type: Integrated/,/UI Orientation/ s/.*Pixel Size: \{([0-9]+), ([0-9]+)\}.*/\2x\1/p' \
+      | head -n 1 || true)
+    echo "screenConfig --display=1 geometry $size:"
+    xcrun simctl io "$udid" screenConfig --display=1 geometry "$size" < /dev/null 2>&1 || echo "exit $?"
+    sleep 3
+    echo "after:"
+    xcrun simctl io "$udid" enumerate < /dev/null 2>&1 | grep -E 'Pixel Size|UI Orientation' || true
+  } > "logs/$name-landscape-probe.txt" 2>&1
+}
+
 # run_device <name> <udid>
 run_device() {
   local name=$1 udid=$2 first=60 orientation
@@ -96,6 +116,7 @@ run_device() {
     if [ "$name" = iphone ] && [ "$orientation" = landscape ]; then continue; fi
     shoot "$udid" "$name" "$orientation" home "" "$first"
     first=20
+    if [ "$orientation" = landscape ]; then probe_landscape_screen "$udid" "$name"; fi
     shoot "$udid" "$name" "$orientation" album "$ALBUM_ROUTE" 20
   done
 }
@@ -193,6 +214,7 @@ main() {
   bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
   executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
   echo "app: $app ($bundle, $executable)"
+  echo "UIRequiresFullScreen: $(/usr/libexec/PlistBuddy -c 'Print :UIRequiresFullScreen' "$app/Info.plist" 2>&1 || true)"
   mkdir -p screenshots logs
   marker=$(mktemp)
 

@@ -130,6 +130,13 @@ jobs:
 
       - run: brew list xcodegen > /dev/null 2>&1 || brew install xcodegen
 
+      # An iPad app that allows every orientation and does not require full screen may not
+      # turn itself: UIKit refuses with UISceneErrorDomain 101. This simulator build asks for
+      # full screen; the app on devices does not. Before init, so it holds whether Tauri merges
+      # Info.ios.plist at init or at build.
+      - name: Ask for full screen in this build
+        run: /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" src-tauri/Info.ios.plist
+
       - run: npx tauri ios init --ci
 
       # The app target compiles the widgets' shared Swift, so the extension comes along.
