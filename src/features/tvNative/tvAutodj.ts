@@ -3,12 +3,12 @@ import { autodjMaxOverlapCapSec } from '@/lib/audio/autodjOverlapCap';
 import { analyzeBoundary, computeWaveformSilence, planCrossfadeTransition } from '@/lib/waveform/waveformSilence';
 import { commands } from '@/generated/bindings';
 import { coerceWaveformBins } from '@/lib/waveform/waveformParse';
-import { analysisTrackRef } from '@/features/playback/store/analysisTrackRef';
 import {
+  analysisTrackRef,
   autodjJsTriggerAtSec,
   computeAutodjJsOverlap,
   shouldJsDriveAutodjTransition,
-} from '@/features/playback/utils/playback/autodjAutoAdvance';
+} from '@/features/playback';
 
 /**
  * Android TV build only: AutoDJ's plan for one transition, from the two songs' cached

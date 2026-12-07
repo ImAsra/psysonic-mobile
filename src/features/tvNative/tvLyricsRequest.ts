@@ -1,5 +1,5 @@
 import type { Track } from '@/lib/media/trackTypes';
-import type { LrcLine, WordLyricsLine } from '@/features/lyrics/types';
+import type { LrcLine, WordLyricsLine } from '@/features/lyrics';
 
 /**
  * Android TV build only: the native Now Playing screen asks for the lyrics of a track and

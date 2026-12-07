@@ -4,7 +4,7 @@ import { useLibraryIndexStore } from '@/store/libraryIndexStore';
 import { useMigrationStore } from '@/store/migrationStore';
 import { useMigrationOrchestrator } from '@/app/hooks/useMigrationOrchestrator';
 import { bootstrapAllIndexedServers } from '@/lib/library/librarySession';
-import { markStartupQueueSettled } from '@/features/playback/store/startupQueueSettled';
+import { markStartupQueueSettled } from '@/features/playback';
 import { useLibraryCoverBackfill } from '@/cover/useLibraryCoverBackfill';
 import { dismissStartupSplash } from '@/app/startupSplash';
 import { installTvNativeBridge } from './tvNativeBridge';

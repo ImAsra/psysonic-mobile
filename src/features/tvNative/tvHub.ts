@@ -1,5 +1,4 @@
-import { useHubStore } from '@/features/hub/hubStore';
-import { toHubWsUrl } from '@/features/hub/hubAddress';
+import { toHubWsUrl, useHubStore } from '@/features/hub';
 
 type Args = Record<string, unknown>;
 

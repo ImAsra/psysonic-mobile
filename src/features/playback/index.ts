@@ -86,3 +86,19 @@ export { applyMappedQueue } from './store/applyServerPlayQueue';
 
 export { buildInfiniteQueueCandidates } from './utils/playback/buildInfiniteQueueCandidates';
 export { queueTrackIdentityKey } from './utils/playback/queueIdentity';
+
+/** Android TV build: the native TV screens' web side (`features/tvNative`). */
+export { markStartupQueueSettled } from './store/startupQueueSettled';
+export { playRadioStream, stopRadio } from './store/radioPlayer';
+export { analysisTrackRef } from './store/analysisTrackRef';
+export {
+  autodjJsTriggerAtSec,
+  computeAutodjJsOverlap,
+  shouldJsDriveAutodjTransition,
+} from './utils/playback/autodjAutoAdvance';
+export {
+  fetchRandomMixSongsUntilFull,
+  filterSongsForLuckyMixRatings,
+  filterTopArtistsForMixRatings,
+  getMixMinRatingsConfigFromAuth,
+} from './utils/mixRatingFilter';

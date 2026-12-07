@@ -13,3 +13,18 @@ export { useLuckyMixAvailable, isLuckyMixAvailable } from './hooks/useLuckyMixAv
 export { useLuckyMixStore } from './store/luckyMixStore';
 /** Touch shell: the car lists start a lucky mix. */
 export { buildAndPlayLuckyMix } from './utils/luckyMix';
+/** Android TV build: the native TV screens build their own random and lucky mixes (`features/tvNative`). */
+export { filterRandomMixSongs } from './utils/randomMixHelpers';
+export {
+  MIX_TARGET_SIZE,
+  SEED_TARGET_SIZE,
+  deriveTopArtistsFromFrequentAlbums,
+  fetchFrequentAlbumsPool,
+  pickGoodRatedSongs,
+  pickSongsForAlbum,
+  pickSongsForArtist,
+  sampleRandom,
+  uniqueAppend,
+  uniqueBySongId,
+} from './utils/luckyMixHelpers';
+export { luckyMixLibraryCandidates, pickLuckyMixTarget } from './utils/luckyMixLibraryPick';

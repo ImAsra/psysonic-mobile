@@ -7,7 +7,7 @@ import { LOUDNESS_LUFS_PRESETS } from '@/store/authStoreDefaults';
 import type { LoudnessLufsPreset } from '@/store/authStoreTypes';
 import { BUILTIN_PRESETS, useEqStore } from '@/store/eqStore';
 import { chooseNormalizationEngine } from '@/store/normalizationEngineChoice';
-import { getTransitionMode, setTransitionMode } from '@/features/playback/utils/playback/playbackTransition';
+import { getTransitionMode, setTransitionMode } from '@/features/playback';
 
 /**
  * Android TV build only: the playback settings the TV screens show (transitions, volume

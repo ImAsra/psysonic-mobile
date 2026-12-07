@@ -5,7 +5,7 @@ import { admitSuccessfulPingForProfile } from '@/lib/server/serverEndpoint';
 import { syncServerHttpContextForProfile } from '@/lib/server/syncServerHttpContext';
 import { serverIndexKeyForProfile } from '@/lib/server/serverBaseUrl';
 import { shortHostFromServerUrl } from '@/lib/server/serverDisplayName';
-import { resolveAlbum, resolveArtist } from '@/features/offline/utils/offlineMediaResolve';
+import { loadStarredFromAllLibraryIndexes, loadStarredFromAllServersOnline, resolveAlbum, resolveArtist } from '@/features/offline';
 import { fetchAlbumBrowsePage } from '@/lib/library/albumBrowseLoad';
 import { fetchLocalArtistCatalogChunk } from '@/lib/library/browseTextSearch';
 import { getLibraryBrowseScope } from '@/lib/library/libraryBrowseScope';
@@ -22,7 +22,6 @@ import { tvHubCancel, tvHubPoll, tvHubSignOut, tvHubStart, tvHubState } from './
 import { tvHubRemoteCommand, tvHubReport, tvHubTakeoverFailed, tvHubPlayOn, tvHubTransfer, tvHubYielded } from './tvHubLink';
 import { tvBrowsedServerIds, tvSourceAll, tvSourceServer, tvSourceState, tvSourceToggle } from './tvSource';
 import { runLocalLiveSearch, runNetworkLiveSearch } from '@/lib/library/liveSearchLocal';
-import { loadStarredFromAllLibraryIndexes, loadStarredFromAllServersOnline } from '@/features/offline';
 import { getPlaylistForServer, getPlaylistsForServer } from '@/lib/api/subsonicPlaylists';
 import type { SubsonicAlbum, SubsonicArtist, SubsonicSong } from '@/lib/api/subsonicTypes';
 import i18n from '@/lib/i18n';

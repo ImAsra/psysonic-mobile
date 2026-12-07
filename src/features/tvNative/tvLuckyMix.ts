@@ -6,28 +6,26 @@ import { deriveEffectiveLibraryBrowseServerIds } from '@/lib/library/libraryBrow
 import { useAuthStore } from '@/store/authStore';
 import { switchActiveServer } from '@/utils/server/switchActiveServer';
 import { tvBrowsedServerIds } from './tvSource';
-import { isLuckyMixAvailable } from '@/features/randomMix/hooks/useLuckyMixAvailable';
 import {
   filterSongsForLuckyMixRatings,
   filterTopArtistsForMixRatings,
   getMixMinRatingsConfigFromAuth,
-} from '@/features/playback/utils/mixRatingFilter';
+} from '@/features/playback';
 import {
   MIX_TARGET_SIZE,
   SEED_TARGET_SIZE,
   deriveTopArtistsFromFrequentAlbums,
   fetchFrequentAlbumsPool,
+  isLuckyMixAvailable,
+  luckyMixLibraryCandidates,
   pickGoodRatedSongs,
+  pickLuckyMixTarget,
   pickSongsForAlbum,
   pickSongsForArtist,
   sampleRandom,
   uniqueAppend,
   uniqueBySongId,
-} from '@/features/randomMix/utils/luckyMixHelpers';
-import {
-  luckyMixLibraryCandidates,
-  pickLuckyMixTarget,
-} from '@/features/randomMix/utils/luckyMixLibraryPick';
+} from '@/features/randomMix';
 
 /**
  * Android TV build only: Lucky Mix for the native queue, the same recipe as desktop's

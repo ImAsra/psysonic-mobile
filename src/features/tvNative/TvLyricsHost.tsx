@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { useLyrics } from '@/features/lyrics/hooks/useLyrics';
+import { useLyrics } from '@/features/lyrics';
 import { useAuthStore } from '@/store/authStore';
 import { currentTvLyricsRequest, subscribeTvLyrics, type Request } from './tvLyricsRequest';
 

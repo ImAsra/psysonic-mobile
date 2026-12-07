@@ -16,3 +16,8 @@ export { useViewTrack, useViewPlaying, useViewVolume, useViewVolumeFixed, useVie
 export { hubBrowse, hubArtwork, hubPlayableTracks } from './hubLibrary';
 export { hubQueueWindow, resolveQueuePlayIndex, resolveQueueMove } from './hubQueue';
 export type { HubQueue } from './hubQueue';
+
+/** Android TV build: the TV's own hub link reads the hub's frames (`features/tvNative`). */
+export { readHubBrowseRequest } from './hubLibrary';
+export { MAX_HUB_FRAME_CHARS, readHubDevices, readHubFrame, readHubRemoteState } from './hubMessages';
+export type { HubRemoteState } from './hubStore';
