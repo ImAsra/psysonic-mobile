@@ -522,8 +522,19 @@ object PsysonicMedia {
   private var playWhenReady = false
 
   /** A button from the lock screen, notification or a headset: hand it to the web view. */
+  /**
+   * Android TV build only (`TvMedia`): there the native TV screens play, not the web view, so
+   * the session's buttons go to them. Null on phones and in the car, where nothing changes.
+   */
+  @Volatile
+  var nativeCommands: ((String, Double) -> Unit)? = null
+
   fun command(name: String, seconds: Double = 0.0) {
     android.util.Log.i("PsysonicMedia", "command $name (web ready: ${webReady()})")
+    nativeCommands?.let { handler ->
+      main.post { handler(name, seconds) }
+      return
+    }
     main.post {
       val ctx = appContext
       // The car player plays (the app is closed, or still starting up): the buttons are its.
@@ -620,6 +631,9 @@ object PsysonicMedia {
   }
 
   fun reportNative(isPlaying: Boolean, positionMs: Long) = setPlayback(isPlaying, positionMs)
+
+  /** The TV's native radio: a station plays through the web view's audio element. */
+  fun radioNative(on: Boolean) = setRadio(on)
 
   private fun setMetadata(json: String) {
     val ctx = appContext ?: return

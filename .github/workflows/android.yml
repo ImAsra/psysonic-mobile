@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "check = compile this branch for Android; apk = build an installable test APK (debug-signed) and attach it to the run"
+        description: "check = compile this branch for Android; apk = build an installable test APK (debug-signed, arm64 and 32-bit arm) and attach it to the run"
         type: choice
         options: [check, apk]
         default: check
@@ -121,7 +121,8 @@ jobs:
         with:
           # The tested Rust, not whatever stable is today.
           toolchain: 1.98.1
-          targets: aarch64-linux-android
+          # 64-bit for phones, 32-bit arm for TVs and projectors that run 32-bit Android.
+          targets: aarch64-linux-android,armv7-linux-androideabi
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -154,7 +155,8 @@ jobs:
           # Touch shell; TAURI_ENV_PLATFORM=android selects it too, this keeps it explicit.
           PSY_MOBILE_SHELL: '1'
           PSYSONIC_ANDROID_CI: '1'
-        run: npx tauri android build --ci --apk --target aarch64
+        # One APK for both: Android picks the matching native library.
+        run: npx tauri android build --ci --apk --target aarch64 --target armv7
 
       - name: Collect the APK
         run: |

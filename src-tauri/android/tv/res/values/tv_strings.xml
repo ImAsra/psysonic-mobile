@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The splash motto, English in every language like the launcher banner. -->
+    <string name="tv_motto" translatable="false">Unleash Your Music</string>
+    <!-- Announced on the splash before the web side sent its texts. -->
+    <string name="tv_starting">Psysonic is starting …</string>
+</resources>

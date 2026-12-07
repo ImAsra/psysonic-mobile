@@ -1,0 +1,29 @@
+package dev.psysonic.player
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Android TV only: the look the TV keeps for itself (settings group "Personalisierung"). */
+object TvLook {
+  /** The player's backdrop: the blurred cover, the band photo from the server, or plain grey. */
+  enum class Backdrop(val id: String) { Cover("cover"), Artist("artist"), Off("off") }
+
+  private const val PREFS = "psysonic_tv_look"
+  private var context: Context? = null
+  private val _backdrop = MutableStateFlow(Backdrop.Cover)
+  val backdrop: StateFlow<Backdrop> = _backdrop
+
+  fun init(context: Context) {
+    if (this.context != null) return
+    val app = context.applicationContext
+    this.context = app
+    val saved = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("backdrop", null)
+    _backdrop.value = Backdrop.entries.firstOrNull { it.id == saved } ?: Backdrop.Cover
+  }
+
+  fun setBackdrop(next: Backdrop) {
+    _backdrop.value = next
+    context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString("backdrop", next.id)?.apply()
+  }
+}

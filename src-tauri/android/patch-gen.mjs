@@ -30,6 +30,18 @@ const packageDir = join(appDir, 'src', 'main', 'java', 'dev', 'psysonic', 'playe
 
 const ANDROIDX_MEDIA = 'androidx.media:media:1.7.0';
 const MEDIA3_EXOPLAYER = 'androidx.media3:media3-exoplayer:1.11.1';
+// Android TV build only (see TV_BUILD). The template's Kotlin (1.9.25) is too old for current
+// Compose; the TV build raises it to the last line that still takes the Tauri plugins'
+// `kotlinOptions` blocks (2.2 makes them an error). The phone build keeps the template's.
+// Compose stays at 1.11 (BOM 2026.06): 1.12 needs Android Gradle plugin 9.1 and compileSdk 37.
+const TEMPLATE_KOTLIN = '1.9.25';
+const TV_KOTLIN = '2.1.21';
+const TV_COMPOSE_BOM = 'androidx.compose:compose-bom:2026.06.01';
+const TV_MATERIAL = 'androidx.tv:tv-material:1.1.0';
+const TV_ACTIVITY_COMPOSE = 'androidx.activity:activity-compose:1.13.0';
+const TV_COROUTINES = 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2';
+// The QR code on the TV (the hub guide's address): only the encoder is used.
+const TV_ZXING = 'com.google.zxing:core:3.5.4';
 
 /** Ends every line this script adds to build.gradle.kts (see the Gradle step). */
 const GRADLE_TAG = '// psysonic-gen';
@@ -47,6 +59,37 @@ const kotlinSources = readdirSync(here).filter(f => f.endsWith('.kt'));
 for (const file of kotlinSources) {
   copyFileSync(join(here, file), join(packageDir, file));
 }
+// Android TV build only (`PSYSONIC_ANDROID_TV=1`, with Cargo's `tv` feature): the native TV
+// screens from ./tv and the hook that shows them. A phone build has none of it; what a TV
+// build left in a long-lived generated project is removed by the loop below.
+const TV_BUILD = process.env.PSYSONIC_ANDROID_TV === '1';
+/** The TV launcher banner's drawable (`tv/res/drawable-xhdpi/<name>.png`). */
+const TV_BANNER = 'tv_banner';
+const tvSources = TV_BUILD ? readdirSync(join(here, 'tv')).filter(f => f.endsWith('.kt')) : [];
+for (const file of tvSources) {
+  copyFileSync(join(here, 'tv', file), join(packageDir, file));
+  kotlinSources.push(file);
+}
+if (TV_BUILD) {
+  const activityFile = join(packageDir, 'MainActivity.kt');
+  const hookAt = /^( *)override fun onWebViewCreate\(webView: WebView\) \{\r?\n/m;
+  const activity = readFileSync(activityFile, 'utf8');
+  if (!hookAt.test(activity)) throw new Error('MainActivity.kt: no onWebViewCreate for the TV hook');
+  const nl = activity.includes('\r\n') ? '\r\n' : '\n';
+  // The phone's portrait lock (`allowLandscape`) must not reach a TV: it would turn the
+  // picture on its side.
+  const lockAt = /^(  )fun allowLandscape\(allowed: Boolean\) \{\r?\n/m;
+  if (!lockAt.test(activity)) throw new Error('MainActivity.kt: no allowLandscape for the TV hook');
+  writeFileSync(activityFile, activity
+    .replace(hookAt, (match, indent) => `${match}${indent}  TvNative.attach(this, webView)${nl}`)
+    .replace(lockAt, (match, indent) => `${match}${indent}  if (TvNative.isTv(this)) return${nl}`));
+}
+// The TV screens' own ART profile (`tv/baseline-prof.txt`, every Tv* class hot and startup):
+// the libraries bring theirs, the app's Compose code ran interpreted or JIT until the device's
+// background dexopt got to it. Only the TV build carries it.
+const appProfile = join(appDir, 'src', 'main', 'baseline-prof.txt');
+if (TV_BUILD) copyFileSync(join(here, 'tv', 'baseline-prof.txt'), appProfile);
+else rmSync(appProfile, { force: true });
 for (const entry of readdirSync(packageDir, { withFileTypes: true })) {
   if (entry.isFile() && entry.name.endsWith('.kt') && !kotlinSources.includes(entry.name)) {
     rmSync(join(packageDir, entry.name));
@@ -54,12 +97,13 @@ for (const entry of readdirSync(packageDir, { withFileTypes: true })) {
   }
 }
 
-// ── JVM unit tests (`./gradlew :app:testUniversalReleaseUnitTest`): every `*.kt` in ./test.
-// The template brings none of its own, so the folder is ours and mirrors ./test exactly.
-const testSource = join(here, 'test');
+// ── JVM unit tests (`./gradlew :app:testUniversalReleaseUnitTest`): every `*.kt` in ./test,
+// and in a TV build ./tv/test. The template brings none of its own, so the folder is ours and
+// mirrors those folders exactly.
 const testTarget = join(appDir, 'src', 'test', 'java', 'dev', 'psysonic', 'player');
 rmSync(testTarget, { recursive: true, force: true });
-if (existsSync(testSource)) {
+for (const testSource of [join(here, 'test'), ...(TV_BUILD ? [join(here, 'tv', 'test')] : [])]) {
+  if (!existsSync(testSource)) continue;
   mkdirSync(testTarget, { recursive: true });
   for (const file of readdirSync(testSource).filter(f => f.endsWith('.kt'))) {
     copyFileSync(join(testSource, file), join(testTarget, file));
@@ -68,15 +112,17 @@ if (existsSync(testSource)) {
 
 // ── Resources: everything under ./res (drawables, xml) into the app's res/. The template has
 // files of its own there, so what came from here is listed, and only that list is cleaned up.
-const resSource = join(here, 'res');
+// A TV build also takes ./tv/res (the launcher banner); a phone build leaves it out.
 const resTarget = join(appDir, 'src', 'main', 'res');
 const resRecord = join(appDir, 'psysonic-res.json');
 const copiedRes = [];
-for (const folder of readdirSync(resSource)) {
-  mkdirSync(join(resTarget, folder), { recursive: true });
-  for (const file of readdirSync(join(resSource, folder))) {
-    copyFileSync(join(resSource, folder, file), join(resTarget, folder, file));
-    copiedRes.push(`${folder}/${file}`);
+for (const resSource of [join(here, 'res'), ...(TV_BUILD ? [join(here, 'tv', 'res')] : [])]) {
+  for (const folder of readdirSync(resSource)) {
+    mkdirSync(join(resTarget, folder), { recursive: true });
+    for (const file of readdirSync(join(resSource, folder))) {
+      copyFileSync(join(resSource, folder, file), join(resTarget, folder, file));
+      copiedRes.push(`${folder}/${file}`);
+    }
   }
 }
 const previousRes = existsSync(resRecord) ? JSON.parse(readFileSync(resRecord, 'utf8')) : [];
@@ -156,10 +202,19 @@ if (!manifest.includes('xmlns:tools=')) {
   );
   if (!manifest.includes('xmlns:tools=')) throw new Error('AndroidManifest.xml: no <manifest> root to add xmlns:tools to');
 }
+// Touchscreen (TV build only): Play lists an app for TVs only when it does not require one (a
+// TV has none). The phone build's manifest stays as it was.
 manifest = manifest.replace(internet, match => `${match}${manifestBlock('optional-features', '    ',
-  ['android.hardware.camera.any', 'android.hardware.camera']
+  ['android.hardware.camera.any', 'android.hardware.camera', ...(TV_BUILD ? ['android.hardware.touchscreen'] : [])]
     .map(name => `    <uses-feature android:name="${name}" android:required="false" tools:replace="android:required" />`)
     .join('\n'))}`);
+// The TV launcher's banner (320 × 180, `tv/res/drawable-xhdpi`): Play requires one for a TV
+// app. Only the TV build carries it; a phone build after a TV build loses it again.
+manifest = manifest.replace(/\s+android:banner="[^"]*"/, '');
+if (TV_BUILD) {
+  if (!/<application\b/.test(manifest)) throw new Error('AndroidManifest.xml: no <application> for the TV banner');
+  manifest = manifest.replace(/<application\b/, `<application${eol}        android:banner="@drawable/${TV_BANNER}"`);
+}
 // No Android backup: the app's storage holds the server logins (web view storage) and
 // stream addresses that carry them (car-snapshot.json). Settings > Backup exports what a
 // user wants to keep. allowBackup covers Android up to 11, the rules file cloud backup and
@@ -178,12 +233,15 @@ for (const attribute of backupAttributes) {
 }
 // The activity handles these changes itself: recreated, it took the web view and the music
 // down with it (a changed font size or display size stopped playback). The web view picks a
-// new font size up at the next start.
-const extraConfigChanges = ['density', 'fontScale', 'layoutDirection'];
+// new font size up at the next start. TV build only, `navigation`: a Bluetooth remote or a
+// gamepad coming or going (a TV's everyday case) recreated it as well; a phone build after a
+// TV build drops it again.
+const tvConfigChanges = ['navigation'];
+const extraConfigChanges = ['density', 'fontScale', 'layoutDirection', ...(TV_BUILD ? tvConfigChanges : [])];
 manifest = manifest.replace(/android:configChanges="([^"]*)"/, (match, list) => {
-  const have = list.split('|');
+  const have = list.split('|').filter(change => TV_BUILD || !tvConfigChanges.includes(change));
   const add = extraConfigChanges.filter(change => !have.includes(change));
-  return add.length ? `android:configChanges="${[...have, ...add].join('|')}"` : match;
+  return `android:configChanges="${[...have, ...add].join('|')}"`;
 });
 const configChanges = (manifest.match(/android:configChanges="([^"]*)"/)?.[1] ?? '').split('|');
 for (const change of extraConfigChanges) {
@@ -438,10 +496,48 @@ afterEvaluate {
                 if (text.contains("android.permission.CAMERA") &&
                     !Regex("<uses-feature[^>]*android.hardware.camera\\"[^>]*android:required=\\"false\\"").containsMatchIn(text)) {
                     throw GradleException("\${merged}: CAMERA implies a required android.hardware.camera; declare it optional in patch-gen.mjs")
-                }
+                }${TV_BUILD ? `
+                // A TV launcher row shows the banner; without one Play refuses the TV build.
+                if (!text.contains("android:banner=\\"@drawable/${TV_BANNER}\\"")) {
+                    throw GradleException("\${merged}: the TV build has no android:banner; see patch-gen.mjs")
+                }` : ''}
             }
         }
     }
 }`);
+if (TV_BUILD) {
+  const kotlinPlugin = /^( *)id\("org\.jetbrains\.kotlin\.android"\)\r?\n/m;
+  if (!kotlinPlugin.test(gradle)) throw new Error('app/build.gradle.kts: no kotlin.android plugin for the TV build');
+  gradle = gradle.replace(kotlinPlugin, (match, indent) => `${match}${tagged(`${indent}id("org.jetbrains.kotlin.plugin.compose")`)}`);
+  gradle = gradle.trimEnd() + gradleEol + tagged(`android {
+    buildFeatures {
+        compose = true
+    }
+}
+dependencies {
+    implementation(platform("${TV_COMPOSE_BOM}"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("${TV_MATERIAL}")
+    implementation("${TV_ACTIVITY_COMPOSE}")
+    implementation("${TV_COROUTINES}")
+    implementation("${TV_ZXING}")
+}`);
+}
 writeFileSync(gradleFile, gradle);
-console.log(`[patch-gen] gradle: dependencies (verifier ${verifier.version}), signing, lint baseline, beta build, release symbols stripped, optional features check`);
+
+// ── Root build script: the Kotlin line (template's for a phone, TV_KOTLIN plus the Compose
+// compiler plugin for a TV build).
+{
+  const rootGradleFile = join(srcTauri, 'gen', 'android', 'build.gradle.kts');
+  let root = readFileSync(rootGradleFile, 'utf8');
+  const eol = root.includes('\r\n') ? '\r\n' : '\n';
+  root = root.split(/\r?\n/).filter(line => !line.trimEnd().endsWith(GRADLE_TAG)).join(eol);
+  const kotlinLine = /^( *)classpath\("org\.jetbrains\.kotlin:kotlin-gradle-plugin:[^"]+"\)/m;
+  if (!kotlinLine.test(root)) throw new Error('build.gradle.kts: no kotlin-gradle-plugin classpath');
+  const version = TV_BUILD ? TV_KOTLIN : TEMPLATE_KOTLIN;
+  root = root.replace(kotlinLine, (match, indent) => `${indent}classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:${version}")`
+    + (TV_BUILD ? `${eol}${indent}classpath("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${TV_KOTLIN}") ${GRADLE_TAG}` : ''));
+  writeFileSync(rootGradleFile, root);
+}
+console.log(`[patch-gen] gradle: dependencies (verifier ${verifier.version}), signing, lint baseline, beta build, release symbols stripped, optional features check${TV_BUILD ? ', TV screens' : ''}`);

@@ -14,6 +14,12 @@ export const IS_IOS: boolean = IS_MOBILE_SHELL && __PSY_MOBILE_PLATFORM__ === 'i
 /** The Android app build. Android-only code (`features/mobileShell/android/`) runs only here. */
 export const IS_ANDROID: boolean = IS_MOBILE_SHELL && __PSY_MOBILE_PLATFORM__ === 'android';
 /**
+ * Android TV build on a TV: the native TV screens show the app, the web side runs without a
+ * page (`features/tvNative`). The activity adds the `PsysonicTvNative` interface only there,
+ * before the page loads.
+ */
+export const IS_TV_NATIVE: boolean = IS_ANDROID && typeof window !== 'undefined' && 'PsysonicTvNative' in window;
+/**
  * The Android app on Android TV / Google TV (`MainActivity.isTv`). Same APK as the phone;
  * decided once at start-up.
  */

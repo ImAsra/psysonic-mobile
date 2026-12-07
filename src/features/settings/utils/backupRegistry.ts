@@ -227,6 +227,8 @@ export const BACKUP_EXCLUSIONS: Readonly<Record<string, string>> = {
   'psysonic-hot-cache': 'cache contents on this disk',
   // Touch shell: restored on a phone without downloads, it would leave nothing to play.
   'psysonic-offline-only': 'offline switch of this device, follows its downloads',
+  // Android TV: the language picked in the TV's own settings, for that TV's screens only.
+  'psysonic_tv_language': 'language of this TV, chosen on the TV',
   'psysonic-library-index': 'mirrors the library databases',
   // A compilation being assembled for the next disc, not a setting. Its entries
   // address tracks by `${serverId}:${trackId}` and are not rewritten by the
