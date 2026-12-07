@@ -3,6 +3,7 @@ import {
   DEFAULT_PLAYER_BAR_LAYOUT_ITEMS,
   DEFAULT_PLAYER_BAR_TRACK_INFO_MODE,
   PLAYER_BAR_LAYOUT_ZONES,
+  playerBarItemVisible,
   usePlayerBarLayoutStore,
   type PlayerBarLayoutItemConfig,
 } from '@/features/playback/store/playerBarLayoutStore';
@@ -105,5 +106,29 @@ describe('playerBarLayoutStore', () => {
     it('keeps a valid stored track-info mode', () => {
       expect(rehydrate({ trackInfoMode: 'titleAlbum' }).trackInfoMode).toBe('titleAlbum');
     });
+  });
+});
+
+describe('playerBarItemVisible', () => {
+  const allOn = DEFAULT_PLAYER_BAR_LAYOUT_ITEMS.map(i => ({ ...i, visible: true }));
+
+  it('follows the layout on the desktop', () => {
+    expect(playerBarItemVisible(allOn, 'equalizer', false)).toBe(true);
+    expect(playerBarItemVisible(allOn, 'miniPlayer', false)).toBe(true);
+    const eqOff = allOn.map(i => (i.id === 'equalizer' ? { ...i, visible: false } : i));
+    expect(playerBarItemVisible(eqOff, 'equalizer', false)).toBe(false);
+  });
+
+  it('the touch shell leaves out the mini player window, the desktop equalizer and the stars', () => {
+    expect(playerBarItemVisible(allOn, 'equalizer', true)).toBe(false);
+    expect(playerBarItemVisible(allOn, 'miniPlayer', true)).toBe(false);
+    // Five stars of about 13 px are no finger target; touch rates from the track menus.
+    expect(playerBarItemVisible(allOn, 'starRating', true)).toBe(false);
+    expect(playerBarItemVisible(allOn, 'starRating', false)).toBe(true);
+    expect(playerBarItemVisible(allOn, 'playbackRate', true)).toBe(true);
+  });
+
+  it('an item the stored layout does not know yet is shown', () => {
+    expect(playerBarItemVisible([], 'playbackRate', false)).toBe(true);
   });
 });

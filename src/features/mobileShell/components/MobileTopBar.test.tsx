@@ -18,7 +18,7 @@ vi.mock('@/lib/api/subsonicScrobble', () => ({ getNowPlayingForServers: vi.fn(as
 
 import MobileTopBar from './MobileTopBar';
 
-const HOME = { id: 'home', name: 'Home', url: 'https://music.example.org', username: 'frank', password: 'p' };
+const HOME = { id: 'home', name: 'Home', url: 'https://music.example.org', username: 'user', password: 'p' };
 const ASRA = { id: 'asra', name: 'Asra', url: 'https://asra.example.net', username: 'guest', password: 'p' };
 
 function Location() {

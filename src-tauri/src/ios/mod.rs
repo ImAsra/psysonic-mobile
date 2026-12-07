@@ -10,5 +10,8 @@ pub mod orientation;
 pub mod photos;
 pub mod scene;
 pub mod screen;
+/// The iPad screenshot job's hooks; debug builds only.
+#[cfg(debug_assertions)]
+pub mod sim_screenshots;
 pub mod siri;
 pub mod widgets;

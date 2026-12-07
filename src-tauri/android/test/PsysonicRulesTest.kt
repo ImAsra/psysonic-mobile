@@ -1,5 +1,6 @@
 package dev.psysonic.player
 
+import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import dev.psysonic.player.PsysonicRules.FocusAnswer
 import dev.psysonic.player.PsysonicRules.IdleRelease
@@ -91,5 +92,44 @@ class PsysonicRulesTest {
     assertFalse(PsysonicRules.actionAllowed(null, "secret"))
     assertFalse(PsysonicRules.actionAllowed("guess", "secret"))
     assertFalse(PsysonicRules.actionAllowed("", ""))
+  }
+
+  // ── Screen orientation (phones, tablets, foldables).
+
+  private val free = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+  private val user = ActivityInfo.SCREEN_ORIENTATION_USER
+  private val portrait = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+
+  private fun orientation(smallestWidthDp: Int, landscapeAllowed: Boolean) =
+    PsysonicRules.screenOrientation(smallestWidthDp, landscapeAllowed, free, user, portrait)
+
+  @Test
+  fun aPhoneStaysUprightOutsideThePlayer() {
+    assertEquals(portrait, orientation(smallestWidthDp = 360, landscapeAllowed = false))
+  }
+
+  @Test
+  fun thePlayerLetsAPhoneTurn() {
+    assertEquals(user, orientation(smallestWidthDp = 360, landscapeAllowed = true))
+  }
+
+  @Test
+  fun aLargeScreenTurnsFreelyEverywhere() {
+    assertEquals(free, orientation(smallestWidthDp = 600, landscapeAllowed = false))
+    assertEquals(free, orientation(smallestWidthDp = 800, landscapeAllowed = true))
+  }
+
+  @Test
+  fun aFoldableFollowsTheScreenItIsOn() {
+    // Started unfolded (no lock), then folded: the phone screen is locked upright again.
+    assertEquals(free, orientation(smallestWidthDp = 707, landscapeAllowed = false))
+    assertEquals(portrait, orientation(smallestWidthDp = 360, landscapeAllowed = false))
+    // And unfolded again: the lock is lifted.
+    assertEquals(free, orientation(smallestWidthDp = 707, landscapeAllowed = false))
+  }
+
+  @Test
+  fun justBelowTheLineIsAPhone() {
+    assertEquals(portrait, orientation(smallestWidthDp = PsysonicRules.LARGE_SCREEN_DP - 1, landscapeAllowed = false))
   }
 }
