@@ -34,6 +34,17 @@ describe('tvRandomMix', () => {
     await tvRandomMix({});
     expect(mocks.fetch).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ genre: undefined }));
   });
+
+  it('a fixed size when one is asked for (the genre page mixes 50), the user size otherwise', async () => {
+    useAuthStore.setState({ randomMixSize: 100 });
+    mocks.fetch.mockResolvedValue(Array.from({ length: 80 }, (_, i) => song(`s${i}`)));
+    const mix = await tvRandomMix({ genre: 'Rock', size: 50 });
+    expect(mocks.fetch).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ targetSize: 50 }));
+    expect(mix.size).toBe(50);
+    expect(mix.songs).toHaveLength(50);
+    await tvRandomMix({ genre: 'Rock', size: 'lots' });
+    expect(mocks.fetch).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ targetSize: 100 }));
+  });
 });
 
 describe('tvRadioPlay', () => {

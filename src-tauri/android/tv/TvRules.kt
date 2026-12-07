@@ -294,6 +294,27 @@ object TvRules {
   fun railExitTarget(right: Boolean, remembered: String?): Boolean = right && remembered != null
 
   /**
+   * Whether the focus resting on a rail entry opens its page (07.12.2026): not the page
+   * already open, and not Lucky Mix, which would start playing.
+   */
+  fun dwellOpens(entry: TvPage, page: TvPage): Boolean = entry != page && entry != TvPage.Lucky
+
+  /**
+   * Whether a move leaves the rail. Up past the Search tile and Down past the player block stay
+   * in it (measured 07.12.2026: Up at the top jumped to the genre page's mix button, OK started a
+   * mix); only Right, or Left back from a page, goes across.
+   */
+  /**
+   * The tiles under the logo, left to right. The closed rail shows only the first: Search, or
+   * Settings while that page is open, so the rail always shows where one is.
+   */
+  fun railTiles(open: Boolean, page: TvPage): List<TvPage> =
+    if (!open && page == TvPage.Settings) listOf(TvPage.Settings, TvPage.Search) else listOf(TvPage.Search, TvPage.Settings)
+
+  fun railLetsGo(direction: androidx.compose.ui.focus.FocusDirection): Boolean =
+    direction != androidx.compose.ui.focus.FocusDirection.Up && direction != androidx.compose.ui.focus.FocusDirection.Down
+
+  /**
    * Back on the page level: on a page first into the rail, from the rail to the start page.
    * The player opened from a page goes back there. Null: the start page with the rail open,
    * where the activity's own Back sends the app to the background.

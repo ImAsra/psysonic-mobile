@@ -132,7 +132,7 @@ fun TvPlayOnSheet(web: TvWeb, state: TvPlayOn, onClose: () -> Unit) {
   }
 
   Box(Modifier.fillMaxSize()) {
-    Box(Modifier.fillMaxSize().background(TvColors.Crust.copy(alpha = 0.6f)))
+    Box(Modifier.fillMaxSize().background(TvColors.PanelScrim))
     Column(
       Modifier
         .align(Alignment.CenterEnd)
