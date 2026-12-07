@@ -32,9 +32,9 @@
   </picture>
 </h1>
 
-## Psysonic for iPhone, iPad and Android
+## Psysonic for iPhone, iPad, Android and Google TV
 
-**The Psysonic music player for your self-hosted library, on the phone and in the car.**
+**The Psysonic music player for your self-hosted library, on the phone, in the car and on the TV.**
 
 Built primarily for **Navidrome**, and working with other Subsonic-compatible servers.
 
@@ -54,6 +54,7 @@ The mobile apps are in **beta**.
 
 - **iOS / iPadOS:** join the [TestFlight beta](https://testflight.apple.com/join/WuYBtvWA).
 - **Android:** closed test on Google Play. Join the [Psysonic Beta group](https://groups.google.com/g/psysonic-beta), then install through the [testing page](https://play.google.com/apps/testing/dev.psysonic.player).
+- **Google TV / Android TV:** coming to the closed test on Google Play soon.
 
 ## What the apps do
 
@@ -62,9 +63,22 @@ The mobile apps are in **beta**.
 - Lock screen and media controls, playback in the background.
 - Downloads up to the **whole library** for offline listening; on mobile data, downloads wait for Wi-Fi unless you allow them.
 
+## On the TV
+
+<div align="center">
+<img src="screenshots/tv-tour.webp" alt="Psysonic on Google TV: home, menu, albums, album, artists, player and genres" width="720"/>
+</div>
+
+A native app for Google TV and Android TV, made for the remote.
+
+- Play On from the desktop or the phone, and control the TV from the [Psysonic Hub](https://github.com/Psysonic/psysonic-hub) or your phone.
+- Albums, artists, playlists, genres, internet radio and continue listening.
+- TalkBack reads everything in the app language, and the text follows the system font size.
+- Runs on 32-bit devices too, like many projectors.
+
 ## How this repository relates to Psysonic
 
-This repository follows [Psysonic](https://github.com/Psysonic/psysonic): Psysonic `main` is merged in regularly, so every desktop feature and fix reaches the phones. On top of that it carries the touch interface and the native iOS and Android code. The desktop app itself is developed and released in the [Psysonic repository](https://github.com/Psysonic/psysonic).
+This repository follows [Psysonic](https://github.com/Psysonic/psysonic): Psysonic `main` is merged in regularly, so every desktop feature and fix reaches the phones and the TV. On top of that it carries the touch interface, the TV interface and the native iOS and Android code. The desktop app itself is developed and released in the [Psysonic repository](https://github.com/Psysonic/psysonic).
 
 **Contributing:** changes that are not specific to the phones belong in [Psysonic](https://github.com/Psysonic/psysonic) and arrive here with the next merge. How the mobile code is organised, and what is deliberately different from the desktop, is described in [`MOBILE.md`](../MOBILE.md).
 
