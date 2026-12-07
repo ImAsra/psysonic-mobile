@@ -9,8 +9,8 @@ import org.junit.Test
 
 /**
  * From the rail to the right the focus returns to the card it came from (5.4, measured
- * 05.12.2026 on the projector: it landed on the first card at the top). A restorer on the
- * page area did not help (measured with build 1057031): it only remembers its direct child,
+ * on the projector: it landed on the first card at the top). A restorer on the
+ * page area did not help (measured): it only remembers its direct child,
  * the whole list. The page now remembers the last focused card by key, and the rail's exit to
  * the right goes there. Compose focus needs a running UI, which these JVM tests do not have,
  * so the wiring is checked in the source; the behaviour itself on the projector.
@@ -39,7 +39,7 @@ class TvRailReturnTest {
   }
 
   @Test fun fromThePlayerTheRailOpensOnItsOpenPlayerButton() {
-    // Measured 07.12.2026 on the projector: the "open player" button only existed in the open
+    // Measured on the projector: the "open player" button only existed in the open
     // rail, so the focus first took Genres, and TalkBack pulled it back there from the button.
     // The closed rail now holds the same block, showing only that button.
     assertTrue(home.contains("collapsed = !open,"))

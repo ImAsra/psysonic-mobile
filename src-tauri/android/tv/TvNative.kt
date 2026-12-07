@@ -120,7 +120,7 @@ private fun TvApp(activity: ComponentActivity, web: TvWeb) {
     }
   }
 
-  // The outermost Back (draft 05.12.2026): with music playing a question, keep listening in
+  // The outermost Back: with music playing a question, keep listening in
   // the background or quit; with nothing playing the app quits.
   BackHandler {
     if (TvPlayer.state.value.playing || TvRadio.current.value != null) askQuit = true else quit()

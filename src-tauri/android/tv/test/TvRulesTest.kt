@@ -194,7 +194,7 @@ class TvRulesTest {
   @Test
   fun playWhileASongLoadsLetsItStart() {
     // A fresh hub handover starts the first song and then says Play: it held the song
-    // (desktop card Play on the TV left the album paused, 06.12.2026).
+    // (desktop card Play on the TV left the album paused).
     assertEquals(null, TvRules.play(playing = false, needsStart = false, starting = true))
   }
 

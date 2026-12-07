@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-// ── Stage 2 (Frank's drafts, 03.12.2026): albums, album (variant 2A), artists, artist page.
+// ── Stage 2: albums, album (variant 2A), artists, artist page.
 // Catalog A–Z and artists come from the local index through the web side (`TvWeb`); the
 // server's own rankings (newest, recent, random), top and similar songs straight from it.
 
@@ -115,7 +115,7 @@ val TvAlphabet = listOf(TV_ALL, "#") + ('A'..'Z').map { it.toString() } + TV_OTH
 private const val DEFAULT_IGNORED_ARTICLES = "The El La Los Las Le Les Os As O A"
 
 /**
- * Sort key for merging A–Z lists of several servers, in Navidrome's order (measured 04.12.2026):
+ * Sort key for merging A–Z lists of several servers, in Navidrome's order (measured):
  * names starting with a sign first, then digits, then letters; leading articles and accents
  * ignored.
  */
@@ -194,8 +194,8 @@ suspend fun tvAzPage(
 }
 
 /**
- * How many A–Z pages are asked for at once. Measured 07.12.2026 on the beamer against Navidrome,
- * 12,491 albums: 7.0 s one page at a time, 3.7 s two and 2.2 s four at a time.
+ * How many A–Z pages are asked for at once. Measured on a 32-bit projector against Navidrome
+ * with a large library: 7.0 s one page at a time, 3.7 s two and 2.2 s four at a time.
  */
 const val TV_AZ_SIDE = 4
 
@@ -828,7 +828,7 @@ fun TvAlbumPage(
   }
   LaunchedEffect(album != null) { if (album != null) focusWhenReady(playFocus) }
 
-  // Fixed paths between the two halves (Frank, 03.12.2026): Right from the buttons enters the
+  // Fixed paths between the two halves: Right from the buttons enters the
   // list on track 1 (or the playing one; later the last one chosen), never on the track that
   // happens to sit beside the button. Left and Back from any track go to Play, not the rail.
   val listFocus = remember { FocusRequester() }
@@ -850,9 +850,9 @@ fun TvAlbumPage(
         TvLabel(line, fontSize = 12.sp, color = TvColors.Subtext, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       Spacer(Modifier.height(6.dp))
-      // The album's own buttons stay the same whatever plays (Frank, 06.12.2026, draft B); what
+      // The album's own buttons stay the same whatever plays (draft B); what
       // plays is controlled in the "Jetzt läuft" bar below them.
-      // One row of icons (Frank, 06.12.2026): Play is the mauve one, the artist sits next to the
+      // One row of icons: Play is the mauve one, the artist sits next to the
       // heart. No words, so the row fits in every language; TalkBack reads each button's name.
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TvRoundButton(TvText.play, TvIconPaths.Play, Modifier.focusRequester(playFocus), filledIcon = true, accent = true) { TvPlayer.playQueue(server, songs.toList(), source = TvPlayer.Source("album", a.id, a.name)) }
@@ -1074,7 +1074,7 @@ fun TvTrackRow(
 }
 
 /**
- * The lines under an album's title (Frank, 06.12.2026: "41 / min" was split over two lines):
+ * The lines under an album's title:
  * the artist on its own line, then year, tracks and length. No part is ever split, a long
  * artist name is cut at the end of its line instead.
  */

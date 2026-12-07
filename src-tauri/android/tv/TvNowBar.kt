@@ -30,7 +30,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 
 /**
- * The album page's "Jetzt läuft" bar (Frank, 06.12.2026, draft B): the music is controlled on
+ * The album page's "Jetzt läuft" bar (draft B): the music is controlled on
  * the album page itself, the full-screen player is only for looking at.
  */
 sealed interface TvNowBar {
@@ -94,13 +94,13 @@ fun tvNowLine(bar: TvNowBar, playingOn: (String) -> String): String = when (bar)
 /**
  * The bar itself. [right]: where Right goes from its last button (the album's track list; null:
  * the next control on the right). [onAction] runs the action here or sends it to the playing
- * device; [onOpenPlayer] only while this TV plays. The rail's block (07.12.2026) sits on
+ * device; [onOpenPlayer] only while this TV plays. The rail's block sits on
  * [background] and keeps its buttons closer ([gap]) to fit the open rail.
  *
  * [collapsed]: the closed rail shows only the "open player" button, as a tile. It is the same
  * button once the rail opens, so the focus coming in from the player lands on it at once: any
  * stop on the way is taken up by TalkBack, which then pulls the focus back there (measured
- * 07.12.2026 on the projector, builds 1057085 and 1057086).
+ * on the projector).
  */
 @Composable
 fun TvNowBarView(

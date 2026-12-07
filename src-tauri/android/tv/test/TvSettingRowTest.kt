@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Large text (4.9, measured 05.12.2026 on the projector at font size 2.0 with build 1057033):
+ * Large text (4.9, measured on the projector at font size 2.0):
  * a setting's value pill took the whole row, the title vanished ("Device name") or broke into
  * "Conn / ecte…". The pill now gets at most the title's share. Compose layout needs a running
  * UI, which these JVM tests do not have, so this checks the source; the look on the projector.

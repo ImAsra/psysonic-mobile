@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Settings › Hub › "What is the hub?" (Frank, 05.12.2026, draft C): a panel that explains the
+ * Settings › Hub › "What is the hub?" (draft C): a panel that explains the
  * hub and shows where to get it, as an address and as a QR code for the phone. The hub lives
  * in the Psysonic organisation now.
  */

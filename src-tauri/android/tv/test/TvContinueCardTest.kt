@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The continue card's kind icon (Frank, 05.12.2026, screenshot on the projector): top right
+ * The continue card's kind icon (seen on the projector): top right
  * the title ran into it. It sits at the bottom right, in the "x of y" line, and the title has
  * the full width. Compose layout needs a running UI, which these JVM tests do not have, so
  * this checks the source; the look is checked on the projector at font size 1.0 and 2.0.

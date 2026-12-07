@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Panels over a dimmed page hold the remote's focus (5.1, measured 05.12.2026 on the
+ * Panels over a dimmed page hold the remote's focus (5.1, measured on the
  * projector: LEFT in the source panel went into the rail behind the dim). Each panel's
  * focus group carries tvModalPanel(), which cancels any move out of it. Compose focus needs
  * a running UI, which these JVM tests do not have, so this checks the panels' sources;

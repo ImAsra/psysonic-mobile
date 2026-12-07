@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * Back on the page level (5.8, measured 05.12.2026 on the projector: Back in Albums jumped
+ * Back on the page level (5.8, measured on the projector: Back in Albums jumped
  * straight to the start page). Back first moves the focus into the rail; a second Back, in
  * the rail, goes to the start page; on the start page it leaves the app to the background.
  */

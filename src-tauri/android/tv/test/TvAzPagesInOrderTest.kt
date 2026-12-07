@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The whole A–Z list, four pages at a time (measured 07.12.2026: 2.2 s instead of 7.0 s): the grid
+ * The whole A–Z list, four pages at a time (measured: 2.2 s instead of 7.0 s): the grid
  * still fills in the list's order.
  */
 class TvAzPagesInOrderTest {

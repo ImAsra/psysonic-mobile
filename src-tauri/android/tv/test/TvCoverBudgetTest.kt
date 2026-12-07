@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Cover memory (tv-speicher, measured 05.12.2026 on the projector): a fixed 48 MiB cache of
+ * Cover memory (measured on the projector): a fixed 48 MiB cache of
  * covers decoded at 300 px for a 232 px cell. The cache follows the app's memory class, and a
  * cover is asked for at the size it is shown, in 40 px steps so neighbouring sizes share it.
  */

@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Seek steps (5.7, measured 05.12.2026 on the projector): three fast "forward" presses moved
+ * Seek steps (5.7, measured on the projector): three fast "forward" presses moved
  * 10 s, because each one counted from the position the engine had not updated yet.
  */
 class TvSeekAimTest {

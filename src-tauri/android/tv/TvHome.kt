@@ -123,7 +123,7 @@ private val RailClosed = 56.dp
 internal val RailOpen = 210.dp
 
 /**
- * The rail's measures (draft of 07.12.2026): logo, the Search and Settings tiles, the
+ * The rail's measures (as drafted): logo, the Search and Settings tiles, the
  * entries and the now-playing block fit on a 540 dp screen without scrolling (TvRailTest).
  */
 object TvRail {
@@ -152,7 +152,7 @@ object TvRail {
 /** Signed in: the rail on the left, the chosen page beside it. */
 @Composable
 fun TvHome(web: TvWeb, server: TvServer) {
-  // While music plays the screen stays on, whatever page is in front (Frank 04.12.2026);
+  // While music plays the screen stays on, whatever page is in front;
   // a station counts as music too.
   val hostView = LocalView.current
   LaunchedEffect(hostView) {
@@ -507,7 +507,7 @@ private fun TvRail(
   val width by animateDpAsState(if (open) textWidth(RailOpen, 150.dp) else RailClosed, label = "rail")
   val currentPage by rememberUpdatedState(page)
   val dwell by rememberUpdatedState(onDwell)
-  // The focus resting on an entry opens its page (07.12.2026); moving on before that
+  // The focus resting on an entry opens its page; moving on before that
   // cancels it, so scrolling through the rail loads nothing. Only a move inside the rail counts:
   // the entry the focus lands on when coming in from the page never opens anything by itself.
   var resting by remember { mutableStateOf<TvPage?>(null) }
@@ -602,8 +602,8 @@ private fun TvRail(
             scale = TvFocus.scale(),
           ) {
             Row(
-              // The row carries the height, so icon and label sit in the middle of the pill (Frank,
-              // 06.12.2026: the text sat at the top).
+              // The row carries the height, so icon and label sit in the middle of the pill,
+              // not at its top.
               Modifier.fillMaxWidth().silent().heightIn(min = TvRail.itemHeight).padding(horizontal = 8.dp, vertical = 3.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -659,7 +659,7 @@ private fun TvRailTile(target: TvPage, active: Boolean, modifier: Modifier, onCl
 
 /**
  * The start page's rows, scroll positions and last opened card, kept while an album is open:
- * Back lands on the card it came from, and "Random" does not roll again (Frank, 03.12.2026).
+ * Back lands on the card it came from, and "Random" does not roll again.
  */
 /** A "continue listening" point from the web side's store (`resumePoints`). */
 data class TvResumePoint(
@@ -688,7 +688,7 @@ class TvStartMemory {
 
 // ── Start, version B: "Continue listening" as a row of wide cards, then rows of albums.
 // "Continue listening" plays at once; an album in the rows below opens its page, so browsing
-// never interrupts what is playing (Frank, 03.12.2026).
+// never interrupts what is playing.
 @Composable
 private fun TvStart(
   server: TvServer,
@@ -801,9 +801,9 @@ private fun TvStart(
             TvContinueCard(
               server = server.forSong(current),
               coverArt = current.coverArt,
-              // Like the continue cards (Frank, 05.12.2026): the list, its kind and how far in.
+              // Like the continue cards: the list, its kind and how far in.
               title = nowSource?.name?.ifEmpty { null } ?: current.album.ifEmpty { current.title },
-              // The card of what plays says so (Frank, 05.12.2026); the icon tells album or playlist.
+              // The card of what plays says so; the icon tells album or playlist.
               subtitle = if (player.playing) TvText.cardPlaying else TvText.cardPaused,
               kindIcon = if (nowSource?.kind == "album") TvIconPaths.Albums else TvIconPaths.Playlists,
               share = run {
@@ -854,8 +854,8 @@ private fun TvStart(
 /**
  * A start page row that only ever scrolls by whole cards, at its end too (the end padding is
  * sized for that), so the rows' cards always stand in one grid above each other and Up/Down
- * meets the card straight above or below (Frank, 03.12.2026: rows scrolled to their end stood
- * offset to the others and the focus jumped sideways).
+ * meets the card straight above or below (rows scrolled to their end would otherwise
+ * stand offset to the others, and the focus would jump sideways).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -950,7 +950,7 @@ private fun TvContinueCard(
             Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).height(4.dp).background(if (focusedLook) TvColors.MauveDeep else TvColors.Mauve))
           }
         }
-        // Album or playlist at a glance (Frank, 05.12.2026), the rail's own icons: at the end of
+        // Album or playlist at a glance, the rail's own icons: at the end of
         // the last line, where the title cannot run into it.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           TvLabel(line, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (focusedLook) TvColors.Surface1 else TvColors.Subtext, modifier = Modifier.weight(1f))
@@ -977,7 +977,7 @@ private fun TvAlbumRow(
       albums == null -> TvEmpty(TvText.loading)
       albums.isEmpty() -> TvEmpty(TvText.nothingYet)
       else -> {
-        // Up and Down keep the column (Frank's choice A, 03.12.2026): no restorer, the focus
+        // Up and Down keep the column (choice A): no restorer, the focus
         // takes the card straight above or below, and the rows stay where they are.
         TvSnapRow(memory.rows.getOrPut(rowId) { LazyListState() }, count = albums.size, itemWidth = 124.dp) {
           itemsIndexed(albums, key = { _, a -> a.id }) { index, album ->
@@ -1011,7 +1011,7 @@ fun TvAlbumCard(server: TvServer, album: TvAlbum, modifier: Modifier, subtitle: 
 }
 
 // ── Placeholders until their stage: the player (stage "Player") and the other pages.
-// Now playing only (Frank's draft C, 03.12.2026): the cover stands at a slant in space, like a
+// Now playing only (draft C): the cover stands at a slant in space, like a
 // sleeve leaned against a shelf. A new album: the old sleeve swings away, the new one (already
 // loaded) swings in. A new track of the same album: a short nod. Never in the grids.
 private const val TILT_Y = 16f

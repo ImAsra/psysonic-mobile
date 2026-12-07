@@ -47,7 +47,7 @@ import androidx.tv.material3.Surface
 import kotlinx.coroutines.launch
 
 /**
- * Settings › Personalisierung › Seitenleiste (07.12.2026, as on Google TV itself): OK
+ * Settings › Personalisierung › Seitenleiste (as on Google TV itself): OK
  * switches an entry on or off; a long OK picks it up, Up and Down move it, OK puts it down.
  */
 @Composable

@@ -87,7 +87,7 @@ export async function tvLuckyMixStart(args: Args): Promise<TvLuckyStart> {
     audiomuseByServer: auth.audiomuseNavidromeByServer,
   });
   // The TV never loads the server's music folders (desktop does at start, measured on the
-  // projector 04.12.2026: no candidates): then the mix uses the whole library ('' = no scope).
+  // projector: no candidates): then the mix uses the whole library ('' = no scope).
   const target = candidates.length > 0 ? await pickLuckyMixTarget(candidates) : { serverId, libraryId: '' };
   // The pick on another server: it becomes the active one first (desktop does the same).
   if (target.serverId !== useAuthStore.getState().activeServerId) {

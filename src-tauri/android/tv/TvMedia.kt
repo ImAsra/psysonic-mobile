@@ -15,8 +15,8 @@ import java.io.File
 /**
  * Android TV build only: tells the system what the native TV screens play, through the
  * phone's own `PsysonicMedia` session. With a playing session the system keeps the app alive
- * (foreground service, wake lock, audio focus) instead of letting the beamer fall asleep and
- * cut the music (Frank, 03.12.2026), and the session's buttons come back to `TvPlayer`.
+ * (foreground service, wake lock, audio focus) instead of letting the TV fall asleep and
+ * cut the music, and the session's buttons come back to `TvPlayer`.
  */
 object TvMedia {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)

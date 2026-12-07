@@ -22,7 +22,7 @@ import com.google.zxing.qrcode.encoder.Encoder
 
 /**
  * A QR code as rows of dark (true) and light modules, without the quiet zone. Level H (30 %
- * correction) so the Psysonic P can cover its middle (Frank, 05.12.2026).
+ * correction) so the Psysonic P can cover its middle.
  */
 object TvQr {
   fun matrix(text: String): List<BooleanArray> {

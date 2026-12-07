@@ -5,7 +5,7 @@ import androidx.compose.ui.focus.FocusRequester
 
 /**
  * How a page was opened. A page opened by OK takes the focus to its first control; a page the
- * rail opened because the focus rested on its entry (07.12.2026, as on Google TV) only
+ * rail opened because the focus rested on its entry (as on Google TV) only
  * shows itself: the focus stays in the rail, and the control the page wanted is kept for when
  * the user steps in.
  */
@@ -31,7 +31,7 @@ const val TV_RAIL_DWELL_MS = 1000L
 /**
  * Which focused rail entry may open its page by resting: only one reached by a move inside the
  * rail. The entry the focus lands on when it comes in from a page opens nothing (measured
- * 07.12.2026: from the player, the rail took the focus back to Genres and opened it 1 s later).
+ * on the projector: from the player, the rail took the focus back to Genres and opened it 1 s later).
  */
 class TvRailDwell {
   private var inside = false

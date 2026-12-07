@@ -200,8 +200,8 @@ async function artists(args: Args) {
 
 /**
  * An artist with their albums: the server first, the local index only when it does not
- * answer (`resolveArtist`). On the beamer the index took 1–12 s per artist, the server
- * 0.04–0.17 s (measured 04.12.2026).
+ * answer (`resolveArtist`). On a 32-bit projector the index took 1–12 s per artist, the server
+ * 0.04–0.17 s (measured).
  */
 async function artist(args: Args) {
   const loaded = await resolveArtist(serverOf(args), String(args.artistId ?? ''));
@@ -245,7 +245,7 @@ function toTvLists(r: { artists?: SubsonicArtist[]; albums?: SubsonicAlbum[]; so
 }
 
 /**
- * Search as you type. On the TV the server first: measured on the projector (03.12.2026) it
+ * Search as you type. On the TV the server first: measured on the projector it
  * answers in about 0.3 s, the local index search there takes 8 to 23 s on its weak CPU. The
  * index only steps in when the server cannot answer (offline).
  */

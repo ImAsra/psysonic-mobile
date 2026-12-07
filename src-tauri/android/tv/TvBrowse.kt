@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-// ── Stage 4 (Frank's picks, 03.12.2026): search A, favorites B (tabs), playlists B (list and
+// ── Stage 4: search A, favorites B (tabs), playlists B (list and
 // songs side by side). Search and favorites come from the local index through the web side,
 // the server answers when the index has nothing; playlists come from the server.
 
@@ -438,7 +438,7 @@ fun TvPlaylistsPage(web: TvWeb, server: TvServer, player: TvPlayer.State, memory
             TvLabel("${TvText.tracks(chosen.songCount)} · ${TvText.minutes(chosen.duration)}", fontSize = 12.sp, color = TvColors.Subtext)
           }
           val ready = songsFor == chosen.id && songs.isNotEmpty()
-          // Playing the whole list opens the player (Frank, 04.12.2026).
+          // Playing the whole list opens the player.
           TvPill(TvText.play, TvIconPaths.Play, Modifier.focusRequester(playFocus).focusProperties { left = entryFocus }, filledIcon = true) {
             if (ready) {
               TvPlayer.playQueue(server, songs.toList(), source = TvPlayer.Source("playlist", chosen.id, chosen.name))

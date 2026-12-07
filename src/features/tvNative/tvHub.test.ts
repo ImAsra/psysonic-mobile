@@ -29,8 +29,8 @@ describe('tvHub', () => {
 
   it('starts, polls pending, then saves the token on approval without handing it back', async () => {
     fetchMock.mockResolvedValueOnce(answer(200, { code: '482913', secret: 'a'.repeat(64), expiresIn: 300, interval: 2 }));
-    const started = await tvHubStart({ address: '192.168.1.5:5533', name: 'Psysonic TV · Beamer' });
-    expect(started).toEqual({ code: '482 913', expiresIn: 300, interval: 2, host: '192.168.1.5:5533', name: 'Psysonic TV · Beamer' });
+    const started = await tvHubStart({ address: '192.168.1.5:5533', name: 'Psysonic TV · Device' });
+    expect(started).toEqual({ code: '482 913', expiresIn: 300, interval: 2, host: '192.168.1.5:5533', name: 'Psysonic TV · Device' });
     expect(fetchMock).toHaveBeenCalledWith('http://192.168.1.5:5533/quick-connect/start', expect.objectContaining({ method: 'POST' }));
 
     fetchMock.mockResolvedValueOnce(answer(200, { status: 'pending' }));
@@ -41,7 +41,7 @@ describe('tvHub', () => {
     expect(done).toEqual({ status: 'approved' });
     expect(JSON.stringify(done)).not.toContain('device-token');
     const s = useHubStore.getState();
-    expect(s).toMatchObject({ enabled: true, url: '192.168.1.5:5533', token: 'device-token', deviceName: 'Psysonic TV · Beamer' });
+    expect(s).toMatchObject({ enabled: true, url: '192.168.1.5:5533', token: 'device-token', deviceName: 'Psysonic TV · Device' });
     expect(JSON.stringify(tvHubState())).not.toContain('device-token');
     expect(tvHubState()).toMatchObject({ signedIn: true, host: '192.168.1.5:5533' });
   });

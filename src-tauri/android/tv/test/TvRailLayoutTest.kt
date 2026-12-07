@@ -10,7 +10,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The rail (07.12.2026): hide and order the entries, pages open when the focus rests. */
+/** The rail: hide and order the entries, pages open when the focus rests. */
 class TvRailLayoutTest {
 
   @Test

@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  * TalkBack reads a plain `contentDescription` or `stateDescription` in the system's voice, so
- * a German app on an English TV was read with an English voice (06.12.2026, measured on the
+ * a German app on an English TV was read with an English voice (measured on the
  * projector: every synthesis request came as the system's locale). App texts go through
  * `speaks` / `spokenLabel` / `TvLabel`, which carry the app's language. Compose semantics
  * need a running UI, so this checks the source for plain descriptions that slipped back in.
@@ -30,7 +30,7 @@ class TvSpeechSourceTest {
   @Test
   fun textFieldsTellTheWrapperTheirLabel() {
     // Compose gives a text field's `contentDescription` to a separate node TalkBack never visits
-    // (measured on the projector, 06.12.2026), so each field hands its label to TvFieldSpeech.
+    // (measured on the projector), so each field hands its label to TvFieldSpeech.
     val fields = lines(Regex("""\.fieldLabel\(""")).map { it.substringBefore(':') }
       .filter { it != "TvFieldSpeech.kt" } // where it is defined
     assertEquals(listOf("TvBrowse.kt", "TvLogin.kt"), fields.sorted())
