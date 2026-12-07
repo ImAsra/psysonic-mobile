@@ -1,3 +1,4 @@
+import { addToCastQueue } from './castTrackSelection';
 import { orbitAllowsTrackServer, orbitBulkGuard, orbitGuestTakesQueueAdd, orbitSnapshot } from '@/store/orbitRuntime';
 import { useAuthStore } from '@/store/authStore';
 import { prefetchLoudnessForEnqueuedTracks } from '@/features/playback/store/loudnessPrefetch';
@@ -180,6 +181,7 @@ export function createQueueMutationActions(set: SetState, get: GetState): Pick<
         return;
       }
       if (orbitGuestTakesQueueAdd(tracks)) return;
+      if (addToCastQueue(tracks, 'end')) return;
       const stateBeforeEnqueue = get();
       const shouldMountFirstTrack = stateBeforeEnqueue.queueItems.length === 0
         && !stateBeforeEnqueue.currentTrack
@@ -321,6 +323,7 @@ export function createQueueMutationActions(set: SetState, get: GetState): Pick<
         tracks = allowed;
       }
       if (tracks.length === 0) return;
+      if (addToCastQueue(tracks, 'next')) return;
       ensureQueueServerPinned(tracks);
       const state = get();
       const tagged = tracks.map(t => ({ ...t, playNextAdded: true as const }));

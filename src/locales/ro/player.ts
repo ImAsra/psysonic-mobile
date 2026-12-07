@@ -101,6 +101,8 @@ export const player = {
   hubPlayOn: 'Redă pe',
   hubPlayingOn: 'Se redă pe {{name}}',
   hubDifferentServer: 'Folosește un alt server muzical sau cont',
+  hubCastingFrom: 'Transmis de pe {{name}}',
+  hubVolumeOnDevice: 'Reglează volumul pe dispozitiv',
   hubTransferServerMismatch: 'Acest dispozitiv folosește un alt server muzical sau cont, așa că redarea nu poate fi transferată pe el.',
   hubTransferTimeout: 'Dispozitivul care reda nu a răspuns la timp. Transferul a fost anulat.',
   hubTransferQueueSaveFailed: 'Dispozitivul care reda nu a putut salva coada. Transferul a fost anulat.',
@@ -117,4 +119,5 @@ export const player = {
   hubJoinHint: 'Oprește aici și controlează {{name}}',
   hubPlayHere: 'Redă aici',
   hubPlayHereHint: '{{name}} intră pe pauză',
+  outputFailed: 'Ieșirea audio cade în continuare. Redarea a fost pusă pe pauză; apasă Redare pentru a încerca din nou.',
 };

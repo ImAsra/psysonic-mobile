@@ -101,6 +101,8 @@ export const player = {
   hubPlayOn: 'Lire sur',
   hubPlayingOn: 'Lecture sur {{name}}',
   hubDifferentServer: 'Utilise un serveur de musique ou un compte différent',
+  hubCastingFrom: 'Diffusé depuis {{name}}',
+  hubVolumeOnDevice: 'Réglez le volume sur l’appareil',
   hubTransferServerMismatch: 'Cet appareil utilise un serveur de musique ou un compte différent. Le transfert de la lecture est donc impossible.',
   hubTransferTimeout: "L'appareil en cours de lecture n'a pas répondu à temps. Le transfert a été annulé.",
   hubTransferQueueSaveFailed: "L'appareil en cours de lecture n'a pas pu enregistrer sa file d'attente. Le transfert a été annulé.",
@@ -117,4 +119,5 @@ export const player = {
   hubJoinHint: 'Arrêter ici et contrôler {{name}}',
   hubPlayHere: 'Lire ici',
   hubPlayHereHint: '{{name}} se met en pause',
+  outputFailed: 'La sortie audio échoue sans cesse. Lecture en pause ; appuyez sur Lecture pour réessayer.',
 };

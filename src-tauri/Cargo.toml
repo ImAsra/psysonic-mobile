@@ -107,6 +107,7 @@ objc2-avf-audio = { version = "0.3", default-features = false, features = ["std"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSDictionary", "NSError", "NSNotification", "NSOperation", "NSString", "NSURL", "NSValue"] }
 block2 = "0.6"
+objc2-photos = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "PHPhotoLibrary", "PHAssetCreationRequest", "PHAssetChangeRequest", "PHChangeRequest", "PhotosTypes"] }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 # Scanning the hub's QR code (src/features/hub/scanHubQr.ts).
@@ -149,3 +150,12 @@ tauri-winrt-notification = "0.8"
 symphonia-format-isomp4 = { path = "patches/symphonia-format-isomp4" }
 # Registry 0.8.3 plus the optional MPRIS DesktopEntry property; keep both Linux backends aligned.
 souvlaki = { path = "patches/souvlaki" }
+
+# Release builds for the phone stores (and the lab's own desktop builds). One codegen unit
+# lets LLVM optimise the whole crate together: the Android library drops from 68.6 to
+# 59.5 MB (AAB 94.4 -> 89.3 MB, measured 06.12.2026). LTO on top of it changed nothing
+# measurable, so it stays off. Symbols are not stripped here: Android's Gradle build
+# strips the library and puts its symbol table into the AAB for Play's crash reports, and
+# the iOS `symbols` workflow mode still needs them.
+[profile.release]
+codegen-units = 1

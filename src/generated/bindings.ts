@@ -5,6 +5,8 @@ import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	greet: (name: string) => __TAURI_INVOKE<string>("greet", { name }),
+	/**  Adds the PNG at `path` to the photo library (iOS only). */
+	saveImageToPhotos: (path: string) => typedError<null, string>(__TAURI_INVOKE("save_image_to_photos", { path })),
 	/**  Min/max album years from the local track catalog (for Albums browse filter spinners). */
 	libraryGetCatalogYearBounds: (serverId: string) => typedError<CatalogYearBoundsDto, string>(__TAURI_INVOKE("library_get_catalog_year_bounds", { serverId })),
 	/**  Distinct album counts per track genre — same grouping as genre album browse. */
@@ -146,6 +148,11 @@ export const commands = {
 	audioStop: () => __TAURI_INVOKE<void>("audio_stop"),
 	audioSeek: (seconds: number | null) => typedError<null, string>(__TAURI_INVOKE("audio_seek", { seconds })),
 	audioSetVolume: (volume: number | null) => __TAURI_INVOKE<void>("audio_set_volume", { volume }),
+	/**
+	 *  Attenuates the output while another app speaks over the music (`gain` 1.0 = off), e.g.
+	 *  0.25 for a navigation prompt. The user's volume stays as it is.
+	 */
+	audioSetDuck: (gain: number | null) => __TAURI_INVOKE<void>("audio_set_duck", { gain }),
 	audioUpdateReplayGain: (volume: number | null, replayGainDb: number | null, replayGainPeak: number | null, loudnessGainDb: number | null, preGainDb: number | null, fallbackDb: number | null) => __TAURI_INVOKE<void>("audio_update_replay_gain", { volume, replayGainDb, replayGainPeak, loudnessGainDb, preGainDb, fallbackDb }),
 	audioSetEq: (gains: [(number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null), (number | null)], enabled: boolean, preGain: number | null) => __TAURI_INVOKE<void>("audio_set_eq", { gains, enabled, preGain }),
 	audioSetPlaybackRate: (enabled: boolean, strategy: string, speed: number | null, pitchSemitones: number | null) => __TAURI_INVOKE<void>("audio_set_playback_rate", { enabled, strategy, speed, pitchSemitones }),
@@ -474,6 +481,10 @@ export const commands = {
 	coverCacheEnsure: (args: CoverCacheEnsureArgs) => typedError<CoverCacheEnsureResult, string>(__TAURI_INVOKE("cover_cache_ensure", { args })),
 	coverCacheEnsureBatch: (items: CoverCacheEnsureArgs[]) => typedError<null, string>(__TAURI_INVOKE("cover_cache_ensure_batch", { items })),
 	coverCacheStats: () => typedError<CoverCacheStatsDto, string>(__TAURI_INVOKE("cover_cache_stats")),
+	/**
+	 *  Measures the cover cache and, past its budget, removes the covers written longest ago
+	 *  down to the resume watermark. Returns how many cover dirs went.
+	 */
 	coverCacheEvictTick: () => typedError<number, string>(__TAURI_INVOKE("cover_cache_evict_tick")),
 	coverCacheConfigure: (maxMb: number, highWatermarkPct: number, resumeWatermarkPct: number) => typedError<null, string>(__TAURI_INVOKE("cover_cache_configure", { maxMb, highWatermarkPct, resumeWatermarkPct })),
 	coverCacheClear: () => typedError<null, string>(__TAURI_INVOKE("cover_cache_clear")),

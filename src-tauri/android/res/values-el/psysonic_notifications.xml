@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="notif_previous">Προηγούμενο</string>
+  <string name="notif_play">Αναπαραγωγή</string>
+  <string name="notif_pause">Παύση</string>
+  <string name="notif_next">Επόμενο</string>
+  <string name="channel_playback">Αναπαραγωγή</string>
+  <string name="channel_downloads">Λήψεις</string>
+</resources>

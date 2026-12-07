@@ -8,6 +8,7 @@ mod canonical_migration;
 pub mod cli;
 mod cover_cache;
 pub(crate) mod desktop_palette;
+mod gallery;
 #[cfg(target_os = "ios")]
 mod ios;
 mod lib_commands;
@@ -15,6 +16,7 @@ pub(crate) mod library_analysis_backfill;
 mod library_identity_maintenance;
 #[cfg(target_os = "linux")]
 mod linux_desktop_entry;
+mod navigation_guard;
 mod startup;
 pub mod theme_animation;
 pub(crate) mod theme_import;
@@ -114,6 +116,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .dangerously_cast_bigints_to_number()
         .commands(tauri_specta::collect_commands![
             crate::lib_commands::app_api::core::greet,
+            crate::gallery::save_image_to_photos,
             psysonic_library::browse_support::library_get_catalog_year_bounds,
             psysonic_library::browse_support::library_get_genre_album_counts,
             psysonic_library::browse_support::library_get_mood_album_counts,
@@ -194,6 +197,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             audio::transport_commands::audio_stop,
             audio::transport_commands::audio_seek,
             audio::mix_commands::audio_set_volume,
+            audio::mix_commands::audio_set_duck,
             audio::mix_commands::audio_update_replay_gain,
             audio::mix_commands::audio_set_eq,
             audio::mix_commands::audio_set_playback_rate,
@@ -461,9 +465,16 @@ pub fn run() {
     #[cfg(all(debug_assertions, desktop))]
     export_specta_bindings();
 
-    // Before the audio engine opens its output, so playback survives the lock screen.
+    // The category before the audio engine opens its output, so playback survives the lock
+    // screen; the session itself activates with the output (`output_opening`).
     #[cfg(target_os = "ios")]
-    ios::audio_session::activate_playback();
+    {
+        ios::audio_session::prepare_playback();
+        crate::audio::set_output_hooks(
+            ios::audio_session::output_opening,
+            ios::audio_session::output_released,
+        );
+    }
     #[cfg(target_os = "android")]
     android::context::init();
 
@@ -513,6 +524,7 @@ pub fn run() {
     );
 
     let builder = builder.plugin(tauri_plugin_shell::init());
+    let builder = builder.plugin(navigation_guard::init());
 
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
@@ -548,6 +560,8 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            crate::lib_commands::app_api::core::restore_wire_user_agent(app.handle());
+
             #[cfg(debug_assertions)]
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title("Psysonic (Dev)");
@@ -633,6 +647,7 @@ pub fn run() {
         .on_window_event(startup::window_events::handle)
         .invoke_handler(tauri::generate_handler![
             greet,
+            gallery::save_image_to_photos,
             theme_import::import_theme_zip,
             desktop_palette::read_desktop_palette,
             backup_export_library_db,
@@ -709,6 +724,7 @@ pub fn run() {
             audio::transport_commands::audio_stop,
             audio::transport_commands::audio_seek,
             audio::mix_commands::audio_set_volume,
+            audio::mix_commands::audio_set_duck,
             audio::mix_commands::audio_update_replay_gain,
             audio::mix_commands::audio_set_eq,
             audio::mix_commands::audio_set_playback_rate,
@@ -1019,7 +1035,35 @@ pub fn run() {
         ios::scene::install();
         ios::siri::install();
     }
-    app.run(|_, _| {});
+    app.run(|app_handle, event| {
+        #[cfg(target_os = "ios")]
+        if let tauri::RunEvent::SceneRequested { .. } = event {
+            restore_main_window(app_handle);
+        }
+        #[cfg(not(target_os = "ios"))]
+        let _ = (app_handle, event);
+    });
+}
+
+/// iOS asks for a window scene the app has no waiting window for. That happens when
+/// it discarded the phone scene in the background (audio or CarPlay kept the process
+/// alive, the web layer went with the scene) and the user opens the app again: without
+/// a new window the scene stays empty until the app is force-quit. A second window on
+/// the iPad is not offered: one web layer drives the one audio engine, so that scene
+/// stays empty as before.
+#[cfg(target_os = "ios")]
+fn restore_main_window(app: &tauri::AppHandle) {
+    if app.get_webview_window("main").is_some() {
+        return;
+    }
+    let Some(config) = app.config().app.windows.first().cloned() else {
+        return;
+    };
+    match tauri::WebviewWindowBuilder::from_config(app, &config).and_then(|builder| builder.build())
+    {
+        Ok(_) => crate::app_eprintln!("[ios] main window restored for a new scene"),
+        Err(error) => crate::app_eprintln!("[ios] main window could not be restored: {error}"),
+    }
 }
 
 #[cfg(test)]

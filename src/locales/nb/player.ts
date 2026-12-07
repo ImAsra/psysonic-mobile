@@ -101,6 +101,8 @@ export const player = {
   hubPlayOn: 'Spill av på',
   hubPlayingOn: 'Spiller av på {{name}}',
   hubDifferentServer: 'Bruker en annen musikkserver eller konto',
+  hubCastingFrom: 'Castes fra {{name}}',
+  hubVolumeOnDevice: 'Juster volumet på enheten',
   hubTransferServerMismatch: 'Denne enheten bruker en annen musikkserver eller konto, så avspillingen kan ikke overføres dit.',
   hubTransferTimeout: 'Enheten som spiller av, svarte ikke i tide. Overføringen ble avbrutt.',
   hubTransferQueueSaveFailed: 'Enheten som spiller av, kunne ikke lagre køen sin. Overføringen ble avbrutt.',
@@ -117,4 +119,5 @@ export const player = {
   hubJoinHint: 'Stopp her og styr {{name}}',
   hubPlayHere: 'Spill her',
   hubPlayHereHint: '{{name}} settes på pause',
+  outputFailed: 'Lydutgangen svikter gang på gang. Avspillingen er satt på pause; trykk Spill av for å prøve igjen.',
 };

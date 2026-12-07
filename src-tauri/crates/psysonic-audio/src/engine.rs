@@ -350,6 +350,7 @@ pub fn create_engine() -> (AudioEngine, std::thread::JoinHandle<()>) {
                         }
 
                         _stream = None;
+                        crate::output_hooks::output_opening();
 
                         match open_stream_for_device_and_rate(
                             device_name.as_deref(),

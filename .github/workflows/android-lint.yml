@@ -1,6 +1,6 @@
 name: Android lint
 
-# Android lint on the app's Kotlin, manifest and resources. Findings that were there when
+# Android lint on the app's Kotlin, manifest and resources, then its Kotlin unit tests. Findings that were there when
 # lint came in stay in src-tauri/android/lint-baseline.xml; any new error fails the run
 # (for example a call that needs a newer Android than minSdk). The TV build runs the same lint
 # on its own sources (Cargo feature `tv`, PSYSONIC_ANDROID_TV=1) and its Kotlin unit tests.
@@ -39,6 +39,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  NDK_VERSION: 28.2.13676358
+
 jobs:
   lint:
     name: lint (${{ matrix.build }})
@@ -67,6 +70,8 @@ jobs:
       # patch-gen reads `cargo metadata` for the certificate verifier's Kotlin half.
       - uses: dtolnay/rust-toolchain@stable
         with:
+          # The tested Rust, not whatever stable is today.
+          toolchain: 1.98.1
           targets: aarch64-linux-android
 
       - uses: Swatinem/rust-cache@v2
@@ -75,7 +80,9 @@ jobs:
 
       - name: NDK toolchain for C dependencies
         run: |
-          ndk="$ANDROID_NDK_LATEST_HOME"
+          ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+          # The tested NDK, not the image's latest; installed when the image lacks it.
+          [ -d "$ndk" ] || yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
           bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
           {
             echo "NDK_HOME=$ndk"
@@ -121,8 +128,8 @@ jobs:
         working-directory: src-tauri/gen/android
         run: ./gradlew :app:lintUniversalRelease --console=plain
 
-      - name: TV unit tests
-        if: matrix.build == 'tv'
+      # The app's Kotlin unit tests (src-tauri/android/test, the TV build also tv/test), on the JVM.
+      - name: Kotlin unit tests
         working-directory: src-tauri/gen/android
         run: ./gradlew :app:testUniversalReleaseUnitTest --console=plain
 

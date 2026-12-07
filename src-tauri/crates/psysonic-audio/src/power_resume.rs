@@ -40,29 +40,42 @@ pub fn debounce_allow_resume_reopen() -> bool {
 pub async fn reopen_audio_after_system_resume(app: &AppHandle) {
     tokio::time::sleep(Duration::from_millis(400)).await;
 
+    if app.try_state::<AudioEngine>().is_none() {
+        return;
+    }
+
+    // The locks and the wait for stream attachments block: on a blocking thread, not on one
+    // of the async workers (those also run the IPC commands).
+    let idle_app = app.clone();
+    let handled_idle = tauri::async_runtime::spawn_blocking(move || {
+        let state = idle_app.state::<AudioEngine>();
+        let engine = state.inner();
+        let _stream_guard = engine.stream_open_lock.lock().unwrap();
+        if output_stream_is_needed(engine) {
+            return false;
+        }
+        wait_for_stream_attachments_locked(engine);
+        let _commit_guard = engine.playback_commit_lock.lock().unwrap();
+        if output_stream_is_needed(engine) {
+            return true;
+        }
+        if engine.stream_handle.lock().unwrap().is_some() {
+            teardown_playback_sinks_for_idle_release(engine);
+            let _ = request_stream_release_after_attachments_locked(engine);
+            let _ = idle_app.emit("audio:output-released", ());
+        }
+        true
+    })
+    .await
+    .unwrap_or(true);
+    if handled_idle {
+        return;
+    }
+
     let Some(state) = app.try_state::<AudioEngine>() else {
         return;
     };
-    let engine = state.inner();
-
-    {
-        let _stream_guard = engine.stream_open_lock.lock().unwrap();
-        if !output_stream_is_needed(engine) {
-            wait_for_stream_attachments_locked(engine);
-            let _commit_guard = engine.playback_commit_lock.lock().unwrap();
-            if output_stream_is_needed(engine) {
-                return;
-            }
-            if engine.stream_handle.lock().unwrap().is_some() {
-                teardown_playback_sinks_for_idle_release(engine);
-                let _ = request_stream_release_after_attachments_locked(engine);
-                let _ = app.emit("audio:output-released", ());
-            }
-            return;
-        }
-    }
-
-    let device_name = engine.selected_device.lock().unwrap().clone();
+    let device_name = state.inner().selected_device.lock().unwrap().clone();
 
     match reopen_output_stream_with_retry(app, device_name, ReopenNotify::DeviceChanged).await {
         Ok(ReopenOutcome::Reopened) => {

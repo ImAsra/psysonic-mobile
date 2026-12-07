@@ -1,3 +1,4 @@
+import { addToCastQueue } from '@/features/playback';
 // Remote mode: while another device is the active player, the normal player
 // store actions (buttons, waveform seek, media keys...) are routed to that
 // device through the hub instead of controlling the local player.
@@ -19,7 +20,7 @@ import {
 import { resolveServerIdForIndexKey } from '@/lib/server/serverLookup';
 import type { QueueItemRef, Track } from '@/lib/media/trackTypes';
 import { showToast } from '@/lib/dom/toast';
-import { getHubRemote, remotePosition } from './useHubRemote';
+import { getHubRemote, hubRemoteVolumeFixed, remotePosition } from './useHubRemote';
 import { HUB_ARGS_BUDGET, chunkIds, chunkPositions, toRuns, type QueueAddMode } from './hubQueueEdits';
 import { activeProfileId, hubCommand, hubSession, patchRemote, queueOwnedElsewhere } from './hubSession';
 import { clockNow, emitMine } from './hubClock';
@@ -86,10 +87,10 @@ export function installRemoteRouting(): () => void {
   };
 
   const queueImpl: Record<string, Action> = {
-    enqueue: (tracks: Track[]) => sendQueueAdd('end', tracks),
+    enqueue: (tracks: Track[]) => { if (!addToCastQueue(tracks, 'end')) sendQueueAdd('end', tracks); },
     enqueueRadio: (tracks: Track[]) => sendQueueAdd('end', tracks),
     enqueueAt: (tracks: Track[], insertIndex: number) => sendQueueAdd('at', tracks, insertIndex),
-    playNext: (tracks: Track[]) => sendQueueAdd('next', tracks),
+    playNext: (tracks: Track[]) => { if (!addToCastQueue(tracks, 'next')) sendQueueAdd('next', tracks); },
     removeTrack: (index: number) => {
       const positions = positionsOf([index]);
       if (!positions.length) return;
@@ -166,7 +167,8 @@ export function installRemoteRouting(): () => void {
       hubCommand('repeat', { value: next });
     },
     setVolume: (v: number) => {
-      if (!Number.isFinite(v)) return;
+      // Phones and TVs take their volume from their own buttons; the hub would drop the command.
+      if (!Number.isFinite(v) || hubRemoteVolumeFixed(getHubRemote())) return;
       const vol = Math.min(1, Math.max(0, v));
       patchRemote({ volume: vol }); // the slider follows the pointer immediately
       sendVolumeThrottled(vol);

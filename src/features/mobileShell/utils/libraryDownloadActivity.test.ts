@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useOfflineJobStore, useOfflineLibraryPinStore } from '@/features/offline';
 import type { OfflinePinQueueEntry } from '@/features/offline';
+import { useMeteredNetworkStore } from '@/lib/network/meteredNetwork';
 
 const calls: [boolean, string][] = [];
 
@@ -19,6 +20,7 @@ describe('whole-library download activity', () => {
     vi.useFakeTimers();
     calls.length = 0;
     useOfflineJobStore.setState({ jobs: [], pinQueue: [], bulkProgress: {} });
+    useMeteredNetworkStore.setState({ metered: false });
     useOfflineLibraryPinStore.setState({
       libraries: {
         'srv:lib': { serverId: 'srv', libraryId: 'lib', name: 'Sampler', pinnedAt: 0, trackCount: 1, totalBytes: 1 },
@@ -47,6 +49,20 @@ describe('whole-library download activity', () => {
     useOfflineJobStore.setState({ pinQueue: [] });
     vi.advanceTimersByTime(15_000);
     expect(calls).toEqual([[true, 'Sampler'], [false, 'Sampler']]);
+    stop();
+  });
+
+  it('lets go while the download waits for Wi-Fi and picks up again on Wi-Fi', () => {
+    const stop = keepAwakeForLibraryDownloads();
+    useOfflineJobStore.setState({ pinQueue: [queued('a1', 'library')] });
+    expect(calls).toEqual([[true, 'Sampler']]);
+
+    useMeteredNetworkStore.setState({ metered: true });
+    vi.advanceTimersByTime(15_000);
+    expect(calls).toEqual([[true, 'Sampler'], [false, 'Sampler']]);
+
+    useMeteredNetworkStore.setState({ metered: false });
+    expect(calls).toEqual([[true, 'Sampler'], [false, 'Sampler'], [true, 'Sampler']]);
     stop();
   });
 

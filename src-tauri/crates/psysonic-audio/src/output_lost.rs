@@ -8,9 +8,9 @@
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
-use crate::output_lost_burst::{LossBurst, SETTLE};
+use crate::output_lost_burst::{LossAction, LossBurst, SETTLE};
 use crate::power_resume::reopen_audio_after_system_resume;
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -27,8 +27,16 @@ pub(crate) fn on_stream_error(error: rodio::cpal::StreamError) {
         return;
     }
     let Some(app) = APP.get() else { return };
-    if !BURST.lock().unwrap().on_loss(Instant::now()) {
-        return;
+    match BURST.lock().unwrap().on_loss(Instant::now()) {
+        LossAction::Reopen => {}
+        LossAction::GiveUp => {
+            // Reopening stopped: without a word the app kept showing the song playing on a
+            // dead output. The app pauses and says so; Play opens the output anew.
+            crate::app_eprintln!("[audio] output keeps failing, giving up until the next play");
+            app.emit("audio:output-failed", ()).ok();
+            return;
+        }
+        LossAction::Joined | LossAction::StillGivenUp => return,
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {

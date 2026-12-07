@@ -17,3 +17,5 @@ export { CustomHttpHeadersEditor } from './components/CustomHttpHeadersEditor';
 export { SettingsGroup } from './components/SettingsGroup';
 export { SettingsToggle } from './components/SettingsToggle';
 export { SettingsField, SettingsSubCard } from './components/SettingsSubCard';
+export { importAnyBackupFromPath, pickBackupImportPath } from './utils/backup';
+export { confirmChoice } from './utils/confirmChoice';

@@ -2,9 +2,11 @@
 // (the generated project under `src-tauri/gen/android` is not in git).
 package dev.psysonic.player
 
+import android.app.UiModeManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
@@ -23,7 +25,7 @@ class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
     allowLandscape(false)
     PsysonicAlarm.onActivityIntent(this, intent)
-    PsysonicWidgets.onActivityIntent(intent)
+    PsysonicWidgets.onActivityIntent(this, intent)
     // Last in the back chain: wry's callback (added later, so asked first) steps the web view
     // back through its history and hands on once there is nothing left. Closing the activity
     // would end the process and the music; a music player goes to the background instead.
@@ -41,7 +43,7 @@ class MainActivity : TauriActivity() {
     super.onNewIntent(intent)
     setIntent(intent)
     PsysonicAlarm.onActivityIntent(this, intent)
-    PsysonicWidgets.onActivityIntent(intent)
+    PsysonicWidgets.onActivityIntent(this, intent)
   }
 
   // Lock screen, notification and headset buttons (see PsysonicMedia), the theme's
@@ -53,8 +55,9 @@ class MainActivity : TauriActivity() {
     PsysonicMedia.attach(this, webView)
     PsysonicAlarm.attach(this, webView)
     PsysonicWidgets.attach(this, webView)
+    PsysonicGoogleCast.attach(this, webView)
     webView.addJavascriptInterface(ShellBridge(this), "PsysonicAndroidShell")
-    webView.addJavascriptInterface(PsysonicFiles(applicationContext, webView), "PsysonicAndroidFiles")
+    webView.addJavascriptInterface(PsysonicFiles(applicationContext, webView, this), "PsysonicAndroidFiles")
     watchMeteredNetwork(webView)
   }
 
@@ -120,6 +123,10 @@ class MainActivity : TauriActivity() {
       activity.runOnUiThread { activity.backPastOverlays() }
     }
 
+    /** Android TV / Google TV: the hub lists the app as a TV (`hub/deviceKind.ts`). */
+    @JavascriptInterface
+    fun isTv(): Boolean = activity.isTv
+
     @JavascriptInterface
     fun isMetered(): Boolean =
       activity.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: false
@@ -171,6 +178,11 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  /** Android TV / Google TV (leanback). Phones and tablets: false, nothing below changes for them. */
+  val isTv: Boolean by lazy {
+    getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+  }
+
   // Wry pauses the web view with the activity (screen off, app in the background); a
   // paused page stops its timers, and the player needs them (next track, crossfade).
   override fun onPause() {
@@ -201,6 +213,7 @@ class MainActivity : TauriActivity() {
       runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback) }
     }
     networkCallback = null
+    PsysonicGoogleCast.detach()
     super.onDestroy()
   }
 

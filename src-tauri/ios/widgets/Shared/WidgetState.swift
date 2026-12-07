@@ -44,6 +44,11 @@ struct WidgetState: Codable {
         var nothingPlaying: String?
         var recentlyPlayed: String?
         var upNext: String?
+        /// Screen reader names of the buttons, in the app's language.
+        var play: String?
+        var pause: String?
+        var previous: String?
+        var next: String?
     }
 
     var accent: String?
@@ -80,6 +85,11 @@ struct WidgetState: Codable {
     var nothingPlayingLabel: String { labels?.nothingPlaying ?? "Psysonic" }
     var recentlyPlayedLabel: String { labels?.recentlyPlayed ?? "Recently played" }
     var upNextLabel: String { labels?.upNext ?? "Up next" }
+    var playLabel: String { labels?.play ?? "Play" }
+    var pauseLabel: String { labels?.pause ?? "Pause" }
+    var previousLabel: String { labels?.previous ?? "Previous" }
+    var nextLabel: String { labels?.next ?? "Next" }
+    var playPauseLabel: String { "\(playLabel) / \(pauseLabel)" }
 }
 
 extension WidgetState.Now {

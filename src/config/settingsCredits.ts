@@ -498,7 +498,13 @@ const CONTRIBUTOR_ENTRIES = [
       'Fullscreen player — artist photo switch beside the style picker (PR #1898)',
       'Artist pages — fill in missing bio and similar artists from Last.fm, in the app only (PR #1902)',
       'Hub — device picker, Hub control switch and connection settings; input validation for hub messages (PR #1907)',
+      'Update window — copy button for the Flatpak, AUR and WinGet commands (PR #1914)',
       'Hub — installation guide in the settings and help; salted server keys (PR #1916)',
+      'Login — current icon, wordmark and slogan; restore from backup before the first login (PR #1917)',
+      'Hub — fixed volume on phones and TVs; sign in a TV with a code (PR #1919)',
+      'Resume — Continue listening remembers a list from its first played song (PR #1920)',
+      'Seekbar — new Finewave style: two-layer waveform with spread dynamics (PR #1921)',
+      'Seekbar — Pseudowave and Pulse Wave removed, saved choices move to Line & Dot / Full Wave (PR #1924)',
     ],
   },
   {

@@ -10,13 +10,17 @@ use super::dev_io::output_enumeration_includes_pinned;
 use super::device_resume::{try_resume_after_device_change, ResumeOutcome, ResumeSnapshot};
 use super::engine::AudioEngine;
 
+/// A flat sample counter is only a dead output when no stream reader is waiting for data:
+/// a buffering track (slow line after the phone woke up) stalls the counter too, and
+/// reopening the output then restarted it.
 fn should_track_output_stall(
     watchdog_armed: bool,
     active: bool,
     seek_pending: bool,
     samples_unchanged: bool,
+    input_waiting: bool,
 ) -> bool {
-    watchdog_armed && active && !seek_pending && samples_unchanged
+    watchdog_armed && active && !seek_pending && samples_unchanged && !input_waiting
 }
 
 fn recovery_position_secs(current_position: f64, pending_target_secs: Option<f64>) -> f64 {
@@ -273,6 +277,8 @@ pub fn start_device_watcher(engine: &AudioEngine, app: tauri::AppHandle) {
     #[cfg(not(target_os = "linux"))]
     let stream_open_lock = engine.stream_open_lock.clone();
     let samples_played = engine.samples_played.clone();
+    let chained_sample_counter = engine.chained_sample_counter.clone();
+    let generation = engine.generation.clone();
     let current = engine.current.clone();
     let pending_seek = engine.pending_seek.clone();
 
@@ -315,7 +321,15 @@ pub fn start_device_watcher(engine: &AudioEngine, app: tauri::AppHandle) {
             let mut should_recover_stall = false;
             let mut stall_for = Duration::ZERO;
             {
-                let samples_now = samples_played.load(Ordering::Relaxed);
+                // The audible track's counter: after a gapless change `samples_played`
+                // keeps the previous track's end and would look stalled.
+                let samples_now = crate::state::active_sample_counter(
+                    &chained_sample_counter,
+                    &generation,
+                    &samples_played,
+                )
+                .load(Ordering::Relaxed);
+                let input_waiting = crate::input_wait::input_waited_within(Duration::from_secs(4));
                 // Match the seek commit lock order: pending seek before current.
                 let seek_pending = pending_seek.lock().unwrap().target_samples().is_some();
                 let cur = current.lock().unwrap();
@@ -337,6 +351,7 @@ pub fn start_device_watcher(engine: &AudioEngine, app: tauri::AppHandle) {
                     active,
                     seek_pending,
                     samples_unchanged,
+                    input_waiting,
                 ) {
                     if stalled_since.take().is_some() {
                         crate::app_eprintln!(
@@ -406,22 +421,7 @@ pub fn start_device_watcher(engine: &AudioEngine, app: tauri::AppHandle) {
             // Suppress stderr on Unix to avoid ALSA probing noise (JACK, OSS, dmix).
             let (current_default, available) = tauri::async_runtime::spawn_blocking(move || {
                 #[cfg(unix)]
-                let _guard = unsafe {
-                    struct StderrGuard(i32);
-                    impl Drop for StderrGuard {
-                        fn drop(&mut self) {
-                            unsafe {
-                                libc::dup2(self.0, 2);
-                                libc::close(self.0);
-                            }
-                        }
-                    }
-                    let saved = libc::dup(2);
-                    let devnull = libc::open(c"/dev/null".as_ptr(), libc::O_WRONLY);
-                    libc::dup2(devnull, 2);
-                    libc::close(devnull);
-                    StderrGuard(saved)
-                };
+                let _guard = super::dev_io::StderrSilence::new();
                 let default = super::dev_io::effective_default_output_device_name_for_poll();
                 let available: Vec<String> = if need_full_enum {
                     super::dev_io::enumerate_output_device_names()
@@ -564,8 +564,13 @@ mod tests {
 
     #[test]
     fn pending_seek_is_not_treated_as_a_stalled_output() {
-        assert!(!should_track_output_stall(true, true, true, true));
-        assert!(should_track_output_stall(true, true, false, true));
+        assert!(!should_track_output_stall(true, true, true, true, false));
+        assert!(should_track_output_stall(true, true, false, true, false));
+    }
+
+    #[test]
+    fn buffering_is_not_treated_as_a_stalled_output() {
+        assert!(!should_track_output_stall(true, true, false, true, true));
     }
 
     #[test]

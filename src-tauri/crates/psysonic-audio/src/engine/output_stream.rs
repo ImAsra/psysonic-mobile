@@ -139,22 +139,7 @@ pub(super) fn open_stream_for_device_and_rate(
     use rodio::cpal::traits::{DeviceTrait, HostTrait};
 
     #[cfg(unix)]
-    let _guard = unsafe {
-        struct StderrGuard(i32);
-        impl Drop for StderrGuard {
-            fn drop(&mut self) {
-                unsafe {
-                    libc::dup2(self.0, 2);
-                    libc::close(self.0);
-                }
-            }
-        }
-        let saved = libc::dup(2);
-        let devnull = libc::open(c"/dev/null".as_ptr(), libc::O_WRONLY);
-        libc::dup2(devnull, 2);
-        libc::close(devnull);
-        StderrGuard(saved)
-    };
+    let _guard = crate::dev_io::StderrSilence::new();
 
     #[cfg(not(target_os = "linux"))]
     let host = rodio::cpal::default_host();
@@ -433,6 +418,7 @@ pub(crate) fn request_stream_release_after_attachments_locked(
     reply_rx
         .recv_timeout(Duration::from_secs(5))
         .map_err(|_| "audio stream release timed out".to_string())?;
+    crate::output_hooks::output_released();
     Ok(())
 }
 

@@ -53,7 +53,23 @@ object PsysonicMedia {
 
   /** How long a pause keeps the service (and quick resume from a headset) in place. */
   private const val RELEASE_AFTER_PAUSE_MS = 10 * 60 * 1000L
-  private val releaseAfterPause = Runnable { if (!playing) PsysonicMediaService.release() }
+  /**
+   * Not while a call holds the pause (`resumeOnFocusGain`): released, the service could not be
+   * started again from the background when the call ended, and the music played on without
+   * its notification. Checked again a pause later.
+   */
+  private val releaseAfterPause: Runnable = object : Runnable {
+    override fun run() {
+      when (PsysonicRules.idleRelease(playing, resumeOnFocusGain)) {
+        PsysonicRules.IdleRelease.Skip -> {}
+        PsysonicRules.IdleRelease.Postpone -> main.postDelayed(this, RELEASE_AFTER_PAUSE_MS)
+        PsysonicRules.IdleRelease.Release -> {
+          appContext?.let(::abandonFocus)
+          PsysonicMediaService.release()
+        }
+      }
+    }
+  }
 
   var playing = false
     private set
@@ -254,11 +270,24 @@ object PsysonicMedia {
    * before the web view is there: the car keeps the tabs it got first, and a single "open
    * on phone" row in their place never turned into tabs (car test 21.10.).
    */
-  fun cachedCarTabs(): List<MediaBrowserCompat.MediaItem>? {
-    val json = appContext
-      ?.getSharedPreferences(CAR_PREFS, Context.MODE_PRIVATE)
-      ?.getString(CAR_TABS_KEY, null) ?: return null
-    return runCatching { carItems(json) }.getOrNull()?.takeIf { it.isNotEmpty() }
+  fun cachedCarTabsJson(): String? = appContext
+    ?.getSharedPreferences(CAR_PREFS, Context.MODE_PRIVATE)
+    ?.getString(CAR_TABS_KEY, null)
+
+  /**
+   * Covers for a car list are decoded off the main thread: a list holds up to 200 of them
+   * (about 50 MB of decoding), which froze the app and the car's list on the main thread.
+   * `reply` runs on the main thread.
+   */
+  private val carIconThread = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+    Thread(r, "psysonic-car-icons").apply { isDaemon = true }
+  }
+
+  fun carItemsAsync(json: String, reply: (List<MediaBrowserCompat.MediaItem>) -> Unit) {
+    carIconThread.execute {
+      val items = runCatching { carItems(json) }.getOrDefault(emptyList())
+      main.post { reply(items) }
+    }
   }
 
   private fun carListResult(id: Int, json: String) {
@@ -273,12 +302,13 @@ object PsysonicMedia {
       }
       return
     }
-    val items = carItems(json)
-    if (node == PsysonicAutoService.ROOT && items.isNotEmpty()) {
-      appContext?.getSharedPreferences(CAR_PREFS, Context.MODE_PRIVATE)
-        ?.edit()?.putString(CAR_TABS_KEY, json)?.apply()
+    carItemsAsync(json) { items ->
+      if (node == PsysonicAutoService.ROOT && items.isNotEmpty()) {
+        appContext?.getSharedPreferences(CAR_PREFS, Context.MODE_PRIVATE)
+          ?.edit()?.putString(CAR_TABS_KEY, json)?.apply()
+      }
+      reply(items)
     }
-    reply(items)
   }
 
   private const val CAR_PREFS = "psysonic_car"
@@ -462,6 +492,7 @@ object PsysonicMedia {
 
   fun onActivityResumed() {
     activityPaused = false
+    if (outputsWatched) outputChanged()
     // Back from the notification permission prompt: a notification posted before the grant
     // stays hidden until it is posted again.
     appContext?.let { if (downloading) PsysonicDownloadService.refresh(it) }
@@ -637,6 +668,9 @@ object PsysonicMedia {
     applyWebAwake()
     if (isPlaying) {
       main.removeCallbacks(releaseAfterPause)
+      // The route can change without a device coming or going (another connected output
+      // picked in the system panel); the EQ per device asks again when music starts.
+      outputChanged()
       if (!radio) requestFocus(ctx)
       registerNoisy(ctx)
       acquireWakeLock(ctx)
@@ -644,7 +678,7 @@ object PsysonicMedia {
       // (e.g. a resume by headset long after the service was released); play on without it.
       runCatching {
         ContextCompat.startForegroundService(ctx, Intent(ctx, PsysonicMediaService::class.java))
-      }
+      }.onFailure { android.util.Log.w("PsysonicMedia", "foreground service refused: ${it.javaClass.simpleName}") }
     } else {
       unregisterNoisy(ctx)
       releaseWakeLock()
@@ -687,7 +721,7 @@ object PsysonicMedia {
     val loss = Runnable {
       pendingFocusLoss = null
       if (radio) return@Runnable
-      resumeOnFocusGain = transient && playing
+      resumeOnFocusGain = PsysonicRules.resumeAfterLoss(transient, playing)
       if (playing) command("pause")
     }
     pendingFocusLoss = loss
@@ -701,6 +735,7 @@ object PsysonicMedia {
       AudioManager.AUDIOFOCUS_LOSS -> loseFocus(transient = false)
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> loseFocus(transient = true)
       AudioManager.AUDIOFOCUS_GAIN -> {
+        duck(false)
         if (pendingFocusLoss != null) {
           cancelFocusLoss()
         } else if (resumeOnFocusGain && !playing) {
@@ -708,8 +743,20 @@ object PsysonicMedia {
         }
         resumeOnFocusGain = false
       }
-      // Ducking for navigation prompts is done by the system for media streams.
+      // A navigation prompt or a notification speaks over the music. Android ducks AudioTrack
+      // players itself (the car player's ExoPlayer) but never AAudio ones, and the web view's
+      // engine plays through AAudio (`PlaybackActivityMonitor.UNDUCKABLE_PLAYER_TYPES`): the
+      // music stayed as loud as before under every prompt (car test 21.11.). So it ducks itself.
+      AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> duck(true)
     }
+  }
+
+  private const val DUCK_GAIN = 0.25
+
+  /** Lowers (or restores) the web view engine's output; the car player is ducked by Android. */
+  private fun duck(on: Boolean) {
+    if (PsysonicCarPlayer.active) return
+    js("window.__psyAndroidDuck && window.__psyAndroidDuck(${if (on) DUCK_GAIN else 1.0})")
   }
 
   private fun requestFocus(ctx: Context) {
@@ -722,8 +769,30 @@ object PsysonicMedia {
           .build(),
       )
       .setOnAudioFocusChangeListener(focusListener, main)
+      // During a call the request is answered later instead of refused; the music then waits.
+      .setAcceptsDelayedFocusGain(true)
       .build().also { focusRequest = it }
-    am.requestAudioFocus(req)
+    val answer = PsysonicRules.focusAnswer(
+      am.requestAudioFocus(req),
+      granted = AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+      delayed = AudioManager.AUDIOFOCUS_REQUEST_DELAYED,
+    )
+    when (answer) {
+      PsysonicRules.FocusAnswer.Play -> {}
+      // Granted once the call ends (AUDIOFOCUS_GAIN): pause until then, then play on.
+      PsysonicRules.FocusAnswer.WaitForCall -> {
+        resumeOnFocusGain = true
+        command("pause")
+      }
+      // Refused: played anyway, the music ran over a call.
+      PsysonicRules.FocusAnswer.Pause -> command("pause")
+    }
+  }
+
+  /** Gives focus back once the service is released (a pause long past). */
+  private fun abandonFocus(ctx: Context) {
+    val req = focusRequest ?: return
+    (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(req)
   }
 
   // ── Headphones unplugged / Bluetooth gone → pause, like every music app.
@@ -758,6 +827,11 @@ object PsysonicMedia {
 
   private fun releaseWakeLock() {
     wakeLock?.let { if (it.isHeld) it.release() }
+  }
+
+  /** The download's foreground time ran out: it goes on as a background app, without the lock. */
+  fun releaseDownloadLock() {
+    downloadLock?.let { if (it.isHeld) it.release() }
   }
 
   private fun setBackgroundWork(active: Boolean, title: String, text: String) {
@@ -880,7 +954,7 @@ object PsysonicMedia {
       // The player lives on the main thread; this call comes on the web view's own.
       main.post {
         if (handover.start()) {
-          runCatching { PsysonicCarPlayer.handover()?.let(result::set) }
+          runCatching { PsysonicCarPlayer.handover(appContext)?.let(result::set) }
         }
         done.countDown()
       }

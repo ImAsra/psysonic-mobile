@@ -184,11 +184,8 @@ impl CoverCacheState {
         ) = {
             let this = state.lock().await;
             let dir = cover_dir_for_args(&this.root, args);
-            // Cheap, no-IO gate. `pressure_from_bytes` is a constant stub
-            // (`("ok".into(), true)` in cache_state) so `auto_dl` is always true
-            // today. Kept as the pressure gate's call site so a real disk-pressure
-            // implementation slots in without moving the check.
-            let (_, auto_dl) = this.pressure_from_bytes(0);
+            // Cheap, no-IO gate on the last measured usage (stats / evict tick).
+            let (_, auto_dl) = this.pressure_from_bytes(this.last_bytes());
             let client = this.client.clone();
             let root = this.root.clone();
             let http_sem = http_sem_override.unwrap_or_else(|| this.http_sem.clone());
@@ -278,7 +275,9 @@ impl CoverCacheState {
             }
         }
 
-        if !auto_dl && args.tier != 2000 {
+        // Under disk pressure only the library backfill stops; covers on screen still load
+        // (the evict tick makes room for them).
+        if !auto_dl && args.library_bulk && args.tier != 2000 {
             return Ok(CoverCacheEnsureResult::miss(args.tier));
         }
 

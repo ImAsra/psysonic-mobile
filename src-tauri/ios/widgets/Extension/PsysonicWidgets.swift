@@ -138,6 +138,26 @@ struct CoverImage: View {
     }
 }
 
+/// Text that follows the user's text size (Dynamic Type) from the design size: a fixed
+/// `.system(size:)` stayed small for users who need larger text. Shrinks back to fit a line.
+struct ScaledFont: ViewModifier {
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    let size: CGFloat
+    let weight: Font.Weight
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: size * scale, weight: weight))
+            .minimumScaleFactor(0.6)
+    }
+}
+
+extension View {
+    func scaledFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> some View {
+        modifier(ScaledFont(size: size, weight: weight))
+    }
+}
+
 struct Cover: View {
     let url: URL?
     let size: CGFloat
@@ -154,6 +174,7 @@ struct ToggleButton: View {
     let playing: Bool
     let accent: Color
     let size: CGFloat
+    var state = WidgetState.load()
 
     var body: some View {
         Button(intent: PsysonicCommandIntent(action: "toggle")) {
@@ -165,12 +186,15 @@ struct ToggleButton: View {
             )
         }
         .buttonStyle(.plain)
+        // VoiceOver names it by what it does now.
+        .accessibilityLabel(Text(playing ? state.pauseLabel : state.playLabel))
     }
 }
 
 struct SkipButton: View {
     let action: String
     let symbol: String
+    let label: String
 
     var body: some View {
         Button(intent: PsysonicCommandIntent(action: action)) {
@@ -180,6 +204,7 @@ struct SkipButton: View {
                 .frame(width: 40, height: 40)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
     }
 }
 
@@ -212,12 +237,12 @@ struct SongTitle: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title)
-                .font(.system(size: size, weight: .semibold))
+                .scaledFont(size, .semibold)
                 .foregroundStyle(Palette.text)
                 .lineLimit(1)
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.system(size: size - 3))
+                    .scaledFont(size - 3)
                     .foregroundStyle(Palette.subtext)
                     .lineLimit(1)
             }
@@ -254,7 +279,7 @@ struct CoverWidgetView: View {
             HStack(spacing: 8) {
                 SongTitle(title: state.nowTitle, subtitle: state.nowSubtitle, size: 13)
                 Spacer(minLength: 0)
-                ToggleButton(playing: state.playing, accent: state.accentColor, size: 30)
+                ToggleButton(playing: state.playing, accent: state.accentColor, size: 30, state: state)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
@@ -299,7 +324,7 @@ struct NowPlayingView: View {
             HStack(alignment: .top) {
                 Cover(url: cover, size: 64, radius: 10)
                 Spacer(minLength: 0)
-                ToggleButton(playing: state.playing, accent: state.accentColor, size: 34)
+                ToggleButton(playing: state.playing, accent: state.accentColor, size: 34, state: state)
             }
             SongTitle(title: state.nowTitle, subtitle: state.nowSubtitle, size: 14)
             Spacer(minLength: 0)
@@ -311,18 +336,18 @@ struct NowPlayingView: View {
 
     private var label: some View {
         Text(state.nowPlayingLabel.uppercased())
-            .font(.system(size: 11, weight: .semibold))
+            .scaledFont(11, .semibold)
             .foregroundStyle(state.accentColor)
             .lineLimit(1)
     }
 
     private var controls: some View {
         HStack {
-            SkipButton(action: "previous", symbol: "backward.fill")
+            SkipButton(action: "previous", symbol: "backward.fill", label: state.previousLabel)
             Spacer(minLength: 0)
-            ToggleButton(playing: state.playing, accent: state.accentColor, size: 44)
+            ToggleButton(playing: state.playing, accent: state.accentColor, size: 44, state: state)
             Spacer(minLength: 0)
-            SkipButton(action: "next", symbol: "forward.fill")
+            SkipButton(action: "next", symbol: "forward.fill", label: state.nextLabel)
         }
     }
 
@@ -356,7 +381,7 @@ struct NowPlayingView: View {
                 SongProgress(now: now, tint: state.accentColor)
             }
             Text(state.upNextLabel)
-                .font(.system(size: 13, weight: .bold))
+                .scaledFont(13, .bold)
                 .foregroundStyle(Palette.text)
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array((state.next ?? []).prefix(3).enumerated()), id: \.offset) { _, song in
@@ -425,12 +450,12 @@ struct MixView: View {
                     RoundFace(symbol: "shuffle", accent: state.accentColor, size: 44, symbolSize: 19)
                     Spacer(minLength: 0)
                     Text(state.mixTitle)
-                        .font(.system(size: 16, weight: .bold))
+                        .scaledFont(16, .bold)
                         .foregroundStyle(Palette.text)
                         .lineLimit(1)
                     if let hint = state.mix?.hint {
                         Text(hint)
-                            .font(.system(size: 12))
+                            .scaledFont(12)
                             .foregroundStyle(Palette.subtext)
                             .lineLimit(2)
                     }
@@ -462,7 +487,7 @@ struct RecentView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(state.recentlyPlayedLabel)
-                    .font(.system(size: 13, weight: .bold))
+                    .scaledFont(13, .bold)
                     .foregroundStyle(Palette.text)
                 Spacer(minLength: 0)
             }
@@ -476,7 +501,7 @@ struct RecentView: View {
                                 .overlay(CoverImage(url: state.imageURL(album.image)))
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             Text(album.title)
-                                .font(.system(size: 11))
+                                .scaledFont(11)
                                 .foregroundStyle(Palette.text)
                                 .lineLimit(1)
                         }
@@ -510,9 +535,9 @@ struct PlayPauseControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "PsysonicPlayPauseControl") {
             ControlWidgetButton(action: PsysonicCommandIntent(action: "toggle")) {
-                Label("Psysonic", systemImage: "playpause.fill")
+                Label(WidgetState.load().playPauseLabel, systemImage: "playpause.fill")
             }
         }
-        .displayName("Psysonic")
+        .displayName(displayName(WidgetState.load().playPauseLabel))
     }
 }

@@ -1,7 +1,7 @@
 use reqwest::Client;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -23,6 +23,12 @@ pub(super) const FANART_HTTP_CONCURRENCY: usize = 4;
 /// lane too, so the library-wide server-miss fallback can never starve the
 /// Navidrome cover fetch / getArtistInfo2 lanes.
 const ALBUM_HTTP_CONCURRENCY: usize = 4;
+/// Cover disk budget. A phone keeps covers for a library of ~15k albums (measured
+/// 05.12.2026: ~117 KB per album with all tiers); a desktop has room for far more.
+#[cfg(mobile)]
+const DEFAULT_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+#[cfg(not(mobile))]
+const DEFAULT_MAX_BYTES: u64 = 10 * 1024 * 1024 * 1024;
 
 pub struct CoverCacheState {
     pub root: PathBuf,
@@ -52,6 +58,8 @@ pub struct CoverCacheState {
     /// Live permit count of `cover_cpu_backfill_sem` (the semaphore itself only
     /// exposes *available* permits, not the configured ceiling).
     cover_cpu_backfill_max: AtomicUsize,
+    /// Cover bytes on disk at the last measurement (stats, evict tick); 0 until measured.
+    last_bytes: AtomicU64,
 }
 
 impl CoverCacheState {
@@ -65,7 +73,7 @@ impl CoverCacheState {
         Ok(Self {
             root,
             client,
-            max_bytes: 10 * 1024 * 1024 * 1024,
+            max_bytes: DEFAULT_MAX_BYTES,
             high_watermark_pct: 90,
             resume_watermark_pct: 85,
             http_sem: Arc::new(Semaphore::new(COVER_HTTP_CONCURRENCY)),
@@ -76,6 +84,7 @@ impl CoverCacheState {
             musicbrainz_sem: Arc::new(Semaphore::new(1)),
             inflight_dirs: std::sync::Mutex::new(HashMap::new()),
             cover_cpu_backfill_max: AtomicUsize::new(COVER_CPU_BACKFILL_CONCURRENCY),
+            last_bytes: AtomicU64::new(0),
         })
     }
 
@@ -112,8 +121,31 @@ impl CoverCacheState {
         }
     }
 
-    pub(super) fn pressure_from_bytes(&self, _bytes: u64) -> (String, bool) {
-        ("ok".into(), true)
+    /// `ok` below the high watermark; `pressure` from there, `full` past the budget. Automatic
+    /// downloads (library backfill) stop under pressure; covers the UI asks for still load.
+    pub(super) fn pressure_from_bytes(&self, bytes: u64) -> (String, bool) {
+        let max = self.max_bytes.max(1);
+        let pct = (bytes as u128 * 100 / max as u128) as u64;
+        if bytes > max {
+            ("full".into(), false)
+        } else if pct >= self.high_watermark_pct {
+            ("pressure".into(), false)
+        } else {
+            ("ok".into(), true)
+        }
+    }
+
+    pub(super) fn note_bytes(&self, bytes: u64) {
+        self.last_bytes.store(bytes, Ordering::Relaxed);
+    }
+
+    pub(super) fn last_bytes(&self) -> u64 {
+        self.last_bytes.load(Ordering::Relaxed)
+    }
+
+    /// Bytes to evict down to once past the budget.
+    pub(super) fn resume_bytes(&self) -> u64 {
+        (self.max_bytes as u128 * self.resume_watermark_pct as u128 / 100) as u64
     }
 }
 

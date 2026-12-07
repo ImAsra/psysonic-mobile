@@ -98,7 +98,8 @@ for (const entry of readdirSync(packageDir, { withFileTypes: true })) {
 }
 
 // ── JVM unit tests (`./gradlew :app:testUniversalReleaseUnitTest`): every `*.kt` in ./test,
-// and in a TV build ./tv/test. The template brings none of its own, so the folder is ours.
+// and in a TV build ./tv/test. The template brings none of its own, so the folder is ours and
+// mirrors those folders exactly.
 const testTarget = join(appDir, 'src', 'test', 'java', 'dev', 'psysonic', 'player');
 rmSync(testTarget, { recursive: true, force: true });
 for (const testSource of [join(here, 'test'), ...(TV_BUILD ? [join(here, 'tv', 'test')] : [])]) {
@@ -183,6 +184,11 @@ if (missing.length > 0) {
   const lines = missing.map(p => `    <uses-permission android:name="${p}" />`).join('\n');
   manifest = manifest.replace(internet, match => `${match}${manifestBlock('permissions', '    ', lines)}`);
 }
+// Rewind saves its pages to the gallery (PsysonicFiles.saveImageToGallery). Android 10+
+// needs no permission for the app's own pictures; Android 9 only writes shared storage with
+// this one, so it is limited to that version.
+manifest = manifest.replace(internet, match => `${match}${manifestBlock('legacy-storage', '    ',
+  '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />')}`);
 // The hub's QR scan (tauri-plugin-barcode-scanner) declares the camera as a required feature,
 // and Play then hides the app from every device without one: 1057023 lost 349 devices against
 // 1057011, every Android Auto (car) device and most Chromebooks among them. The camera is only
@@ -196,9 +202,10 @@ if (!manifest.includes('xmlns:tools=')) {
   );
   if (!manifest.includes('xmlns:tools=')) throw new Error('AndroidManifest.xml: no <manifest> root to add xmlns:tools to');
 }
-// Touchscreen: Play lists an app for TVs only when it does not require one (a TV has none).
+// Touchscreen (TV build only): Play lists an app for TVs only when it does not require one (a
+// TV has none). The phone build's manifest stays as it was.
 manifest = manifest.replace(internet, match => `${match}${manifestBlock('optional-features', '    ',
-  ['android.hardware.camera.any', 'android.hardware.camera', 'android.hardware.touchscreen']
+  ['android.hardware.camera.any', 'android.hardware.camera', ...(TV_BUILD ? ['android.hardware.touchscreen'] : [])]
     .map(name => `    <uses-feature android:name="${name}" android:required="false" tools:replace="android:required" />`)
     .join('\n'))}`);
 // The TV launcher's banner (320 × 180, `tv/res/drawable-xhdpi`): Play requires one for a TV
@@ -208,15 +215,33 @@ if (TV_BUILD) {
   if (!/<application\b/.test(manifest)) throw new Error('AndroidManifest.xml: no <application> for the TV banner');
   manifest = manifest.replace(/<application\b/, `<application${eol}        android:banner="@drawable/${TV_BANNER}"`);
 }
+// No Android backup: the app's storage holds the server logins (web view storage) and
+// stream addresses that carry them (car-snapshot.json). Settings > Backup exports what a
+// user wants to keep. allowBackup covers Android up to 11, the rules file cloud backup and
+// device transfer from Android 12.
+const backupAttributes = [
+  'android:allowBackup="false"',
+  'android:fullBackupContent="false"',
+  'android:dataExtractionRules="@xml/data_extraction_rules"',
+];
+for (const attribute of backupAttributes) {
+  const name = attribute.split('=')[0];
+  if (!manifest.includes(`${name}=`)) {
+    manifest = manifest.replace(/<application(\r?\n)/, (match, lineEnd) => `${match}        ${attribute}${lineEnd}`);
+  }
+  if (!manifest.includes(attribute)) throw new Error(`AndroidManifest.xml: could not set ${attribute}`);
+}
 // The activity handles these changes itself: recreated, it took the web view and the music
 // down with it (a changed font size or display size stopped playback). The web view picks a
-// new font size up at the next start. `navigation`: a Bluetooth remote or a gamepad coming or
-// going (a TV's everyday case) recreated it as well.
-const extraConfigChanges = ['density', 'fontScale', 'layoutDirection', 'navigation'];
+// new font size up at the next start. TV build only, `navigation`: a Bluetooth remote or a
+// gamepad coming or going (a TV's everyday case) recreated it as well; a phone build after a
+// TV build drops it again.
+const tvConfigChanges = ['navigation'];
+const extraConfigChanges = ['density', 'fontScale', 'layoutDirection', ...(TV_BUILD ? tvConfigChanges : [])];
 manifest = manifest.replace(/android:configChanges="([^"]*)"/, (match, list) => {
-  const have = list.split('|');
+  const have = list.split('|').filter(change => TV_BUILD || !tvConfigChanges.includes(change));
   const add = extraConfigChanges.filter(change => !have.includes(change));
-  return add.length ? `android:configChanges="${[...have, ...add].join('|')}"` : match;
+  return `android:configChanges="${[...have, ...add].join('|')}"`;
 });
 const configChanges = (manifest.match(/android:configChanges="([^"]*)"/)?.[1] ?? '').split('|');
 for (const change of extraConfigChanges) {
@@ -224,6 +249,9 @@ for (const change of extraConfigChanges) {
     throw new Error(`AndroidManifest.xml: could not add ${change} to configChanges`);
   }
 }
+addToApplication('google-cast', `        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="dev.psysonic.player.PsysonicCastOptionsProvider" />`);
 addToApplication('media-service', `        <service
             android:name=".PsysonicMediaService"
             android:exported="false"
@@ -235,6 +263,10 @@ for (const p of RETIRED_PERMISSIONS) {
     console.log(`[patch-gen] manifest: removed ${p}`);
   }
 }
+// A library can bring a retired permission back into the merged manifest (VIBRATE stayed
+// there after the line above went): the merger drops it with tools:node="remove".
+manifest = manifest.replace(internet, match => `${match}${manifestBlock('retired-permissions', '    ',
+  RETIRED_PERMISSIONS.map(p => `    <uses-permission android:name="${p}" tools:node="remove" />`).join('\n'))}`);
 addToApplication('alarm', `        <receiver
             android:name=".PsysonicAlarmReceiver"
             android:exported="false">
@@ -365,6 +397,7 @@ gradle = gradle.replace(depsOpen, match => `${tagged(`repositories {
 }
 `)}${match}${tagged(`    implementation("rustls:rustls-platform-verifier:${verifier.version}")
     implementation("${ANDROIDX_MEDIA}")
+    implementation("com.google.android.gms:play-services-cast-framework:22.0.0")
     implementation("${MEDIA3_EXOPLAYER}")`)}`);
 
 // The car player streams through Android's own HTTP stack, which refuses plain http in a
@@ -395,13 +428,41 @@ ${indent}    }
 ${indent}}
 ${indent}lint {
 ${indent}    baseline = file("../../../android/lint-baseline.xml")
+${indent}}
+${indent}System.getenv("NDK_HOME")?.let { file(it) }?.takeIf { it.isDirectory }?.let { ndk ->
+${indent}    ndkPath = ndk.path
+${indent}    // AGP strips nothing when ndkVersion (its default) and the NDK at ndkPath differ.
+${indent}    Properties().apply { file("\${ndk.path}/source.properties").inputStream().use { load(it) } }
+${indent}        .getProperty("Pkg.Revision")?.let { ndkVersion = it }
 ${indent}}`)}`);
 for (const type of ['debug', 'release']) {
   const open = new RegExp(`^( *)getByName\\("${type}"\\) \\{\\r?\\n`, 'm');
   if (!open.test(gradle)) throw new Error(`no ${type} build type in build.gradle.kts`);
+  // The CI test APK (PSYSONIC_ANDROID_CI=1) is a release build, so it is not debuggable and
+  // measures like the store build; without our key it signs with the debug key.
+  const symbols = type === 'release'
+    ? [
+      '',
+      '$INDENT    ndk { debugSymbolLevel = "SYMBOL_TABLE" }',
+      '$INDENT    if (System.getenv("PSYSONIC_ANDROID_CI") == "1" && signingConfigs.findByName("psysonic") == null) {',
+      '$INDENT        signingConfig = signingConfigs.getByName("debug")',
+      '$INDENT    }',
+    ].join('\n')
+    : '';
   gradle = gradle.replace(open, (match, indent) =>
-    `${match}${tagged(`${indent}    signingConfigs.findByName("psysonic")?.let { signingConfig = it }`)}`);
+    `${match}${tagged(`${indent}    signingConfigs.findByName("psysonic")?.let { signingConfig = it }${symbols.replaceAll('$INDENT', indent)}`)}`);
 }
+
+// Native symbols. Tauri's template keeps them through `packaging` inside the debug build
+// type, but `packaging` is not per build type: the release APK carried the Rust library
+// unstripped (about 20 MB of symbol tables). Release strips them again; the symbol table
+// goes into the bundle as native debug symbols for Play's crash reports. Stripping uses the
+// NDK named by NDK_HOME (set by CI and the build scripts), see `ndkPath` above.
+const stripRelease = `androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.keepDebugSymbols.set(emptySet())
+    }
+}`;
 
 // The tester APK installs next to the Play version: Play owns `dev.psysonic.player`, an
 // APK with the same id but another signature can only replace it. PSYSONIC_ANDROID_BETA=1
@@ -413,11 +474,17 @@ ${indent}if (System.getenv("PSYSONIC_ANDROID_BETA") == "1") {
 ${indent}    applicationIdSuffix = ".beta"
 ${indent}    manifestPlaceholders["appLabel"] = "Psysonic Beta"
 ${indent}    manifestPlaceholders["activityLabel"] = "Psysonic Beta"
+${indent}} else if (System.getenv("PSYSONIC_ANDROID_CI") == "1") {
+${indent}    // The CI test APK: next to the Play and the tester builds, never in their place.
+${indent}    applicationIdSuffix = ".ci"
+${indent}    manifestPlaceholders["appLabel"] = "Psysonic CI"
+${indent}    manifestPlaceholders["activityLabel"] = "Psysonic CI"
 ${indent}}`)}`);
 // A library that declares a hardware feature as required takes the app away from every device
 // without it on Play (the camera of the QR scan, see the manifest above). The merged manifest
 // may only carry optional features; anything else stops the build.
-gradle = gradle.trimEnd() + gradleEol + tagged(`afterEvaluate {
+gradle = gradle.trimEnd() + gradleEol + tagged(`${stripRelease}
+afterEvaluate {
     tasks.matching { it.name.startsWith("process") && it.name.endsWith("MainManifest") }.configureEach {
         doLast {
             outputs.files.asFileTree.matching { include("**/AndroidManifest.xml") }.forEach { merged ->
@@ -473,4 +540,4 @@ writeFileSync(gradleFile, gradle);
     + (TV_BUILD ? `${eol}${indent}classpath("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${TV_KOTLIN}") ${GRADLE_TAG}` : ''));
   writeFileSync(rootGradleFile, root);
 }
-console.log(`[patch-gen] gradle: dependencies (verifier ${verifier.version}), signing, lint baseline, beta build, optional features check${TV_BUILD ? ', TV screens' : ''}`);
+console.log(`[patch-gen] gradle: dependencies (verifier ${verifier.version}), signing, lint baseline, beta build, release symbols stripped, optional features check${TV_BUILD ? ', TV screens' : ''}`);

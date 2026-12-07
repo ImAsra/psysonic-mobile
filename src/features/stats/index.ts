@@ -5,3 +5,6 @@
  * not re-exported here.
  */
 export { usePlayerStatsRecordingEnabled } from './hooks/usePlayerStatsRecordingEnabled';
+export { default as RewindReminderBanner } from './components/RewindReminderBanner';
+// The touch shell's header ring (the phone's Rewind lives in `./mobile`).
+export { default as MobileRewindRing } from './mobile/MobileRewindRing';

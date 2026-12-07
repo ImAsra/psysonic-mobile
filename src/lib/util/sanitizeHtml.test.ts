@@ -1,5 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeBioHtml } from './sanitizeHtml';
+import { sanitizeBioHtml, sanitizeHtml } from './sanitizeHtml';
+
+describe('sanitizeHtml', () => {
+  const hrefOf = (html: string) => {
+    const a = new DOMParser().parseFromString(sanitizeHtml(html), 'text/html').querySelector('a');
+    return a?.getAttribute('href') ?? null;
+  };
+
+  it('keeps web and mail links and relative ones', () => {
+    expect(hrefOf('<a href="https://example.org/x">x</a>')).toBe('https://example.org/x');
+    expect(hrefOf('<a href="mailto:band@example.org">x</a>')).toBe('mailto:band@example.org');
+    expect(hrefOf('<a href="/x">x</a>')).toBe('/x');
+  });
+
+  it('drops javascript links, also disguised ones', () => {
+    expect(hrefOf('<a href="javascript:alert(1)">x</a>')).toBeNull();
+    expect(hrefOf('<a href="java&#9;script:alert(1)">x</a>')).toBeNull();
+    expect(hrefOf('<a href="java&#10;script:alert(1)">x</a>')).toBeNull();
+    expect(hrefOf('<a href="&#1;javascript:alert(1)">x</a>')).toBeNull();
+    expect(hrefOf('<a href=" JavaScript:alert(1)">x</a>')).toBeNull();
+  });
+
+  it('drops other schemes', () => {
+    expect(hrefOf('<a href="data:text/html,x">x</a>')).toBeNull();
+    expect(hrefOf('<a href="intent://x#Intent;end">x</a>')).toBeNull();
+    expect(hrefOf('<a href="vbscript:x">x</a>')).toBeNull();
+  });
+
+  it('removes svg and math, which carry their own link attributes', () => {
+    const out = sanitizeHtml('a<svg><a xlink:href="javascript:alert(1)"><text>x</text></a></svg><math></math>b');
+    expect(out).toBe('ab');
+  });
+
+  it('removes handlers and inline styles', () => {
+    expect(sanitizeHtml('<p onclick="x()" style="position:fixed">t</p>')).toBe('<p>t</p>');
+  });
+});
 
 describe('sanitizeBioHtml', () => {
   it('drops the trailing "Read more on Last.fm" link', () => {

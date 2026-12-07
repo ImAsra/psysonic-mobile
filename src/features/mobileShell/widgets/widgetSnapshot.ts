@@ -21,7 +21,17 @@ export interface WidgetSnapshot {
   recent: WidgetAlbum[];
   next: WidgetSong[];
   mix: { title: string; hint?: string };
-  labels: { nowPlaying: string; nothingPlaying: string; recentlyPlayed: string; upNext: string };
+  labels: {
+    nowPlaying: string;
+    nothingPlaying: string;
+    recentlyPlayed: string;
+    upNext: string;
+    /** Screen reader names of the widget buttons. */
+    play: string;
+    pause: string;
+    previous: string;
+    next: string;
+  };
 }
 
 export interface WidgetNow {
@@ -173,6 +183,10 @@ export async function buildWidgetSnapshot(recent: WidgetAlbum[]): Promise<Widget
       nothingPlaying: t('tray.nothingPlaying'),
       recentlyPlayed: t('home.recentlyPlayed'),
       upNext: t('queue.upNext'),
+      play: t('player.play'),
+      pause: t('player.pause'),
+      previous: t('player.prev'),
+      next: t('player.next'),
     },
   };
 }

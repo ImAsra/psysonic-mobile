@@ -13,12 +13,17 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.webkit.WebSettings
+import androidx.core.content.edit
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,7 +49,44 @@ object PsysonicCarPlayer {
 
   private var appContext: Context? = null
 
-  private fun ensurePlayer(ctx: Context): ExoPlayer = player ?: ExoPlayer.Builder(ctx.applicationContext.also { appContext = it })
+  // The songs to scrobble are kept on disk too: in RAM only, they were lost when Android
+  // stopped the process before the app took the queue over.
+  private const val PLAYED_PREFS = "psysonic_car_played"
+  private const val PLAYED_KEY = "played"
+
+  private fun savePlayed() {
+    appContext?.getSharedPreferences(PLAYED_PREFS, Context.MODE_PRIVATE)
+      ?.edit { putString(PLAYED_KEY, played.toString()) }
+  }
+
+  private fun storedPlayed(ctx: Context): JSONArray = runCatching {
+    JSONArray(ctx.getSharedPreferences(PLAYED_PREFS, Context.MODE_PRIVATE).getString(PLAYED_KEY, null) ?: "[]")
+  }.getOrDefault(JSONArray())
+
+  private fun clearPlayed(ctx: Context?) {
+    ctx?.getSharedPreferences(PLAYED_PREFS, Context.MODE_PRIVATE)?.edit { remove(PLAYED_KEY) }
+  }
+
+  private fun ensurePlayer(ctx: Context): ExoPlayer = player ?: run {
+    // A new player after the process was stopped: the songs heard before still count.
+    if (played.length() == 0) {
+      val stored = storedPlayed(ctx.applicationContext)
+      for (i in 0 until stored.length()) played.put(stored.get(i))
+    }
+    newPlayer(ctx)
+  }
+
+  private fun newPlayer(ctx: Context): ExoPlayer = ExoPlayer.Builder(ctx.applicationContext.also { appContext = it })
+    // The web view's User-Agent, not Android's default `Dalvik/…`: Navidrome keys its players on
+    // user + client + User-Agent, so the default would list the car as a player of its own.
+    .setMediaSourceFactory(
+      DefaultMediaSourceFactory(ctx.applicationContext).setDataSourceFactory(
+        DefaultDataSource.Factory(
+          ctx.applicationContext,
+          DefaultHttpDataSource.Factory().setUserAgent(WebSettings.getDefaultUserAgent(ctx.applicationContext)),
+        ),
+      ),
+    )
     // PsysonicMedia asks for audio focus and answers its loss, as for the web view's player.
     .setAudioAttributes(
       AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
@@ -104,6 +146,7 @@ object PsysonicCarPlayer {
     val needed = if (durationMs > 0) minOf(durationMs.toLong() / 2, SCROBBLE_MAX_MS) else SCROBBLE_MAX_MS
     if (heard >= needed) {
       played.put(JSONObject().put("track", entry.getJSONObject("track")).put("startedAtMs", trackStartedAt))
+      savePlayed()
     }
   }
 
@@ -246,6 +289,9 @@ object PsysonicCarPlayer {
   private fun playOn() {
     val p = player ?: return
     if (p.playbackState == Player.STATE_IDLE) p.prepare()
+    // At the end of the queue `play()` did nothing and the car's Play button seemed dead:
+    // start the queue again from its first song.
+    if (p.playbackState == Player.STATE_ENDED) p.seekToDefaultPosition(0)
     p.play()
   }
 
@@ -265,8 +311,8 @@ object PsysonicCarPlayer {
    * The app is open: its player takes the queue from here. Returns what it needs (the queue,
    * where it stood, whether it played, the songs to scrobble) and stops this player.
    */
-  fun handover(): String? {
-    val p = player ?: return null
+  fun handover(ctx: Context? = null): String? {
+    val p = player ?: return storedHandover(ctx)
     // The session shows paused until the app's player reports; it stayed on "playing" (wake
     // lock, foreground service) when the app then played nothing.
     PsysonicMedia.reportNative(false, p.currentPosition)
@@ -282,6 +328,24 @@ object PsysonicCarPlayer {
       .put("played", JSONArray(played.toString()))
     release()
     return json.toString()
+  }
+
+  /**
+   * No player (the process was stopped since): only the songs heard before, for the app to
+   * scrobble; an empty queue plays nothing (`applyCarHandover`).
+   */
+  private fun storedHandover(ctx: Context?): String? {
+    val context = ctx ?: appContext ?: return null
+    val stored = storedPlayed(context)
+    if (stored.length() == 0) return null
+    clearPlayed(context)
+    return JSONObject()
+      .put("tracks", JSONArray())
+      .put("index", 0)
+      .put("positionSecs", 0.0)
+      .put("playing", false)
+      .put("played", stored)
+      .toString()
   }
 
   /** The app plays something of its own: this player stops, its queue is dropped. */
@@ -302,5 +366,6 @@ object PsysonicCarPlayer {
     heardSince = 0
     trackStartedAt = 0
     while (played.length() > 0) played.remove(0)
+    clearPlayed(appContext)
   }
 }

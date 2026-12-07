@@ -132,13 +132,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Hub — play on your other devices and control them from anywhere
 
-**By [@ImAsra](https://github.com/ImAsra), [@Manwe-777](https://github.com/Manwe-777) and [@Psychotoxical](https://github.com/Psychotoxical), PRs [#1907](https://github.com/Psysonic/psysonic/pull/1907), [#1916](https://github.com/Psysonic/psysonic/pull/1916)**
+**By [@ImAsra](https://github.com/ImAsra), [@Manwe-777](https://github.com/Manwe-777) and [@Psychotoxical](https://github.com/Psychotoxical), PRs [#1907](https://github.com/Psysonic/psysonic/pull/1907), [#1916](https://github.com/Psysonic/psysonic/pull/1916), [#1919](https://github.com/Psysonic/psysonic/pull/1919)**
 
 * Psysonic can connect to a hub you host yourself ([Psysonic Hub](https://github.com/Psysonic/psysonic-hub#quick-start), a small Docker container you install separately on your own server or NAS; the settings and the help link to its installation guide). Your devices then see each other: pick one under **Play on** in the player bar, the fullscreen player or the mini player, and playback moves there with the queue and the position. The other devices become remotes for it, and the hub's web page works as a remote from any browser.
 * Set it up under **Settings → Integrations → Realtime hub** with the hub's address and token. It is off by default; without it nothing changes. The **Hub control** switch lets a device play on its own while still showing what the others play.
 * Optionally keeps settings identical on every device: playback, volume normalization, lyrics, appearance, equalizer and key bindings. Which of them are shared is chosen on the hub's web page.
 * An address typed without `http://` or `https://` connects encrypted unless it is on your local network, and the settings warn when a connection is unencrypted. Your music server's credentials never leave the device.
 * The hub never sees your music server's address or user name, only a key derived from them and the hub token. Update the hub and the app on all devices together: until then, devices on different versions count as using different music servers.
+* Phones and TVs keep their own volume: while one of them plays, the volume slider in Psysonic is greyed out and says to set the volume on the device. TVs have their own icon in the device lists.
+* Sign in a TV with the code it shows: under **Play on → Sign in a TV…** or as the last row of the device list in the hub settings. Psysonic shows the TV's name and asks before connecting it.
+
+### Copy the update command with one click
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1914](https://github.com/Psysonic/psysonic/pull/1914)**
+
+* The update window shows the command to run for Flatpak, the AUR and WinGet. Each command now has a copy button at the end of its line; a check mark confirms the copy.
+
+### A new login screen, with restore from backup
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), suggested by [@ImAsra](https://github.com/ImAsra), PR [#1917](https://github.com/Psysonic/psysonic/pull/1917)**
+
+* The login screen shows the current app icon, the Psysonic wordmark and the slogan **Unleash Your Music**.
+* **Restore from backup** below the form brings your settings, servers and library over from another computer before you log in. If servers are already saved, Psysonic asks before replacing them.
 
 ## Fixed
 
@@ -353,6 +368,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Every cover that finished loading made every cover on screen redraw, including the queue and track rows. While a page was still loading covers, the app kept redrawing about ten times a second. A large playlist page could take 30 seconds to settle; it now settles in about a second and a half, and album pages are several times faster.
 
 ## Changed
+
+### New seek bar style: Finewave
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1921](https://github.com/Psysonic/psysonic/pull/1921)**
+
+* **Settings → Appearance → Seekbar style** has a new **Finewave** option next to Truewave. It draws the song's waveform with thin bars in two layers: the light outer layer shows the loudest moments, the solid inner layer the average level.
+* Both layers are spread between the quiet and the loud parts of each song, so heavily mastered songs that look like a solid block in Truewave show their shape.
+* Truewave stays the default. The style tiles in the settings now tell screen readers which one is selected.
+
+### Seek bar styles Pseudowave and Pulse Wave removed
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1924](https://github.com/Psysonic/psysonic/pull/1924)**
+
+* **Settings → Appearance → Seekbar style** no longer offers **Pseudowave** and **Pulse Wave**. Truewave and Finewave show the real waveform of each song, and Full Wave is the animated wave.
+* If you used one of them, Psysonic switches you automatically: Pseudowave becomes **Line & Dot**, Pulse Wave becomes **Full Wave**. This also applies to settings restored from an older backup and to settings sent by an older device through the Hub.
+
+### Continue listening remembers a list from its first song
+
+**By [@Psychotoxical](https://github.com/Psychotoxical), PR [#1920](https://github.com/Psysonic/psysonic/pull/1920)**
+
+* An album or playlist now shows up in **Continue listening** as soon as one of its songs has started playing, not only after a song played to the end. Leave it for another list and it keeps the song and the second where you stopped.
+* Lists started in shuffle or in private mode are still not remembered, and playing a list to its last song still clears it.
 
 ### Code rewritten ahead of the app store releases
 

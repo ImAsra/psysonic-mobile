@@ -101,6 +101,8 @@ export const player = {
   hubPlayOn: '播放到',
   hubPlayingOn: '正在 {{name}} 上播放',
   hubDifferentServer: '使用了不同的音乐服务器或账号',
+  hubCastingFrom: '正在从 {{name}} 投放',
+  hubVolumeOnDevice: '请在设备上调节音量',
   hubTransferServerMismatch: '该设备使用了不同的音乐服务器或账号，因此无法将播放转移到该设备。',
   hubTransferTimeout: '当前播放设备未能及时响应。传输已取消。',
   hubTransferQueueSaveFailed: '当前播放设备无法保存播放队列。传输已取消。',
@@ -117,4 +119,5 @@ export const player = {
   hubJoinHint: '在此停止并控制 {{name}}',
   hubPlayHere: '在此播放',
   hubPlayHereHint: '{{name}} 将暂停',
+  outputFailed: '音频输出反复失败。播放已暂停，按播放重试。',
 };

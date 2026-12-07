@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The playback notification's buttons and the notification channels' names
+     (PsysonicMediaService, PsysonicDownloadService). -->
+<resources>
+  <string name="notif_previous">Previous</string>
+  <string name="notif_play">Play</string>
+  <string name="notif_pause">Pause</string>
+  <string name="notif_next">Next</string>
+  <string name="channel_playback">Playback</string>
+  <string name="channel_downloads">Downloads</string>
+</resources>

@@ -101,6 +101,8 @@ export const player = {
   hubPlayOn: 'Afspelen op',
   hubPlayingOn: 'Speelt af op {{name}}',
   hubDifferentServer: 'Gebruikt een andere muziekserver of account',
+  hubCastingFrom: 'Gecast vanaf {{name}}',
+  hubVolumeOnDevice: 'Stel het volume in op het apparaat',
   hubTransferServerMismatch: 'Dat apparaat gebruikt een andere muziekserver of account, waardoor het afspelen niet daarheen kan worden overgezet.',
   hubTransferTimeout: 'Het apparaat dat afspeelt reageerde niet op tijd. De overdracht is geannuleerd.',
   hubTransferQueueSaveFailed: 'Het apparaat dat afspeelt kon de wachtrij niet opslaan. De overdracht is geannuleerd.',
@@ -117,4 +119,5 @@ export const player = {
   hubJoinHint: 'Hier stoppen en {{name}} bedienen',
   hubPlayHere: 'Hier afspelen',
   hubPlayHereHint: '{{name}} pauzeert',
+  outputFailed: 'De audio-uitvoer valt steeds weg. Afspelen gepauzeerd; druk op Afspelen om het opnieuw te proberen.',
 };

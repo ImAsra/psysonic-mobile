@@ -314,8 +314,17 @@ async fn open_ranged_or_streaming_input(
         }
     }
 
-    if let (true, Some(total), true) = (supports_range, ranged_total_size, stream_hint.is_some()) {
-        let total_usize = total as usize;
+    let ranged_len = ranged_total_size.and_then(|total| {
+        super::stream::ranged_ram_len(total, super::stream::RANGED_RAM_MAX_BYTES)
+    });
+    if ranged_total_size.is_some() && ranged_len.is_none() {
+        crate::app_eprintln!(
+            "[stream] {} MB is too large for the RAM-backed ranged source; streaming instead",
+            ranged_total_size.unwrap_or(0) / (1024 * 1024)
+        );
+    }
+    if let (true, Some(total_usize), true) = (supports_range, ranged_len, stream_hint.is_some()) {
+        let total = total_usize as u64;
         crate::app_deprintln!(
             "[stream] RangedHttpSource selected — total={} KB, hint={:?}",
             total_usize / 1024,

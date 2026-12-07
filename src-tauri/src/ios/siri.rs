@@ -33,6 +33,8 @@ use tauri::{AppHandle, Emitter, Listener};
 const RESPONSE_CONTINUE_IN_APP: isize = 2;
 /// `INPlayMediaIntentResponseCodeSuccess` (Intents SDK, `INPlayMediaIntentResponse.h`).
 const RESPONSE_SUCCESS: isize = 4;
+/// `INPlayMediaIntentResponseCodeFailure`: nothing in the library matched.
+const RESPONSE_FAILURE: isize = 6;
 /// How long Siri's answer waits for the web layer before asking to continue in the app.
 const ANSWER_WAIT: Duration = Duration::from_secs(6);
 /// How long a request waits for the web layer at all.
@@ -65,6 +67,8 @@ struct PlayRequest {
     media_type: isize,
     artist_name: Option<String>,
     album_name: Option<String>,
+    /// The answer Siri waits for; the web layer reports the outcome under it (`siri:played`).
+    answer_id: Option<u64>,
 }
 
 define_class!(
@@ -83,19 +87,17 @@ define_class!(
                 request.artist_name,
                 request.album_name
             );
-            if deliver(request) {
-                answer(completion, RESPONSE_SUCCESS);
-                return;
-            }
-            // Waits for the web layer; Siri hears once it listens, or after `ANSWER_WAIT`.
             let id = NEXT_ANSWER.fetch_add(1, Ordering::Relaxed);
             ANSWERS.with(|answers| answers.borrow_mut().insert(id, completion.copy()));
+            let mut request = request;
+            request.answer_id = Some(id);
+            // Siri hears the outcome once the web layer found (or did not find) something. A
+            // search can take longer than Siri waits: then "success" as before, the music
+            // starts when it is found. Answered "success" at once, Siri also said so when
+            // nothing matched.
+            let late = if deliver(request) { RESPONSE_SUCCESS } else { RESPONSE_CONTINUE_IN_APP };
             // SAFETY: UIKit calls the handler on the main queue; the timer runs on its run loop.
-            unsafe {
-                after_on_main(ANSWER_WAIT, move || {
-                    answer_waiting(Some(id), RESPONSE_CONTINUE_IN_APP)
-                })
-            };
+            unsafe { after_on_main(ANSWER_WAIT, move || answer_waiting(Some(id), late)) };
         }
     }
 );
@@ -125,7 +127,7 @@ fn answer_waiting(id: Option<u64>, code: isize) {
         }
     });
     for completion in owed {
-        if code != RESPONSE_SUCCESS {
+        if code == RESPONSE_CONTINUE_IN_APP {
             crate::app_eprintln!("[siri] web layer not ready; asking to continue in the app");
         }
         answer(&completion, code);
@@ -157,6 +159,7 @@ unsafe fn request_from(intent: &AnyObject) -> PlayRequest {
             media_type: 0,
             artist_name: None,
             album_name: None,
+            answer_id: None,
         };
     }
     let media_type: isize = msg_send![search, mediaType];
@@ -165,6 +168,7 @@ unsafe fn request_from(intent: &AnyObject) -> PlayRequest {
         media_type,
         artist_name: text(msg_send![search, artistName]),
         album_name: text(msg_send![search, albumName]),
+        answer_id: None,
     }
 }
 
@@ -220,6 +224,26 @@ pub(crate) fn listen(app: &AppHandle) {
     if let Err(error) = app.plugin(page_loads) {
         crate::app_eprintln!("[siri] page load watch not added: {error}");
     }
+
+    let played = app.clone();
+    app.listen_any("siri:played", move |event| {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Played {
+            answer_id: Option<u64>,
+            played: bool,
+        }
+        let Ok(outcome) = serde_json::from_str::<Played>(event.payload()) else {
+            return;
+        };
+        let Some(id) = outcome.answer_id else { return };
+        let code = if outcome.played {
+            RESPONSE_SUCCESS
+        } else {
+            RESPONSE_FAILURE
+        };
+        let _ = played.run_on_main_thread(move || answer_waiting(Some(id), code));
+    });
 
     let ready = app.clone();
     app.listen_any("siri:ready", move |_| {

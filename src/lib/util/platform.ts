@@ -19,3 +19,17 @@ export const IS_ANDROID: boolean = IS_MOBILE_SHELL && __PSY_MOBILE_PLATFORM__ ==
  * before the page loads.
  */
 export const IS_TV_NATIVE: boolean = IS_ANDROID && typeof window !== 'undefined' && 'PsysonicTvNative' in window;
+/**
+ * The Android app on Android TV / Google TV (`MainActivity.isTv`). Same APK as the phone;
+ * decided once at start-up.
+ */
+export const IS_TV: boolean = IS_ANDROID && detectTv();
+
+function detectTv(): boolean {
+  try {
+    const host = (window as { PsysonicAndroidShell?: { isTv?(): boolean } }).PsysonicAndroidShell;
+    return host?.isTv?.() === true;
+  } catch {
+    return false;
+  }
+}

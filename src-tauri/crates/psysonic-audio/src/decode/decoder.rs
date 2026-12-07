@@ -307,7 +307,9 @@ impl Iterator for SizedDecoder {
                     Ok(decoded) => {
                         self.consecutive_decode_errors = 0;
                         self.spec = decoded.spec().clone();
-                        self.buffer = Self::make_buffer(&decoded);
+                        // Into the buffer the last packet left: no allocation per packet
+                        // (this runs in the output callback for in-memory sources).
+                        decoded.copy_to_vec_interleaved(&mut self.buffer);
                         self.current_frame_offset = 0;
                         // A packet that gapless trimming emptied is not the end of
                         // the stream — the same rule both constructors follow.

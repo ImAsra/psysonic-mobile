@@ -1,6 +1,4 @@
 export const login = {
-  subtitle: 'Playerul tău Navidrome Desktop',
-  subtitleTouch: 'Playerul tău de muzică Navidrome',
   serverName: 'Numele Serverului (opțional)',
   serverNamePlaceholder: 'Navidrome-ul meu',
   serverUrl: 'URL Server',
@@ -21,4 +19,8 @@ export const login = {
   orMagicString: 'Sau un string magic',
   magicStringPlaceholder: 'Lipește un string distribuit (psysonic1-…)',
   magicStringInvalid: 'String magic invalid sau ilizibil.',
+  anotherComputer: 'Folosești Psysonic pe alt computer?',
+  anotherDevice: 'Folosești Psysonic pe alt dispozitiv?',
+  restoreBackup: 'Restaurează din backup',
+  restoringBackup: 'Se restaurează backupul…',
 };

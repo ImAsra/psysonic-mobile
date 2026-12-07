@@ -101,6 +101,8 @@ export const player = {
   hubPlayOn: 'Odtwarzaj na',
   hubPlayingOn: 'Odtwarzanie na {{name}}',
   hubDifferentServer: 'Używa innego serwera muzycznego lub konta',
+  hubCastingFrom: 'Przesyłane z {{name}}',
+  hubVolumeOnDevice: 'Ustaw głośność na urządzeniu',
   hubTransferServerMismatch: 'To urządzenie korzysta z innego serwera muzycznego lub konta, więc nie można na nie przenieść odtwarzania.',
   hubTransferTimeout: 'Urządzenie odtwarzające nie odpowiedziało na czas. Transfer został anulowany.',
   hubTransferQueueSaveFailed: 'Urządzenie odtwarzające nie mogło zapisać swojej kolejki. Transfer został anulowany.',
@@ -117,4 +119,5 @@ export const player = {
   hubJoinHint: 'Zatrzymaj tutaj i steruj {{name}}',
   hubPlayHere: 'Graj tutaj',
   hubPlayHereHint: '{{name}} się wstrzyma',
+  outputFailed: 'Wyjście audio ciągle zawodzi. Odtwarzanie wstrzymane; naciśnij Odtwórz, aby spróbować ponownie.',
 };

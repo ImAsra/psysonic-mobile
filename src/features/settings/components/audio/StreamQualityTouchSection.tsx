@@ -64,8 +64,12 @@ export function StreamQualityTouchSection({ t }: { t: TFunction }) {
     if (kbpsChoice === null) return;
     const kbps = sanitizeStreamMaxBitRateKbps(Number(kbpsChoice));
     setQuality(address, kbps);
-    // Without a cap Navidrome sends the original file; the format only matters with one.
-    if (kbps === 0) return;
+    // "Original" hides the format choice, so clear it too: Navidrome transcodes to a `format`
+    // even without `maxBitRate`, and a format kept from before would still be sent.
+    if (kbps === 0) {
+      setFormat(address, 'auto');
+      return;
+    }
     const currentFormat = formatByAddress[address] ?? 'auto';
     const formatChoice = await sheet.request({
       title: t('settings.streamFormatLabel'),

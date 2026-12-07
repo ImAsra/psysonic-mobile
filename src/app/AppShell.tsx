@@ -1,3 +1,4 @@
+import { startCastHub } from '@/features/mobileShell/android/castHub';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { ensurePlaybackServerActive } from '@/features/playback/utils/playback/playbackServer';
@@ -32,6 +33,10 @@ import ConnectionIndicator from '@/app/ConnectionIndicator';
 import { HistoryNavButtons } from '@/app/HistoryNavButtons';
 import AppUpdater from '@/features/updater/components/AppUpdater';
 import TitleBar from '@/app/TitleBar';
+import RewindAnnouncement from '@/features/stats/components/RewindAnnouncement';
+import RewindStoryHost from '@/features/stats/components/RewindStoryHost';
+import MobileRewindAnnouncement from '@/features/stats/mobile/MobileRewindAnnouncement';
+import MobileRewindStoryHost from '@/features/stats/mobile/MobileRewindStoryHost';
 import { OrbitExitModal, OrbitSessionBar, OrbitStartTrigger } from '@/features/orbit';
 import { useOrbitHost } from '@/features/orbit';
 import { useOrbitGuest } from '@/features/orbit';
@@ -108,6 +113,7 @@ import {
  * sync. Mounted under `<RequireAuth>` and shared across all routes.
  */
 export function AppShell() {
+  useEffect(startCastHub, []);
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const isWindowFullscreen = useWindowFullscreenState();
@@ -370,6 +376,8 @@ export function AppShell() {
         <MobileSelectionBar />
         {!isMobilePlayer && <MobileMiniPlayer />}
         {!isMobilePlayer && <MobileTabBar />}
+        <MobileRewindAnnouncement />
+        <MobileRewindStoryHost />
         {globalOverlays}
       </div>
     );
@@ -449,6 +457,8 @@ export function AppShell() {
           </OverlayScrollArea>
         </div>
         </div>
+        {!isMobile && <RewindAnnouncement />}
+        <RewindStoryHost />
       </main>
       {!isMobile && (
         <AppShellQueueResizerSeam

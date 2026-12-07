@@ -17,6 +17,7 @@ permissions:
   contents: read
 
 env:
+  NDK_VERSION: 28.2.13676358
   CARGO_TERM_COLOR: never
 
 jobs:
@@ -29,6 +30,8 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
+          # The tested Rust, not whatever stable is today.
+          toolchain: 1.98.1
           targets: aarch64-linux-android
 
       - uses: Swatinem/rust-cache@v2
@@ -42,7 +45,9 @@ jobs:
 
       - name: NDK toolchain for C dependencies
         run: |
-          ndk="$ANDROID_NDK_LATEST_HOME"
+          ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+          # The tested NDK, not the image's latest; installed when the image lacks it.
+          [ -d "$ndk" ] || yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
           bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
           {
             echo "NDK_HOME=$ndk"
@@ -114,6 +119,8 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
+          # The tested Rust, not whatever stable is today.
+          toolchain: 1.98.1
           targets: aarch64-linux-android
 
       - uses: Swatinem/rust-cache@v2
@@ -122,36 +129,39 @@ jobs:
 
       - name: NDK location
         run: |
-          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          ndk="$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"
+          # The tested NDK, not the image's latest; installed when the image lacks it.
+          [ -d "$ndk" ] || yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
 
       - run: npm ci
 
       - run: npx tauri android init --ci
 
       # What the Android app needs beyond Tauri's Gradle template (see the script).
+      # PSYSONIC_ANDROID_CI: the test APK gets its own id (dev.psysonic.player.ci), so it
+      # installs next to the Play and tester builds, and signs with the debug key.
       - run: node src-tauri/android/patch-gen.mjs
+        env:
+          PSYSONIC_ANDROID_CI: '1'
 
       - run: npx tauri icon src-tauri/icons/ios-app-icon.png
 
-      # Debug-signed for now: installs side by side on test phones. The release key
-      # for Google Play and Obtainium comes later (plan #20).
+      # A release build: not debuggable, so it runs (and measures) like the store build.
       - name: Build Android APK
         env:
           # Touch shell; TAURI_ENV_PLATFORM=android selects it too, this keeps it explicit.
           PSY_MOBILE_SHELL: '1'
-          # Optimised Rust inside the debug-signed APK: unoptimised, the first library
-          # sync holds the database for over ten minutes on a phone and pages never load.
-          CARGO_PROFILE_DEV_OPT_LEVEL: '3'
-          CARGO_PROFILE_DEV_DEBUG: line-tables-only
-        run: npx tauri android build --ci --debug --apk --target aarch64
+          PSYSONIC_ANDROID_CI: '1'
+        run: npx tauri android build --ci --apk --target aarch64
 
       - name: Collect the APK
         run: |
-          apk=$(find src-tauri/gen/android -name '*.apk' -path '*debug*' | head -n 1)
+          apk=$(find src-tauri/gen/android -name '*.apk' -path '*release*' | head -n 1)
           if [ -z "$apk" ]; then echo "::error::No APK found"; exit 1; fi
           mkdir -p out
-          cp "$apk" "out/psysonic-${{ github.run_number }}-debug.apk"
+          cp "$apk" "out/psysonic-${{ github.run_number }}-ci.apk"
           ls -la out
 
       - uses: actions/upload-artifact@v7
