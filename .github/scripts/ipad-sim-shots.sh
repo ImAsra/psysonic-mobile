@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The screenshots of the iPad screenshot job (.github/workflows/ios-ipad-sim.yml): every simulator
-# it picks, upright and in landscape, the home page and an album page.
+# it picks, upright and in landscape, the home page and an album page. Landscape pictures are
+# turned upright when the app turned (turn_upright).
 #
 # Needs the simulator app built under src-tauri/gen/apple/build, and TEST_LOGIN and ALBUM_ROUTE
 # from the server step. ONLY_DEVICE (a name from pick_devices) limits it to that device.
@@ -81,26 +82,31 @@ shoot() {
     return 1
   fi
   capture "$udid" "screenshots/$base.png"
+  if [ "$orientation" = landscape ]; then turn_upright "$udid" "$base"; fi
 }
 
-# Measurement, between the landscape pictures of the home page and the album: sets the main
-# screen to its landscape size (simctl io screenConfig geometry, height x width) and keeps what
-# the simulator reports about the screen before and after in logs/<name>-landscape-probe.txt.
-# Never fails the device.
-probe_landscape_screen() {
-  local udid=$1 name=$2 size
-  {
-    echo "before:"
-    xcrun simctl io "$udid" enumerate < /dev/null 2>&1 | grep -E 'Pixel Size|UI Orientation' || true
-    size=$(xcrun simctl io "$udid" enumerate < /dev/null 2>&1 \
-      | sed -nE '/Screen Type: Integrated/,/UI Orientation/ s/.*Pixel Size: \{([0-9]+), ([0-9]+)\}.*/\2x\1/p' \
-      | head -n 1 || true)
-    echo "screenConfig --display=1 geometry $size:"
-    xcrun simctl io "$udid" screenConfig --display=1 geometry "$size" < /dev/null 2>&1 || echo "exit $?"
-    sleep 3
-    echo "after:"
-    xcrun simctl io "$udid" enumerate < /dev/null 2>&1 | grep -E 'Pixel Size|UI Orientation' || true
-  } > "logs/$name-landscape-probe.txt" 2>&1
+# The app's own log file (psysonic-cli.log in its data container), or nothing.
+app_log_path() {
+  local udid=$1 data
+  data=$(xcrun simctl get_app_container "$udid" "$bundle" data < /dev/null 2> /dev/null) || return 0
+  find "$data" -type f -name psysonic-cli.log 2> /dev/null | head -n 1 || true
+}
+
+# turn_upright <udid> <picture name>: simctl takes every picture as the screen is built,
+# upright. When the app log says the scene turned to landscape (orientation 3, the one side
+# sim_screenshots.rs asks for), the interface lies on its side in the picture: it is turned
+# back 90° anticlockwise. A turn UIKit refused leaves the picture as it is.
+turn_upright() {
+  local udid=$1 base=$2 log turned file
+  log=$(app_log_path "$udid")
+  if [ -z "$log" ]; then return 0; fi
+  turned=$(grep -h 'after the request: scene orientation' "$log" | tail -n 1 \
+    | sed -nE 's/.*scene orientation ([0-9]+).*/\1/p' || true)
+  echo "$base: scene orientation in the app log: ${turned:-none}"
+  if [ "$turned" != 3 ]; then return 0; fi
+  for file in "screenshots/$base.png" "screenshots/$base"-display*.png; do
+    if [ -f "$file" ]; then sips -r 270 "$file" > /dev/null; fi
+  done
 }
 
 # run_device <name> <udid>
@@ -116,7 +122,6 @@ run_device() {
     if [ "$name" = iphone ] && [ "$orientation" = landscape ]; then continue; fi
     shoot "$udid" "$name" "$orientation" home "" "$first"
     first=20
-    if [ "$orientation" = landscape ]; then probe_landscape_screen "$udid" "$name"; fi
     shoot "$udid" "$name" "$orientation" album "$ALBUM_ROUTE" 20
   done
 }
@@ -168,16 +173,15 @@ for label, pattern in wanted:
 '
 }
 
-# The app's own log file (psysonic-cli.log in its data container) to logs/<name>.app.log.
-# The files of simctl launch --stdout/--stderr stay empty for this app.
+# The app's own log file to logs/<name>.app.log. The files of simctl launch --stdout/--stderr
+# stay empty for this app.
 collect_app_log() {
-  local udid=$1 name=$2 data log
-  data=$(xcrun simctl get_app_container "$udid" "$bundle" data < /dev/null 2> /dev/null) || return 0
-  log=$(find "$data" -type f -name psysonic-cli.log 2> /dev/null | head -n 1 || true)
+  local udid=$1 name=$2 log
+  log=$(app_log_path "$udid")
   if [ -n "$log" ]; then
     cp "$log" "logs/$name.app.log" || echo "::warning::$name: the app log was not copied"
   else
-    echo "::warning::$name: no psysonic-cli.log in $data"
+    echo "::warning::$name: no psysonic-cli.log in the app's data container"
   fi
 }
 

@@ -4,7 +4,8 @@
 //!
 //! - `PSYSONIC_TEST_ORIENTATION=landscape`: the window scene turns to landscape; the
 //!   scene's orientation before and after, and UIKit's refusal if any, go to the app log,
-//!   which the job keeps,
+//!   which the job reads and keeps. On the iPad UIKit takes the request only from an app
+//!   that requires full screen, which the job's build does,
 //! - `PSYSONIC_TEST_LOGIN`: `{"url","username","password"}` of the job's own throwaway
 //!   server; the login form is filled and sent when it shows,
 //! - `PSYSONIC_TEST_ROUTE`: the page to open once logged in (`/album/<id>`).
@@ -22,8 +23,10 @@ use objc2::{class, msg_send};
 use objc2_foundation::NSString;
 use tauri::{AppHandle, Manager};
 
-/// `UIInterfaceOrientationMaskLandscape` (both sides).
-const MASK_LANDSCAPE: usize = (1 << 3) | (1 << 4);
+/// `UIInterfaceOrientationMaskLandscapeRight`: one side only, so the scene always ends up as
+/// `UIInterfaceOrientationLandscapeRight` (3) and the job knows which way to turn the
+/// pictures back upright.
+const MASK_LANDSCAPE: usize = 1 << 3;
 
 /// The script is offered to the page this often and this many times: it runs once per page
 /// load, as soon as there is a page.

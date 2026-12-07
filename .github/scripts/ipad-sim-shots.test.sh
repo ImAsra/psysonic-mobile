@@ -25,9 +25,12 @@ sleep() { :; }
 
 # The stand-in. Devices: DUO has two screens and no default display; BROKENINSTALL fails to
 # install; BROKENSHOT cannot take a screenshot; GONE has no app running. Only PHONE's app has
-# written its log file.
+# written its log file, and its scene turned to landscape (3).
 mkdir -p "$work/containers/PHONE/tmp"
-echo "[12:00:00] app log line" > "$work/containers/PHONE/tmp/psysonic-cli.log"
+printf '%s\n' "[12:00:00] app log line" \
+  "[12:00:01] [sim-screenshots] after the request: scene orientation 3, controller allows 30" \
+  > "$work/containers/PHONE/tmp/psysonic-cli.log"
+sips() { echo "sips $*" >> "$calls"; }
 xcrun() {
   echo "$*" >> "$calls"
   [ "$1" = simctl ] || return 99
@@ -37,10 +40,7 @@ xcrun() {
       local udid=$2 op=$3 display="" file="" arg
       shift 3
       case "$op" in
-        enumerate)
-          echo "ports of $udid"
-          printf '%s\n' "    Screen Type: Integrated" "    Pixel Size: {1668, 2420}" "    UI Orientation: Portrait"
-          ;;
+        enumerate) echo "ports of $udid" ;;
         screenshot)
           for arg in "$@"; do
             case "$arg" in
@@ -165,16 +165,31 @@ check "every device shut down" [ "$(grep -c '^simctl shutdown' "$calls")" = 4 ]
 check "album page: orientation, route and login handed over" \
   called "handed over: orientation=landscape route=/album/release-1 login=$TEST_LOGIN"
 check "home page: no route" called "handed over: orientation=portrait route= login=$TEST_LOGIN"
-check "landscape probe: the screen set to landscape size" \
-  called "simctl io PHONE screenConfig --display=1 geometry 2420x1668"
-check "landscape probe: before and after kept" [ "$(grep -c 'UI Orientation' logs/ipad-c-landscape-probe.txt)" = 2 ]
-check "landscape probe: between the landscape home and album pictures" in_order \
-  "logs/ipad-c-landscape-home.out.log" "simctl io PHONE screenConfig" "logs/ipad-c-landscape-album.out.log"
-check "landscape probe: none for the upright pictures" in_order \
-  "logs/ipad-c-portrait-album.out.log" "simctl io PHONE screenConfig"
+check "turned app: landscape picture turned upright once taken" in_order \
+  "simctl io PHONE screenshot screenshots/ipad-c-landscape-home.png" "sips -r 270 screenshots/ipad-c-landscape-home.png"
+check "turned app: landscape album turned upright" called "sips -r 270 screenshots/ipad-c-landscape-album.png"
+check "turned app: upright pictures left as they are" not_called "sips -r 270 screenshots/ipad-c-portrait"
+check "no app log: landscape pictures left as they are" not_called "sips -r 270 screenshots/iphone-duo"
 check "app log: kept" grep -q "app log line" logs/ipad-c.app.log
 check "app log: none without an installed app" missing logs/ipad-a.app.log
 check "app log: a warning when there is none" grep -q "::warning::iphone-duo: no psysonic-cli.log" shoot.log
+
+# turn_upright: a turn UIKit refused (1) leaves the picture; a turned Duo has each screen's
+# picture turned.
+mkdir -p "$work/containers/REFUSED/tmp" "$work/containers/TURNEDDUO/tmp"
+echo "[t] [sim-screenshots] after the request: scene orientation 1, controller allows 2" \
+  > "$work/containers/REFUSED/tmp/psysonic-cli.log"
+echo "[t] [sim-screenshots] after the request: scene orientation 3, controller allows 30" \
+  > "$work/containers/TURNEDDUO/tmp/psysonic-cli.log"
+: > screenshots/refused-landscape-home.png
+: > screenshots/duo-t-landscape-home-display1-1398x2034.png
+: > screenshots/duo-t-landscape-home-display3-2007x2853.png
+: > "$calls"
+turn_upright REFUSED refused-landscape-home > /dev/null
+turn_upright TURNEDDUO duo-t-landscape-home > /dev/null
+check "turn refused: picture left as it is" not_called "sips -r 270 screenshots/refused"
+check "Duo turned: outer screen upright" called "sips -r 270 screenshots/duo-t-landscape-home-display1-1398x2034.png"
+check "Duo turned: inner screen upright" called "sips -r 270 screenshots/duo-t-landscape-home-display3-2007x2853.png"
 
 # The iPhone takes no landscape set.
 printf '%s\n' "iphone PHONE iPhone-17" > devices.txt
