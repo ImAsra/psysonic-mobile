@@ -13,17 +13,27 @@ object TvLook {
   private var context: Context? = null
   private val _backdrop = MutableStateFlow(Backdrop.Cover)
   val backdrop: StateFlow<Backdrop> = _backdrop
+  /** The rail's entries, hidden and ordered by the user (Settings › Personalisierung). */
+  private val _rail = MutableStateFlow(TvRailLayout.default)
+  val rail: StateFlow<TvRailLayout> = _rail
 
   fun init(context: Context) {
     if (this.context != null) return
     val app = context.applicationContext
     this.context = app
-    val saved = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("backdrop", null)
+    val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val saved = prefs.getString("backdrop", null)
     _backdrop.value = Backdrop.entries.firstOrNull { it.id == saved } ?: Backdrop.Cover
+    _rail.value = TvRailLayout.decode(prefs.getString("rail", null))
   }
 
   fun setBackdrop(next: Backdrop) {
     _backdrop.value = next
     context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString("backdrop", next.id)?.apply()
+  }
+
+  fun setRail(next: TvRailLayout) {
+    _rail.value = next
+    context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString("rail", next.encode())?.apply()
   }
 }

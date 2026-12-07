@@ -24,6 +24,9 @@ data class TvAlbum(
 ) {
   /** Unique across servers (ids of two servers can match). */
   val key get() = "${serverId.orEmpty()}:$id"
+
+  /** The albums page's letter: the one an artist of that name would sit under. */
+  val letter: String = tvArtistBucket(name)
 }
 
 /** The saved servers by id (the sign-in state), for items that carry another server's id. */
@@ -109,6 +112,9 @@ object TvSubsonic {
 
   private fun fanOut(server: TvServer): List<TvServer> =
     browsed.takeIf { list -> list.size > 1 && list.any { it.id == server.id } } ?: listOf(server)
+
+  /** True when lists merge several servers: their pages then come one after the other. */
+  fun fansOut(server: TvServer): Boolean = fanOut(server).size > 1
 
   private fun folderQuery(server: TvServer, only: List<String>? = null): String =
     (only ?: folders[server.id].orEmpty()).joinToString("") { "&musicFolderId=${enc(it)}" }
@@ -330,18 +336,6 @@ object TvSubsonic {
       TvGenre(g.optString("value"), g.optInt("songCount"), g.optInt("albumCount"))
     }.filter { it.name.isNotBlank() && it.songCount > 0 }
   }
-
-  /** Up to [count] songs of a genre, in the server's order (`getSongsByGenre`, desktop caps at 500). */
-  suspend fun songsByGenre(server: TvServer, genre: String, count: Int = 500): List<TvSong> {
-    val servers = fanOut(server)
-    if (servers.size == 1) return songsByGenreOne(server, genre, count)
-    return servers.flatMap { s ->
-      runCatching { songsByGenreOne(s, genre, count) }.getOrDefault(emptyList()).map { it.copy(serverId = s.id.takeIf { id -> id != server.id }) }
-    }.take(count)
-  }
-
-  private suspend fun songsByGenreOne(server: TvServer, genre: String, count: Int): List<TvSong> =
-    songsOf(get(server, "getSongsByGenre", "genre=${enc(genre)}&count=$count${folderQuery(server)}").optJSONObject("songsByGenre")?.optJSONArray("song"))
 
   /** The server's internet radio stations (`getInternetRadioStations`). */
   suspend fun radioStations(server: TvServer): List<TvStation> {

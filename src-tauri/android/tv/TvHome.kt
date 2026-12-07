@@ -21,6 +21,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,7 +78,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -116,18 +120,33 @@ enum class TvPage(private val text: () -> String, val icon: String) {
 }
 
 private val RailClosed = 56.dp
-private val RailOpen = 210.dp
+internal val RailOpen = 210.dp
 
-/** The rail's measures: all entries fit on a 540 dp screen without scrolling (TvRailTest). */
+/**
+ * The rail's measures (draft of 07.12.2026): logo, the Search and Settings tiles, the
+ * entries and the now-playing block fit on a 540 dp screen without scrolling (TvRailTest).
+ */
 object TvRail {
   val header = 36.dp
-  val headerGap = 4.dp
   val padding = 14.dp
-  val gap = 3.dp
-  fun itemHeight(twoLines: Boolean) = if (twoLines) 42.dp else 32.dp
+  val tile = 32.dp
+  val tileGap = 9.dp
+  val tilesTop = 6.dp
+  val tilesBottom = 10.dp
+  val gap = 2.dp
+  val itemHeight = 29.dp
+  /** The open rail's now-playing block: heading, song line and the buttons (TvNowBarView). */
+  val nowBlock = 108.dp
+  val nowGap = 6.dp
+  /** Left and right of the rail's content. */
+  val side = 12.dp
+  /** Inside the now-playing block, and between its buttons: closer than elsewhere to fit. */
+  val nowPadding = 8.dp
+  val nowButtonGap = 4.dp
 
-  /** The open rail's height with [entries] entries, one of them two lines high. */
-  fun height(entries: Int) = padding * 2 + header + headerGap + itemHeight(true) + itemHeight(false) * (entries - 1) + gap * (entries + 1)
+  /** The open rail's height with [entries] entries and the now-playing block. */
+  fun height(entries: Int) =
+    padding * 2 + header + tilesTop + tile + tilesBottom + itemHeight * entries + gap * (entries - 1) + nowGap + nowBlock
 }
 
 /** Signed in: the rail on the left, the chosen page beside it. */
@@ -144,6 +163,13 @@ fun TvHome(web: TvWeb, server: TvServer) {
   DisposableEffect(hostView) { onDispose { hostView.keepScreenOn = false } }
   var page by remember { mutableStateOf(TvPage.Start) }
   var railOpen by remember { mutableStateOf(false) }
+  // A page the rail opened because the focus rested on its entry: the focus stays in the rail
+  // until the user steps in (Right or OK). Any other way of opening a page takes the focus.
+  var dwelled by remember { mutableStateOf<TvPage?>(null) }
+  val pageEntry = remember(page, dwelled) { TvPageEntry(takeFocus = dwelled != page) }
+  val railLayout by TvLook.rail.collectAsState()
+  val playOn by TvHubBridge.playOn.collectAsState()
+  val focusManager = LocalFocusManager.current
   // The player opened from a page (Play on a playlist): Back returns there, not to the start page.
   var playerFrom by remember { mutableStateOf<TvPage?>(null) }
   var playerOverDetail by remember { mutableStateOf(false) }
@@ -241,7 +267,8 @@ fun TvHome(web: TvWeb, server: TvServer) {
   val backStep = TvRules.backStep(page, railOpen, playerFrom)
   BackHandler(enabled = details.isEmpty() && backStep != null) {
     when (val step = backStep) {
-      TvBack.Rail -> railFocus.requestFocus()
+      // The open page's entry may be hidden in the rail: then the rail's first entry.
+      TvBack.Rail -> if (!runCatching { railFocus.requestFocus() }.getOrDefault(false)) focusManager.moveFocus(FocusDirection.Left)
       is TvBack.Page -> {
         page = step.page
         playerFrom = null
@@ -278,6 +305,21 @@ fun TvHome(web: TvWeb, server: TvServer) {
     }
   }
 
+  /** A page from the rail: by OK it takes the focus, by the focus resting on its entry it does not. */
+  fun open(next: TvPage, takeFocus: Boolean) {
+    details.clear()
+    playerOverDetail = false
+    playerFrom = null
+    dwelled = if (takeFocus) null else next
+    if (next == TvPage.Lucky) {
+      startLucky()
+      page = TvPage.NowPlaying
+    } else {
+      luckyNote = null
+      page = next
+    }
+  }
+
   /** A "continue listening" point: its list again, from the song and second it stood at. */
   fun resume(point: TvResumePoint) {
     scope.launch {
@@ -298,7 +340,9 @@ fun TvHome(web: TvWeb, server: TvServer) {
 
   Box(Modifier.fillMaxSize().background(TvColors.Base)) {
     // From the rail to the right the focus returns to the card it came from (5.4).
-    Box(Modifier.fillMaxSize().padding(start = RailClosed)) { CompositionLocalProvider(LocalTvFocusReturn provides pageFocus) {
+    // In the page, the focus is the user's again: what opens next takes the focus as usual.
+    Box(Modifier.fillMaxSize().padding(start = RailClosed).onFocusChanged { if (it.hasFocus) dwelled = null }) {
+      CompositionLocalProvider(LocalTvFocusReturn provides pageFocus, LocalTvPageEntry provides pageEntry) {
       val detail = details.lastOrNull()
       if (detail != null && playerOverDetail) {
         // Opened from an album: the player on top, Back returns to the album.
@@ -363,7 +407,7 @@ fun TvHome(web: TvWeb, server: TvServer) {
           })
           TvPage.New -> TvNewPage(server, newMemory, onOpen = { details.add(TvDetail.Album(it.id, it.serverId)) })
           TvPage.Genres -> TvGenresPage(
-            server, genresMemory,
+            web, server, genresMemory,
             onOpenAlbum = { details.add(TvDetail.Album(it.id, it.serverId)) },
             onOpenPlayer = {
               playerFrom = TvPage.Genres
@@ -402,30 +446,35 @@ fun TvHome(web: TvWeb, server: TvServer) {
         },
       )
     }
-    if (railOpen) Box(Modifier.fillMaxSize().background(TvColors.Crust.copy(alpha = 0.72f)))
+    if (railOpen) Box(Modifier.fillMaxSize().background(TvColors.RailScrim))
     TvRail(
       page = page,
+      entries = railLayout.shown(luckyAvailable),
       activeFocus = railFocus,
       open = railOpen,
-      showNowPlaying = player.current != null,
-      showLucky = luckyAvailable,
-      nowPlayingLine = player.current?.let { "${it.title} · ${it.artist}" },
+      nowBar = tvNowBarOf(player.current, player.playing, playOn),
+      onNowAction = { action ->
+        if (playOn.activeName != null) {
+          scope.launch { tvAttempt { web.call("hubRemote", JSONObject().put("action", action.hub)) } }
+        } else when (action) {
+          TvNowAction.Previous -> TvPlayer.previous()
+          TvNowAction.Toggle -> TvPlayer.toggle()
+          TvNowAction.Next -> TvPlayer.next()
+        }
+      },
       onOpenChange = { railOpen = it },
       onLeave = { right ->
         if (TvRules.railExitTarget(right, pageFocus.memory.key)) runCatching { pageFocus.requester.requestFocus() }
+        // A page the rail opened by itself: in at the control it wanted the focus on.
+        else if (right) pageEntry.parked?.let { runCatching { it.requestFocus() } }
       },
-      onPick = {
-        details.clear()
-        playerOverDetail = false
-        playerFrom = null
-        if (it == TvPage.Lucky) {
-          startLucky()
-          page = TvPage.NowPlaying
-        } else {
-          luckyNote = null
-          page = it
-        }
+      onPick = { next ->
+        // OK on the page that is already open (the rail opened it while the focus rested
+        // there) steps into it.
+        if (next == page && details.isEmpty() && !playerOverDetail) focusManager.moveFocus(FocusDirection.Right)
+        else open(next, takeFocus = true)
       },
+      onDwell = { next -> open(next, takeFocus = false) },
     )
     // A song that could not be played says so (the phone shows a toast); the queue moves on.
     // A station that failed or went away says so too; the radio page shows Play again.
@@ -445,73 +494,165 @@ fun TvHome(web: TvWeb, server: TvServer) {
 @Composable
 private fun TvRail(
   page: TvPage,
+  entries: List<TvPage>,
   activeFocus: FocusRequester,
   open: Boolean,
-  showNowPlaying: Boolean,
-  showLucky: Boolean,
-  nowPlayingLine: String?,
+  nowBar: TvNowBar?,
+  onNowAction: (TvNowAction) -> Unit,
   onOpenChange: (Boolean) -> Unit,
   onLeave: (right: Boolean) -> Unit,
   onPick: (TvPage) -> Unit,
+  onDwell: (TvPage) -> Unit,
 ) {
   val width by animateDpAsState(if (open) textWidth(RailOpen, 150.dp) else RailClosed, label = "rail")
-  val entries = TvPage.entries.filter { (it != TvPage.NowPlaying || showNowPlaying) && (it != TvPage.Lucky || showLucky) }
+  val currentPage by rememberUpdatedState(page)
+  val dwell by rememberUpdatedState(onDwell)
+  // The focus resting on an entry opens its page (07.12.2026); moving on before that
+  // cancels it, so scrolling through the rail loads nothing. Only a move inside the rail counts:
+  // the entry the focus lands on when coming in from the page never opens anything by itself.
+  var resting by remember { mutableStateOf<TvPage?>(null) }
+  val dwellGuard = remember { TvRailDwell() }
+  // Up from the first entry goes to Search, the tile with the first focus (as drafted).
+  val searchFocus = remember { FocusRequester() }
+  fun focusedInRail(entry: TvPage?) {
+    resting = dwellGuard.focused(entry)
+  }
+  LaunchedEffect(resting) {
+    val entry = resting ?: return@LaunchedEffect
+    if (!TvRules.dwellOpens(entry, currentPage)) return@LaunchedEffect
+    delay(TV_RAIL_DWELL_MS)
+    if (resting == entry && TvRules.dwellOpens(entry, currentPage)) dwell(entry)
+  }
   Column(
     Modifier
       .width(width)
       .fillMaxHeight()
       .background(TvColors.Mantle)
-      // With large text the entries are taller than the screen: the focus scrolls them along.
-      .verticalScroll(rememberScrollState())
-      .padding(horizontal = 12.dp, vertical = TvRail.padding)
+      // The closed rail cuts off what only the open one shows (the Settings tile).
+      .clipToBounds()
+      .padding(horizontal = TvRail.side, vertical = TvRail.padding)
       .semantics { spokenLabel(TvText.library) }
-      .onFocusChanged { onOpenChange(it.hasFocus) }
-      .focusProperties { onExit = { onLeave(requestedFocusDirection == FocusDirection.Right) } }
-      .focusRestorer(activeFocus)
+      .onFocusChanged {
+        onOpenChange(it.hasFocus)
+        if (!it.hasFocus) {
+          resting = null
+          dwellGuard.left()
+        }
+      }
+      .focusProperties {
+        onExit = {
+          if (TvRules.railLetsGo(requestedFocusDirection)) onLeave(requestedFocusDirection == FocusDirection.Right)
+          else cancelFocusChange()
+        }
+        // In at the open page's entry, never at the one last left there.
+        // The player's entry is the block's "open player" button, there in the closed rail too.
+        onEnter = { runCatching { activeFocus.requestFocus() } }
+      }
       .focusGroup(),
-    verticalArrangement = Arrangement.spacedBy(TvRail.gap),
   ) {
     Box(Modifier.height(TvRail.header).padding(start = 4.dp), contentAlignment = Alignment.CenterStart) {
       if (open) Image(TvWordmark, contentDescription = "Psysonic", modifier = Modifier.width(125.dp))
       else Image(TvMark, contentDescription = "Psysonic", modifier = Modifier.width(22.dp))
     }
-    Spacer(Modifier.height(TvRail.headerGap))
-    for (entry in entries) {
-      val active = entry == page
-      val shape = RoundedCornerShape(8.dp)
-      Surface(
-        onClick = { onPick(entry) },
-        modifier = Modifier
-          .fillMaxWidth()
-          .then(if (active) Modifier.focusRequester(activeFocus) else Modifier)
-          // The open page is "selected" for TalkBack, not only coloured.
-          .speaks(entry.label) { selected = active },
-        shape = ClickableShape(8),
-        colors = TvFocus.colors(
-          container = if (active) TvColors.Mauve.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,
-          content = if (active) TvColors.Mauve else TvColors.Subtext,
-        ),
-        border = TvFocus.border(shape),
-        scale = TvFocus.scale(),
-      ) {
-        Row(
-          // The row carries the height, so icon and label sit in the middle of the pill (Frank,
-          // 06.12.2026: the text sat at the top).
-          Modifier.fillMaxWidth().silent().heightIn(min = TvRail.itemHeight(entry == TvPage.NowPlaying && open)).padding(horizontal = 8.dp, vertical = 3.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          TvIcon(entry.icon, tint = LocalContentColor.current, size = 18.dp)
-          if (open) {
-            Column {
-              TvLabel(entry.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-              if (entry == TvPage.NowPlaying && nowPlayingLine != null) {
-                TvLabel(nowPlayingLine, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = LocalContentColor.current.copy(alpha = 0.8f))
+    // Search and Settings as two tiles under the logo. The closed rail is too narrow for the
+    // second one: it waits there unseen, so nothing below moves when the rail opens.
+    Row(
+      Modifier.padding(top = TvRail.tilesTop, bottom = TvRail.tilesBottom).wrapContentWidth(Alignment.Start, unbounded = true),
+      horizontalArrangement = Arrangement.spacedBy(TvRail.tileGap),
+    ) {
+      // The closed rail has room for one tile: Search, or Settings while that page is open.
+      val tiles = TvRules.railTiles(open, page)
+      tiles.forEachIndexed { i, tile ->
+        key(tile) {
+          val active = tile == page
+          var base = Modifier.onFocusChanged { if (it.isFocused) focusedInRail(null) }
+            // The other tile waits there unseen.
+            .alpha(if (open || i == 0) 1f else 0f)
+          if (tile == TvPage.Search) base = base.focusRequester(searchFocus)
+          TvRailTile(tile, active, if (active) base.focusRequester(activeFocus) else base) { onPick(tile) }
+        }
+      }
+    }
+    // With large text the entries are taller than their space: the focus scrolls them along.
+    Column(
+      Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(TvRail.gap),
+    ) {
+      entries.forEachIndexed { i, entry ->
+        key(entry) {
+          val active = entry == page
+          val shape = RoundedCornerShape(8.dp)
+          Surface(
+            onClick = { onPick(entry) },
+            modifier = Modifier
+              .fillMaxWidth()
+              .then(if (active) Modifier.focusRequester(activeFocus) else Modifier)
+              .then(if (i == 0) Modifier.focusProperties { up = searchFocus } else Modifier)
+              .onFocusChanged {
+                if (it.isFocused) focusedInRail(entry) else if (resting == entry) resting = null
               }
+              // The open page is "selected" for TalkBack, not only coloured.
+              .speaks(entry.label) { selected = active },
+            shape = ClickableShape(8),
+            colors = TvFocus.colors(
+              container = if (active) TvColors.Mauve.copy(alpha = 0.18f) else androidx.compose.ui.graphics.Color.Transparent,
+              content = if (active) TvColors.Mauve else TvColors.Subtext,
+            ),
+            border = TvFocus.border(shape),
+            scale = TvFocus.scale(),
+          ) {
+            Row(
+              // The row carries the height, so icon and label sit in the middle of the pill (Frank,
+              // 06.12.2026: the text sat at the top).
+              Modifier.fillMaxWidth().silent().heightIn(min = TvRail.itemHeight).padding(horizontal = 8.dp, vertical = 3.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              TvIcon(entry.icon, tint = LocalContentColor.current, size = 18.dp)
+              if (open) TvLabel(entry.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
           }
         }
       }
+    }
+    // Always at the bottom while something plays, here or on another device of the hub: the
+    // music is controlled from the rail, the full-screen player opens from its last button.
+    if (nowBar != null) {
+      Spacer(Modifier.height(TvRail.nowGap))
+      // Open or closed, the same block: closed it shows only its "open player" button.
+      TvNowBarView(
+        modifier = Modifier.onFocusChanged { if (it.hasFocus) focusedInRail(null) },
+        bar = nowBar,
+        right = null,
+        onAction = onNowAction,
+        onOpenPlayer = { onPick(TvPage.NowPlaying) },
+        background = TvColors.Base,
+        padding = TvRail.nowPadding,
+        gap = TvRail.nowButtonGap,
+        openPlayerFocus = if (page == TvPage.NowPlaying) activeFocus else null,
+        collapsed = !open,
+      )
+    }
+  }
+}
+
+/** Search or Settings as a tile under the logo. */
+@Composable
+private fun TvRailTile(target: TvPage, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+  val shape = RoundedCornerShape(6.dp)
+  Surface(
+    onClick = onClick,
+    modifier = modifier.size(TvRail.tile).speaks(target.label) { selected = active },
+    shape = ClickableShape(6),
+    colors = TvFocus.colors(
+      container = if (active) TvColors.Mauve.copy(alpha = 0.18f) else TvColors.Surface0,
+      content = if (active) TvColors.Mauve else TvColors.Subtext,
+    ),
+    border = TvFocus.border(shape),
+    scale = TvFocus.scale(),
+  ) {
+    Box(Modifier.fillMaxSize().silent(), contentAlignment = Alignment.Center) {
+      TvIcon(target.icon, tint = LocalContentColor.current, size = 17.dp)
     }
   }
 }
@@ -602,13 +743,15 @@ private fun TvStart(
   val returnFocus = remember { FocusRequester() }
   var focusedOnce by remember { mutableStateOf(false) }
   val hasFirst = player.current != null || memory.points.isNotEmpty() || !recent.isNullOrEmpty()
+  // Opened by the focus resting on its rail entry, the page keeps its first focus for later.
+  val entry = LocalTvPageEntry.current
   LaunchedEffect(hasFirst) {
     if (hasFirst && !focusedOnce) {
       focusedOnce = true
-      val back = memory.lastKey != null && focusWhenReady(returnFocus, tries = 10)
+      val back = memory.lastKey != null && entry.focus(returnFocus, tries = 10)
       // Back on its card once; from then on the plain column rule applies again.
       memory.lastKey = null
-      if (!back) focusWhenReady(firstFocus)
+      if (!back) entry.focus(firstFocus)
     }
   }
   val openFromRow = { rowId: String, album: TvAlbum ->

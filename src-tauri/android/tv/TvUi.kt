@@ -72,6 +72,20 @@ object TvColors {
   val MauveDeep = Color(0xFF8839EF)
   /** Red dark enough to read on the light focused surface (Latte red). */
   val RedDeep = Color(0xFFD20F39)
+
+  /** The main action, filled (the desktop's `.player-btn-primary`: `--accent`, `--text-on-accent`). */
+  val Accent = Mauve
+  val OnAccent = Crust
+
+  /**
+   * Dims the page under the open rail, lighter than under a panel: a page opened by resting on
+   * its entry still shows (07.12.2026). The rail itself is opaque and stays as it is.
+   */
+  val RailScrim = Crust.copy(alpha = 0.45f)
+  /** Dims the page under a side panel. */
+  val PanelScrim = Crust.copy(alpha = 0.6f)
+  /** Dims the page under the question before leaving. */
+  val QuestionScrim = Crust.copy(alpha = 0.72f)
 }
 
 /** The open page's focus memory and the requester its remembered card carries (5.4). */
@@ -137,14 +151,16 @@ object TvFonts {
 object TvFocus {
   val scale = 1.04f
   val edge = 2.dp
+  val container = TvColors.Text
+  val content = TvColors.Base
 
   @Composable
   fun colors(container: Color = Color.Transparent, content: Color = TvColors.Text) =
     ClickableSurfaceDefaults.colors(
       containerColor = container,
       contentColor = content,
-      focusedContainerColor = TvColors.Text,
-      focusedContentColor = TvColors.Base,
+      focusedContainerColor = TvFocus.container,
+      focusedContentColor = TvFocus.content,
       pressedContainerColor = TvColors.Subtext,
       pressedContentColor = TvColors.Base,
     )
@@ -154,8 +170,48 @@ object TvFocus {
     focusedBorder = Border(BorderStroke(edge, TvColors.Mauve), inset = 0.dp, shape = shape),
   )
 
+  /**
+   * A button filled in Mauve would hide the Mauve edge: focused, it gets a ring outside with a
+   * strip of the background in between, as Psysonic's Vision themes draw it (`outline: 2px solid
+   * var(--accent); outline-offset: 2px`).
+   */
+  val ringWidth = 2.dp
+  val ringGap = 2.dp
+
+  /** How far the ring reaches out of its button. */
+  val ringReach = ringGap + ringWidth
+
+  /**
+   * The border's inset is the middle of its stroke, not its outer edge: measured on the
+   * projector (07.12.2026) an inset of gap + width left a 3 dp gap and reached 5 dp out.
+   */
+  val ringInset = ringGap + ringWidth / 2
+
+  /** The strip of background the ring keeps to the next button in its row. */
+  val ringClearance = 1.dp
+
+  /**
+   * What a ringed button of [size] in a row spaced by [gap] needs on each side, so its ring,
+   * grown with the focus lift, keeps [ringClearance] to its neighbours: otherwise the next
+   * button in the row is drawn over the ring.
+   */
+  fun ringRoom(size: Dp, gap: Dp): Dp =
+    (ringReach + size * ((scale - 1f) / 2f) + ringClearance - gap).coerceAtLeast(0.dp)
+
+  @Composable
+  fun ring(shape: Shape) = ClickableSurfaceDefaults.border(
+    focusedBorder = Border(BorderStroke(ringWidth, TvColors.Accent), inset = ringInset, shape = shape),
+  )
+
   @Composable
   fun scale() = ClickableSurfaceDefaults.scale(focusedScale = scale)
+}
+
+/** The round buttons: on pages, in the player and its "Jetzt läuft" bar, and the player's Play. */
+object TvButtonSize {
+  val round = 36.dp
+  val player = 44.dp
+  val playerBig = 54.dp
 }
 
 /**
@@ -273,7 +329,7 @@ object TvBackdrops {
    * stays at or below [MAX_BRIGHT], where the player's grey subtext still reads at 4.5:1 and
    * its white text at 7:1. Dark and colourful covers keep more of their colour that way.
    */
-  private const val MAX_BRIGHT = 64f
+  internal const val MAX_BRIGHT = 64f
   private const val DARKEN_MIN = 0.45f
   private const val DARKEN_MAX = 0.9f
 

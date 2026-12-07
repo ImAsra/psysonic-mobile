@@ -139,7 +139,7 @@ fun TvSourcePanel(
   BackHandler(onBack = onClose)
   val first = remember { FocusRequester() }
   LaunchedEffect(Unit) { focusWhenReady(first) }
-  Box(Modifier.fillMaxSize().background(TvColors.Crust.copy(alpha = 0.6f))) {
+  Box(Modifier.fillMaxSize().background(TvColors.PanelScrim)) {
     Column(
       Modifier.align(Alignment.CenterEnd).width(340.dp).fillMaxHeight().background(TvColors.Mantle)
         .padding(start = 22.dp, end = 22.dp, top = 22.dp)
