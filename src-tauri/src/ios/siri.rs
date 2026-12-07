@@ -207,7 +207,7 @@ pub(crate) fn listen(app: &AppHandle) {
     if APP.set(app.clone()).is_err() {
         return;
     }
-    // The library's artist names, so Siri hears "Motorjesus" instead of a name it knows.
+    // The library's artist names, so Siri hears the user's own artists, not names it knows.
     let vocabulary = app.clone();
     app.listen_any("siri:vocabulary", move |event| {
         let Ok(names) = serde_json::from_str::<Vec<String>>(event.payload()) else {
