@@ -79,7 +79,7 @@ object TvColors {
 
   /**
    * Dims the page under the open rail, lighter than under a panel: a page opened by resting on
-   * its entry still shows (07.12.2026). The rail itself is opaque and stays as it is.
+   * its entry still shows. The rail itself is opaque and stays as it is.
    */
   val RailScrim = Crust.copy(alpha = 0.45f)
   /** Dims the page under a side panel. */
@@ -125,7 +125,7 @@ fun TvTheme(content: @Composable () -> Unit) {
 }
 
 /**
- * The Psy apps' fonts (Frank, 06.12.2026): Space Grotesk for headings, like the desktop's
+ * The Psy apps' fonts: Space Grotesk for headings, like the desktop's
  * `--font-display`; body text stays in the system font. Space Grotesk has Latin only: Android
  * draws Cyrillic, Greek and CJK from the system font, glyph by glyph.
  */
@@ -145,7 +145,7 @@ object TvFonts {
 }
 
 /**
- * The one focus look (look C, finer since 03.12.2026): the focused element turns light with
+ * The one focus look (look C, the finer one): the focused element turns light with
  * dark text, a thin Mauve edge and a slight lift, so focus never rests on colour alone.
  */
 object TvFocus {
@@ -183,7 +183,7 @@ object TvFocus {
 
   /**
    * The border's inset is the middle of its stroke, not its outer edge: measured on the
-   * projector (07.12.2026) an inset of gap + width left a 3 dp gap and reached 5 dp out.
+   * projector, an inset of gap + width left a 3 dp gap and reached 5 dp out.
    */
   val ringInset = ringGap + ringWidth / 2
 
@@ -316,8 +316,8 @@ object TvCovers {
 
 /**
  * The full-screen player's background: the cover, blurred and darkened, worked out once per
- * cover off the main thread and then shown as a still picture (Frank, 05.12.2026: "einfach nur
- * ein starres Bild. Das muss vorberechnet sein."). Small on purpose: the screen scales it up,
+ * cover off the main thread and then shown as a still picture, never
+ * blurred while drawing. Small on purpose: the screen scales it up,
  * which also adds to the softness.
  */
 object TvBackdrops {

@@ -61,7 +61,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-// The last four pages (Frank's drafts 04.12.2026: random mix B, new A, radio B, genres B).
+// The last four pages (drafts: random mix B, new A, radio B, genres B).
 // Random mix, genres and radio are a list on the left and its content on the right, like the
 // playlists page: the content follows the focus in the list, OK on an entry goes to "Play".
 
@@ -443,7 +443,7 @@ fun TvRadioPage(web: TvWeb, server: TvServer, memory: TvRadioMemory) {
   val chosen = memory.stations.firstOrNull { it.id == memory.chosen }
   Row(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 14.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
     TvSideList(TvText.radio, memory.stations, { it.id }, memory.chosen, entryFocus, playFocus, { memory.chosen = it.id }) { s, isChosen, m ->
-      // OK on a station plays it at once; the focus moves to its button, now "Stop" (Frank, 05.12.2026).
+      // OK on a station plays it at once; the focus moves to its button, now "Stop".
       TvListRow(s.name, null, isChosen, m, marked = keyOf(s) in favorites) {
         memory.chosen = s.id
         scope.launch {

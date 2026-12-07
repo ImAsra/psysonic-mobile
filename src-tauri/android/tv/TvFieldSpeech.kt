@@ -25,7 +25,7 @@ import androidx.compose.ui.platform.LocalView
 /**
  * Text fields' labels in the app's language. A text field's own text is what was typed, so it
  * needs a label of its own, and Compose cannot give it one TalkBack reads: a `contentDescription`
- * lands on a separate, unfocusable node (measured on the projector, 06.12.2026, also with
+ * lands on a separate, unfocusable node (measured on the projector, also with
  * `mergeDescendants`), and the hint property is internal in Compose 1.13. TalkBack then read the
  * placeholder in the system's voice. So each field tells this object where it is on the screen
  * and what it is called ([fieldLabel]); a wrapper around the Compose view's accessibility

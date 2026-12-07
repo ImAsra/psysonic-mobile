@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Large text (4.9, measured 05.12.2026 on the projector at font size 2.0): the rail cut
+ * Large text (4.9, measured on the projector at font size 2.0): the rail cut
  * "Einstellungen", the settings tabs cut "Personalisierung", the continue cards lost a line.
  * Boxes with text grow with the font size by the part of their width that holds text.
  */

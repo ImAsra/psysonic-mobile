@@ -71,9 +71,8 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * The groups of the TV settings. A setting gets a group of its own rather than a catch-all
- * (Frank, 05.12.2026: "lieber 2, 3 Menüpunkte mehr … statt die irgendwo reinzuordnen, wo sie
- * nicht hingehören").
+ * The groups of the TV settings. A setting gets a group of its own rather than a catch-all:
+ * a few more entries are easier to find than a setting filed where it does not belong.
  */
 private enum class TvSettingsGroup {
   Server, Hub, Playback, Lyrics, Personal, About;
@@ -109,9 +108,9 @@ private sealed class TvSheet {
   /** The player's "Mehr": the sound settings with their values, each opening its choice. */
   class More(val rows: List<TvChoice>, val onOpen: (String) -> Unit) : TvSheet()
   class Confirm(val title: String, val text: String, val action: String, val danger: Boolean = false, val onConfirm: () -> Unit) : TvSheet()
-  /** What the hub is and where to get it (Frank, 05.12.2026, draft C). */
+  /** What the hub is and where to get it (draft C). */
   object HubInfo : TvSheet()
-  /** The rail's entries: on and off, and in which order (07.12.2026). */
+  /** The rail's entries: on and off, and in which order. */
   object Rail : TvSheet()
 }
 
@@ -366,7 +365,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
           verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           for (g in TvSettingsGroup.entries) {
-            // Each group says what is set in it (Frank, 06.12.2026), nothing while still loading.
+            // Each group says what is set in it, nothing while still loading.
             val subtitle = when (g) {
               TvSettingsGroup.Server -> tvGroupSubtitle(servers?.firstOrNull { it.active }?.label)
               TvSettingsGroup.Hub -> tvGroupSubtitle(hub?.let { if (it.signedIn) TvText.hubOn else TvText.hubOff })
@@ -509,7 +508,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
             }
             TvSettingsGroup.Hub -> {
               val h = hub
-              // Nobody knows what a hub is (Frank, 05.12.2026): first what it is and where to get it.
+              // Not everyone knows what a hub is: first what it is and where to get it.
               val infoFocus = remember { FocusRequester() }
               TvSettingRow(
                 TvText.hubInfoRow, TvText.hubInfoRowNote, arrow = true, onLeft = groupsEntry,
@@ -590,7 +589,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
                   closeSheet()
                 }
               }
-              // Hot cache (draft 05.12.2026): OK switches it, the limit steps with Left and Right.
+              // Hot cache: OK switches it, the limit steps with Left and Right.
               val hotOn by TvHotCache.enabled.collectAsState()
               val hotLimit by TvHotCache.limitMb.collectAsState()
               val hotUsed by TvHotCache.usedBytes.collectAsState()
@@ -664,7 +663,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
                   }
                 }
               }
-              // The rail's entries: hide and reorder them (07.12.2026).
+              // The rail's entries: hide and reorder them.
               val railLayout by TvLook.rail.collectAsState()
               val railRowFocus = remember { FocusRequester() }
               TvSettingRow(
@@ -757,7 +756,7 @@ fun TvSettingsPage(web: TvWeb, server: TvServer) {
 }
 
 /**
- * The player's "Mehr" (draft B, 03.12.2026): transitions, equalizer and levelling over the
+ * The player's "Mehr" (draft B): transitions, equalizer and levelling over the
  * player, the same choices as on the settings page. Back goes from a choice to the list,
  * from the list to the player ([onClose]).
  */
@@ -984,7 +983,7 @@ private fun TvSettingStepper(title: String, note: String, value: String, onLower
   }
 }
 
-/** The question before leaving with music playing (draft 05.12.2026): the safe choice first. */
+/** The question before leaving with music playing: the safe choice first. */
 @Composable
 fun TvQuitSheet(onBackground: () -> Unit, onQuit: () -> Unit, onCancel: () -> Unit) {
   BackHandler { onCancel() }

@@ -87,8 +87,8 @@ function resample(src: number[], from: number, len: number): number[] {
 }
 
 /**
- * The player's waveform: desktop's fine waveform (Frank, 04.12.2026: "goes unchanged onto the
- * TV"). 1000 values: 500 for the peak curve (outer, light layer), then 500 for the mean curve
+ * The player's waveform: desktop's fine waveform, unchanged on the
+ * TV. 1000 values: 500 for the peak curve (outer, light layer), then 500 for the mean curve
  * (inner, solid layer), both spread. v4 analysis carries both; a legacy single curve serves
  * for both layers. Null while the song has no analysis yet (the TV asks again a little later).
  */

@@ -6,7 +6,7 @@ import kotlin.math.pow
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The choices of 07.12.2026: Play filled in Mauve, a lighter dimming under the open rail. */
+/** Play filled in Mauve, a lighter dimming under the open rail. */
 class TvThemeTest {
 
   private fun channel(c: Float): Double = if (c <= 0.04045f) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
@@ -67,7 +67,7 @@ class TvThemeTest {
 
   @Test
   fun aRingKeepsAStripOfBackgroundToTheNextButton() {
-    // Measured on the projector, 07.12.2026: in the rail's block the next button covered the
+    // Measured on the projector: in the rail's block the next button covered the
     // right half of Play's ring. With its room the ring, grown with the focus lift, stays clear.
     val size = TvButtonSize.player
     val gap = TvRail.nowButtonGap

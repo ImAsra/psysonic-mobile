@@ -239,7 +239,7 @@ object TvPlayer {
     writeResumePoint()
     this.server = server
     this.source = source
-    // A list counts as begun as soon as it plays (Frank, 04.12.2026; desktop waits for a song's end).
+    // A list counts as begun as soon as it plays (desktop waits for a song's end).
     qualified = source != null
     prepared = false
     analysedAhead = -1
@@ -333,8 +333,8 @@ object TvPlayer {
     writeResumePoint()
     this.server = server
     // A queue of one album is that album: playing on from it keeps a "continue listening"
-    // point, as when it was started from the album (Frank, 05.12.2026: it vanished from the
-    // row once another album started). A mixed queue has no list to return to.
+    // point, as when it was started from the album, rather than
+    // vanishing from the row once another album starts. A mixed queue has no list to return to.
     val albumId = songs.first().albumId
     source = if (albumId != null && songs.all { it.albumId == albumId }) {
       Source("album", albumId, songs.first().album)
@@ -534,7 +534,7 @@ object TvPlayer {
   /**
    * The next song's analysis (waveform and loudness) once the playing one is 20 s in, past its
    * own analysis: when it starts, its measured gain is there from the first second, as desktop's
-   * hot cache gives it. One song ahead, for the beamer's memory.
+   * hot cache gives it. One song ahead, to spare a small TV's memory.
    */
   private fun maybeAnalyseNext() {
     val s = _state.value

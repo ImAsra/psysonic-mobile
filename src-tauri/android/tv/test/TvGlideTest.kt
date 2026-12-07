@@ -34,7 +34,7 @@ class TvGlideTest {
 
   @Test
   fun listsStayStill() {
-    // Only the full-screen player glides; in lists it would be too restless (Frank, 06.12.2026).
+    // Only the full-screen player glides; in lists it would be too restless.
     val users = File("src/main/java/dev/psysonic/player").listFiles { f -> f.name.endsWith(".kt") }!!
       .filter { it.readText().contains("TvGlidingLabel(") }.map { it.name }.sorted()
     assertEquals(listOf("TvGlide.kt", "TvNowPlaying.kt"), users)

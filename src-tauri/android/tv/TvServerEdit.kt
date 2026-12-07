@@ -62,7 +62,7 @@ fun tvServerItemsOf(a: org.json.JSONArray?): List<TvServerItem>? {
 }
 
 /**
- * Editing a server (draft A, 04.12.2026): the sign-in's fields, filled in; an empty password
+ * Editing a server (draft A): the sign-in's fields, filled in; an empty password
  * keeps the saved one. The web side checks a changed address or user before it saves.
  */
 @Composable

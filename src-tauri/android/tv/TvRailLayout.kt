@@ -1,7 +1,7 @@
 package dev.psysonic.player
 
 /**
- * The rail's own entries (07.12.2026): hidden and ordered in Settings › Personalisierung,
+ * The rail's own entries: hidden and ordered in Settings › Personalisierung,
  * as desktop's sidebar is. Search, Settings and the now-playing block are always there and not
  * part of it.
  */

@@ -38,8 +38,8 @@ private const val GLIDE_REST_MS = 2000L
 private const val GLIDE_FADE_DP = 32f
 
 /**
- * One line that glides slowly to its end and back when it does not fit (the full-screen player,
- * Frank 06.12.2026; lists stay still, it would be too restless there). With animations turned
+ * One line that glides slowly to its end and back when it does not fit (the full-screen player
+ * only; lists stay still, it would be too restless there). With animations turned
  * off in the system it stays put and ends in "…". The text reads the same to TalkBack either way.
  */
 @Composable
@@ -84,7 +84,7 @@ fun TvGlidingLabel(
       .drawWithContent {
         drawContent()
         if (overflow == 0 || size.width <= 2 * fade) return@drawWithContent
-        // Soft at each side where the line runs on beyond it (Frank, 06.12.2026).
+        // Soft at each side where the line runs on beyond it.
         val (left, right) = TvRules.glideFades(shift.value, overflow, fade)
         val edge = fade / size.width
         drawRect(

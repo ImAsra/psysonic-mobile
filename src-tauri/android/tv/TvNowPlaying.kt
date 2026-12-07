@@ -69,7 +69,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import kotlinx.coroutines.launch
 
-/** What the Now Playing screen shows beside the controls (Frank, 03.12.2026: A for the queue, B for the lyrics). */
+/** What the Now Playing screen shows beside the controls (draft A for the queue, B for the lyrics). */
 private enum class TvNowView { Plain, Queue, Lyrics }
 
 /**
@@ -196,7 +196,7 @@ private fun TvNowPlayingBody(
     val infoWidth by animateDpAsState((if (queue) 384.dp else 392.dp) + extra, label = "info")
     Row(
       Modifier.fillMaxSize().padding(start = 40.dp, end = if (queue) 24.dp else 40.dp, top = 27.dp, bottom = 27.dp),
-      // Without the queue, cover and song sit centred in the free area (Frank, 04.12.2026).
+      // Without the queue, cover and song sit centred in the free area.
       horizontalArrangement = if (queue) Arrangement.spacedBy(24.dp) else Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -360,7 +360,7 @@ private fun TvTransport(
 
 /**
  * A round icon button. [on] marks a switched-on toggle with a Mauve icon and a dot; [accent]
- * fills it in Mauve as the main action (07.12.2026: Play in the "Jetzt läuft" block and
+ * fills it in Mauve as the main action (Play in the "Jetzt läuft" block and
  * the full-screen player, like the desktop's `.fs-btn-play`).
  */
 @Composable
@@ -570,7 +570,7 @@ private fun rememberTvWaveform(web: TvWeb, server: TvServer, song: TvSong?): Lis
 /** Draft B: bars mirrored around a middle line, played part in Mauve, the rest grey. */
 @Composable
 private fun TvWaveformBar(wave: List<Float>, share: Float, focused: Boolean) {
-  // Desktop's fine waveform (Frank, 04.12.2026): peak curve as a light outer layer, mean curve
+  // Desktop's fine waveform: peak curve as a light outer layer, mean curve
   // solid inside it, on a raster of 2 + 1 (bar, gap). `wave`: 500 peaks, then 500 means.
   val played = TvColors.Mauve
   val rest = TvColors.Text

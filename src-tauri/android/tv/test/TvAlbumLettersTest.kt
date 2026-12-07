@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The albums page's letter bar (07.12.2026): the whole A–Z list, filtered like artists. */
+/** The albums page's letter bar: the whole A–Z list, filtered like artists. */
 class TvAlbumLettersTest {
 
   private fun album(id: String, name: String) =

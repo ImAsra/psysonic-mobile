@@ -15,7 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Android TV only: the hot cache (draft 05.12.2026). The next songs of the queue are fetched
+ * Android TV only: the hot cache. The next songs of the queue are fetched
  * to the app's cache folder ahead of their turn, and the engine plays them from there
  * (`psysonic-local://`), so a song change does not wait for the network. Oldest songs go
  * first once the limit is reached. The loudness measured ahead does not depend on it.

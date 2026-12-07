@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The seek bar's spoken state (4.4, measured 05.12.2026 with TalkBack on the projector): it
+ * The seek bar's spoken state (4.4, measured with TalkBack on the projector): it
  * changed with every progress tick, and TalkBack announced it again every ~3.6 s. It now
  * changes only when the bar gains focus or the user seeks.
  */

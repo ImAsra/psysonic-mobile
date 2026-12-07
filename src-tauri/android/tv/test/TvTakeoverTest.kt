@@ -46,7 +46,7 @@ class TvTakeoverTest {
   @Test
   fun aFreshHandoverStartsTheSongItsQueueStandsOn() {
     // The desktop saves the album with the clicked song as the current one (here the 5th):
-    // that song plays, from its start, as on the phone. The TV played the 1st (06.12.2026).
+    // that song plays, from its start, as on the phone. The TV played the 1st.
     val calls = takeover(loaded = true, oldQueueThere = true, fresh = true, loadedIndex = 4)
     assertEquals(4, calls.startedAt)
     assertTrue(calls.played)

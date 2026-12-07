@@ -42,7 +42,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import org.json.JSONObject
 
-// ── Source (Frank's draft B, 04.12.2026): a chip on the start page, a panel on the right with
+// ── Source (draft B): a chip on the start page, a panel on the right with
 // the libraries ticked, as the phone's source sheet. The selection lives in the shared store.
 
 data class TvFolder(val id: String, val name: String)

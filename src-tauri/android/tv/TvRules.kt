@@ -47,7 +47,7 @@ object TvRules {
    * Play (a remote's, the session's, a hub handover's): what it does, or null when nothing is
    * to do. Never a pause: a song that loads starts by itself. As a toggle it held that song,
    * and a fresh handover (a desktop's card Play aimed at this TV) starts the song and then
-   * says Play: the album sat paused until Play came a second time (06.12.2026).
+   * says Play: the album sat paused until Play came a second time.
    */
   fun play(playing: Boolean, needsStart: Boolean, starting: Boolean = false, held: Boolean = false): Toggle? = when {
     held -> Toggle.Release
@@ -266,7 +266,7 @@ object TvRules {
 
   /**
    * How long a line that does not fit takes to glide to its end (and back): slow enough to read,
-   * [dpPerSecond] at the screen's density, never under 3 s (Frank 06.12.2026: 30 dp/s was too fast).
+   * [dpPerSecond] at the screen's density, never under 3 s (30 dp/s is too fast to read).
    */
   fun glideMillis(overflowPx: Int, density: Float, dpPerSecond: Float = 12f): Int =
     maxOf(3000, (overflowPx / density / dpPerSecond * 1000f).toInt())
@@ -294,14 +294,14 @@ object TvRules {
   fun railExitTarget(right: Boolean, remembered: String?): Boolean = right && remembered != null
 
   /**
-   * Whether the focus resting on a rail entry opens its page (07.12.2026): not the page
+   * Whether the focus resting on a rail entry opens its page: not the page
    * already open, and not Lucky Mix, which would start playing.
    */
   fun dwellOpens(entry: TvPage, page: TvPage): Boolean = entry != page && entry != TvPage.Lucky
 
   /**
    * Whether a move leaves the rail. Up past the Search tile and Down past the player block stay
-   * in it (measured 07.12.2026: Up at the top jumped to the genre page's mix button, OK started a
+   * in it (measured: Up at the top jumped to the genre page's mix button, OK started a
    * mix); only Right, or Left back from a page, goes across.
    */
   /**
@@ -457,7 +457,7 @@ suspend fun tvTakeover(
   }
   // Fresh (a remote picked something to play here): the song the saved queue stands on, from
   // its start, as the phone does. Not the queue's first song: a click on the 5th song of an
-  // album played the 1st (06.12.2026).
+  // album played the 1st.
   if (fresh) startAt(loadedIndex())
   play()
 }
