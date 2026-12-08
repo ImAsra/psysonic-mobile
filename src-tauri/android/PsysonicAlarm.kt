@@ -2,7 +2,7 @@
 // declares the receiver (PsysonicAlarmReceiver), the service (PsysonicAlarmService) and the
 // alarm permissions.
 //
-// The music alarm (Android only, Frank 21.10.). The web view owns the alarms
+// The music alarm (Android only). The web view owns the alarms
 // (`mobileShell/alarm`) and hands the whole list over whenever it changes; this side keeps a
 // copy, sets the soonest one in the system with `setAlarmClock` (exact, wakes the phone from
 // Doze, shown in the status bar) and sets it again after a reboot. When it rings, the

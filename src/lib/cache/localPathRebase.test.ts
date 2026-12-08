@@ -15,7 +15,7 @@ describe('rebasedLocalPath', () => {
 
   it('leaves paths outside an app container media folder alone', () => {
     expect(rebasedLocalPath('/Volumes/Music/cache/a.mp3', NEW_ROOT)).toBeNull();
-    expect(rebasedLocalPath(OLD, '/home/frank/.local/share/dev.psysonic.player/media')).toBeNull();
+    expect(rebasedLocalPath(OLD, '/home/user/.local/share/dev.psysonic.player/media')).toBeNull();
   });
 });
 

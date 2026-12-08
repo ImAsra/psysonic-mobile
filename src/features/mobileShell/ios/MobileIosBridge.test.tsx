@@ -24,7 +24,7 @@ describe('iPhone orientation: only the player may turn sideways', () => {
   });
 
   it('opening the player allows landscape, closing it turns upright again', () => {
-    seedQueue([makeTrack({ title: 'Chaos' })]);
+    seedQueue([makeTrack({ title: 'Track One' })]);
     const { unmount } = renderWithProviders(<MobilePlayer />, { route: '/now-playing' });
     expect(landscapeCalls()).toEqual([true]);
     unmount();
@@ -32,7 +32,7 @@ describe('iPhone orientation: only the player may turn sideways', () => {
   });
 
   it('a shell started on the player keeps landscape allowed', () => {
-    seedQueue([makeTrack({ title: 'Chaos' })]);
+    seedQueue([makeTrack({ title: 'Track One' })]);
     renderWithProviders(<><MobilePlayer /><MobileIosBridge /></>, { route: '/now-playing' });
     const calls = landscapeCalls();
     expect(calls[calls.length - 1]).toBe(true);

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 /**
- * ⚠️ Android territory. The music alarm (Frank 21.10., wishes from Asra): the alarms live
+ * ⚠️ Android territory. The music alarm: the alarms live
  * here and go to the native side whole after every change (`androidAlarm.ts`), which sets
  * the soonest one in the system (`src-tauri/android/PsysonicAlarm.kt`).
  */

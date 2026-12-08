@@ -6,7 +6,7 @@ import { useOrbitAccountPickerStore } from '@/features/orbit';
 import MobileOrbitAccountSheet from './MobileOrbitAccountSheet';
 
 const accounts = [
-  makeServer({ id: 'a', name: 'Home', url: 'https://music.example', username: 'frank' }),
+  makeServer({ id: 'a', name: 'Home', url: 'https://music.example', username: 'user' }),
   makeServer({ id: 'b', name: 'Home (Family)', url: 'https://music.example', username: 'family' }),
 ];
 

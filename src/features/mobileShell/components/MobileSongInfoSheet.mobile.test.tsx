@@ -32,7 +32,7 @@ describe('MobileSongInfoSheet', () => {
     resetPlayerStore();
     Object.values(mocks).forEach(mock => mock.mockClear());
     mocks.getSong.mockResolvedValue({
-      id: 's1', title: 'Chaos', artist: 'Stormwind', album: 'Record', duration: 158, bitRate: 320, suffix: 'mp3', path: 'a/b/c.mp3',
+      id: 's1', title: 'Track One', artist: 'Stormwind', album: 'Record', duration: 158, bitRate: 320, suffix: 'mp3', path: 'a/b/c.mp3',
     });
   });
 
@@ -44,7 +44,7 @@ describe('MobileSongInfoSheet', () => {
   it('opens as a sheet with the song’s rows and no desktop dialog', async () => {
     usePlayerStore.getState().openSongInfo('s1');
     renderWithProviders(<MobileSongInfoSheet />);
-    expect(await screen.findByText('Chaos')).toBeInTheDocument();
+    expect(await screen.findByText('Track One')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Song Info' }).className).toContain('mobile-sheet');
     expect(document.querySelector('.song-info-modal')).toBeNull();
     expect(screen.getByText('320 kbps')).toBeInTheDocument();
@@ -54,15 +54,15 @@ describe('MobileSongInfoSheet', () => {
   it('a tap on the title copies it', async () => {
     usePlayerStore.getState().openSongInfo('s1');
     renderWithProviders(<MobileSongInfoSheet />);
-    fireEvent.click(await screen.findByText('Chaos'));
-    await waitFor(() => expect(mocks.copyTextToClipboard).toHaveBeenCalledWith('Chaos'));
+    fireEvent.click(await screen.findByText('Track One'));
+    await waitFor(() => expect(mocks.copyTextToClipboard).toHaveBeenCalledWith('Track One'));
     expect(mocks.showToast).toHaveBeenCalled();
   });
 
   it('Close shuts the sheet', async () => {
     usePlayerStore.getState().openSongInfo('s1');
     renderWithProviders(<MobileSongInfoSheet />);
-    await screen.findByText('Chaos');
+    await screen.findByText('Track One');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     // The sheet slides out before it reports the close.
     await waitFor(() => expect(usePlayerStore.getState().songInfoModal.isOpen).toBe(false));

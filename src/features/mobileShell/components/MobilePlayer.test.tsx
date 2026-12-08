@@ -24,7 +24,7 @@ describe('MobilePlayer', () => {
     resetAllStores();
     registerDefaultCoverInvokeHandlers();
     setTransitionMode('none');
-    seedQueue([makeTrack({ title: 'Chaos', artist: 'Stormwind', duration: 200 })]);
+    seedQueue([makeTrack({ title: 'Track One', artist: 'Stormwind', duration: 200 })]);
   });
 
   it('opens the Cast sheet before a receiver is available and selects a discovered route', () => {
@@ -144,7 +144,7 @@ describe('MobilePlayer', () => {
     expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['Favorite', 'Lyrics', 'Equalizer', 'Queue', 'More options']);
     for (const button of buttons) expect(button.textContent).toBe('');
     expect(within(meta).queryByRole('button')).toBeNull();
-    expect(within(meta).getByText('Chaos')).toBeInTheDocument();
+    expect(within(meta).getByText('Track One')).toBeInTheDocument();
   });
 
   it('the more button opens the song menu and a second tap closes it again', () => {

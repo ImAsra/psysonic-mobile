@@ -19,7 +19,7 @@ vi.mock('@/features/offline', async importOriginal => ({
 
 import MobileSourceSheet from './MobileSourceSheet';
 
-const HOME = { id: 'home', name: 'Home', url: 'https://music.example.org', username: 'frank', password: 'p' };
+const HOME = { id: 'home', name: 'Home', url: 'https://music.example.org', username: 'user', password: 'p' };
 const ASRA = { id: 'asra', name: 'Asra', url: 'https://asra.example.net', username: 'guest', password: 'p' };
 const MUSIC = { id: 'music', name: 'Music' };
 const BOOKS = { id: 'books', name: 'Audiobooks' };

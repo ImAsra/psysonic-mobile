@@ -30,7 +30,7 @@ const album = {
 
 function songs() {
   return [
-    makeSubsonicSong({ id: 's1', title: 'Chaos', track: 1, albumId: 'al1', artist: 'Stormwind', suffix: 'flac', bitRate: 900, duration: 200 }),
+    makeSubsonicSong({ id: 's1', title: 'Track One', track: 1, albumId: 'al1', artist: 'Stormwind', suffix: 'flac', bitRate: 900, duration: 200 }),
     makeSubsonicSong({ id: 's2', title: 'Rapture', track: 2, albumId: 'al1', artist: 'Stormwind', duration: 200 }),
     makeSubsonicSong({ id: 's3', title: 'Finale', track: 3, albumId: 'al1', artist: 'Stormwind', duration: 200 }),
   ];
@@ -152,7 +152,7 @@ describe('AlbumDetailMobile', () => {
     const active = screen.getByText('Rapture').closest('li');
     expect(active).toHaveClass('is-active');
     expect(within(active as HTMLElement).getByRole('button', { name: /^Rapture/ })).toHaveAttribute('aria-current', 'true');
-    expect(screen.getByText('Chaos').closest('li')).not.toHaveClass('is-active');
+    expect(screen.getByText('Track One').closest('li')).not.toHaveClass('is-active');
   });
 
   it('reflects and toggles the favourite state', () => {

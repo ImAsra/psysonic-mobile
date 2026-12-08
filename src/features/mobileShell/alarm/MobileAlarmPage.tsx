@@ -13,7 +13,7 @@ const SOURCE_ICON = { luckymix: Sparkles, random: Shuffle, favorites: Heart, pla
 const STATUS_POLL_MS = 2000;
 
 /**
- * ⚠️ Android territory. The alarms, as big time cards (Frank 21.10.): time, repeat days,
+ * ⚠️ Android territory. The alarms, as big time cards: time, repeat days,
  * on/off and what plays; a tap opens the edit sheet. Above them, while the phone still lacks
  * a permission, a banner that opens the setup checklist (AlarmSetupSheet).
  */
@@ -27,7 +27,7 @@ export default function MobileAlarmPage() {
   const [, setTick] = useState(0);
 
   // Permissions change in the system settings: look again when the page comes back, and
-  // every few seconds while it shows, so a granted step disappears on its own (Frank 21.10.).
+  // every few seconds while it shows, so a granted step disappears on its own.
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;

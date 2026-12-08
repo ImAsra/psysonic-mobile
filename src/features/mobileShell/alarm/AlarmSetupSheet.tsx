@@ -14,8 +14,8 @@ interface Props {
 }
 
 /**
- * ⚠️ Android territory. Everything the alarm needs from the phone as a checklist (Frank
- * 21.10.: clear even for someone who has never seen a permission page): a sentence why and
+ * ⚠️ Android territory. Everything the alarm needs from the phone as a checklist
+ * (clear even for someone who has never seen a permission page): a sentence why and
  * a big "Allow" button per step. Android opens its own page for each; a step the user has
  * granted leaves the list, and the sheet closes once none is left (the page polls).
  */

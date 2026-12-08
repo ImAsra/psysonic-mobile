@@ -34,8 +34,8 @@ import { normalizeSpoken, playSiriRequest, spokenMatchScore, stripSpokenAppName 
 describe('stripSpokenAppName', () => {
   it('drops a trailing app name or its mishearing, in German and English', () => {
     expect(stripSpokenAppName('Metallica and Justice for All mit Psychic')).toBe('Metallica and Justice for All');
-    expect(stripSpokenAppName('Chaos in Psysonic')).toBe('Chaos');
-    expect(stripSpokenAppName('Chaos with Psy Sonic')).toBe('Chaos');
+    expect(stripSpokenAppName('Track One in Psysonic')).toBe('Track One');
+    expect(stripSpokenAppName('Track One with Psy Sonic')).toBe('Track One');
     expect(stripSpokenAppName('Metallica and Psychic')).toBe('Metallica');
   });
 
@@ -71,9 +71,9 @@ describe('playSiriRequest', () => {
 
   it('a song request plays the matching title, alone when its album cannot be resolved', async () => {
     mocks.runLocalLiveSearch.mockResolvedValue({
-      artists: [], albums: [], songs: [song('t1', 'Other'), song('t2', 'Chaos')],
+      artists: [], albums: [], songs: [song('t1', 'Other'), song('t2', 'Track One')],
     });
-    expect(await playSiriRequest({ mediaName: 'chaos', mediaType: 1 })).toBe(true);
+    expect(await playSiriRequest({ mediaName: 'track one', mediaType: 1 })).toBe(true);
     const [first, queue] = mocks.playTrack.mock.calls[0];
     expect(first.id).toBe('t2');
     expect(queue.map((t: { id: string }) => t.id)).toEqual(['t2']);
@@ -81,10 +81,10 @@ describe('playSiriRequest', () => {
 
   it('a song plays on with its album, starting at that song, not with unrelated hits', async () => {
     mocks.runLocalLiveSearch.mockResolvedValue({
-      artists: [], albums: [], songs: [{ ...song('x1', 'Chaos', 'ar9'), artist: 'Other' }, song('t2', 'Chaos')],
+      artists: [], albums: [], songs: [{ ...song('x1', 'Track One', 'ar9'), artist: 'Other' }, song('t2', 'Track One')],
     });
-    mocks.resolveAlbum.mockResolvedValue({ album: {}, songs: [song('t1', 'Intro'), song('t2', 'Chaos'), song('t3', 'Outro')] });
-    expect(await playSiriRequest({ mediaName: 'Band Chaos', mediaType: 1 })).toBe(true);
+    mocks.resolveAlbum.mockResolvedValue({ album: {}, songs: [song('t1', 'Intro'), song('t2', 'Track One'), song('t3', 'Outro')] });
+    expect(await playSiriRequest({ mediaName: 'Band Track One', mediaType: 1 })).toBe(true);
     expect(mocks.resolveAlbum).toHaveBeenCalledWith('srv', 'al1');
     const [first, queue] = mocks.playTrack.mock.calls[0];
     expect(first.id).toBe('t2');
@@ -117,8 +117,8 @@ describe('playSiriRequest', () => {
   });
 
   it('a local hit that fits the title needs no server search', async () => {
-    mocks.runLocalLiveSearch.mockResolvedValue({ artists: [], albums: [], songs: [song('t1', 'Chaos')] });
-    expect(await playSiriRequest({ mediaName: 'Chaos', mediaType: 0 })).toBe(true);
+    mocks.runLocalLiveSearch.mockResolvedValue({ artists: [], albums: [], songs: [song('t1', 'Track One')] });
+    expect(await playSiriRequest({ mediaName: 'Track One', mediaType: 0 })).toBe(true);
     expect(mocks.runNetworkLiveSearch).not.toHaveBeenCalled();
     expect(mocks.playTrack.mock.calls[0][0].id).toBe('t1');
   });
@@ -162,9 +162,9 @@ describe('playSiriRequest', () => {
   });
 
   it('falls back to the server search when the local index has nothing', async () => {
-    mocks.runNetworkLiveSearch.mockResolvedValue({ artists: [], albums: [], songs: [song('t9', 'Chaos')] });
-    expect(await playSiriRequest({ mediaName: 'Chaos', mediaType: 0 })).toBe(true);
-    expect(mocks.runNetworkLiveSearch).toHaveBeenCalledWith('Chaos');
+    mocks.runNetworkLiveSearch.mockResolvedValue({ artists: [], albums: [], songs: [song('t9', 'Track One')] });
+    expect(await playSiriRequest({ mediaName: 'Track One', mediaType: 0 })).toBe(true);
+    expect(mocks.runNetworkLiveSearch).toHaveBeenCalledWith('Track One');
     expect(mocks.playTrack.mock.calls[0][0].id).toBe('t9');
   });
 
@@ -177,8 +177,8 @@ describe('playSiriRequest', () => {
 
   it('searches without the app name Siri left in the request', async () => {
     mocks.runLocalLiveSearch.mockResolvedValue(null);
-    await playSiriRequest({ mediaName: 'Chaos mit Psychic', mediaType: 0 });
-    expect(mocks.runNetworkLiveSearch).toHaveBeenCalledWith('Chaos');
+    await playSiriRequest({ mediaName: 'Track One mit Psychic', mediaType: 0 });
+    expect(mocks.runNetworkLiveSearch).toHaveBeenCalledWith('Track One');
   });
 
   it('reports false when nothing matches', async () => {
@@ -202,6 +202,6 @@ describe('spokenMatchScore', () => {
   });
 
   it('a whole-name match beats a partial one', () => {
-    expect(spokenMatchScore('Chaos', 'Chaos', 'Band')).toBeGreaterThan(spokenMatchScore('Band Chaos', 'Chaos', 'Other'));
+    expect(spokenMatchScore('Track One', 'Track One', 'Band')).toBeGreaterThan(spokenMatchScore('Band Track One', 'Track One', 'Other'));
   });
 });

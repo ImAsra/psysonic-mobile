@@ -23,8 +23,8 @@ describe('useSiriBridge', () => {
     const { unmount } = renderHook(() => useSiriBridge());
     await waitFor(() => expect(emitMock).toHaveBeenCalledWith('siri:ready'));
     expect(tauriMockListenerCount('siri:play')).toBe(1);
-    await act(async () => { emitTauriEvent('siri:play', { mediaName: 'Chaos', mediaType: 1 }); });
-    expect(siri.playSiriRequest).toHaveBeenCalledWith({ mediaName: 'Chaos', mediaType: 1 });
+    await act(async () => { emitTauriEvent('siri:play', { mediaName: 'Track One', mediaType: 1 }); });
+    expect(siri.playSiriRequest).toHaveBeenCalledWith({ mediaName: 'Track One', mediaType: 1 });
     unmount();
     expect(tauriMockListenerCount('siri:play')).toBe(0);
   });

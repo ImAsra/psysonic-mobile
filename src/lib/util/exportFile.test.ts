@@ -9,9 +9,9 @@ describe('exports on the desktop', () => {
   beforeEach(() => { save.mockReset(); });
 
   it('writes where the user picks, as before', async () => {
-    save.mockResolvedValue('/home/frank/psysonic-logs.log');
+    save.mockResolvedValue('/home/user/psysonic-logs.log');
     const options = { defaultPath: 'psysonic-logs.log', filters: [{ name: 'Log files', extensions: ['log'] }] };
-    await expect(pickExportPath(options)).resolves.toBe('/home/frank/psysonic-logs.log');
+    await expect(pickExportPath(options)).resolves.toBe('/home/user/psysonic-logs.log');
     expect(save).toHaveBeenCalledWith(options);
   });
 
@@ -21,7 +21,7 @@ describe('exports on the desktop', () => {
   });
 
   it('has nothing to offer afterwards', async () => {
-    await offerExportFile('/home/frank/psysonic-logs.log');
+    await offerExportFile('/home/user/psysonic-logs.log');
     expect(save).not.toHaveBeenCalled();
   });
 });
