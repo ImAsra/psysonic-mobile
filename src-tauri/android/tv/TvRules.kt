@@ -294,6 +294,52 @@ object TvRules {
   fun railExitTarget(right: Boolean, remembered: String?): Boolean = right && remembered != null
 
   /**
+   * The arrows that leave a form's text field with the keyboard closed: Up and Down, to the
+   * field or button above or below. A one-line text field would keep them for its cursor, so
+   * Down stayed in the field (measured on the projector); Left and Right still move the cursor.
+   */
+  fun formFieldMove(keyCode: Int): androidx.compose.ui.focus.FocusDirection? = when (keyCode) {
+    android.view.KeyEvent.KEYCODE_DPAD_DOWN -> androidx.compose.ui.focus.FocusDirection.Down
+    android.view.KeyEvent.KEYCODE_DPAD_UP -> androidx.compose.ui.focus.FocusDirection.Up
+    else -> null
+  }
+
+  /**
+   * How many songs the genre page's mix button promises: the mix takes up to [mixSize], and a
+   * smaller genre gives all of its songs. A count the server does not give (0) leaves [mixSize].
+   */
+  fun genreMixSongs(songCount: Int, mixSize: Int = TV_GENRE_MIX_SIZE): Int =
+    if (songCount in 1 until mixSize) songCount else mixSize
+
+  /** The start page's album rows that come from the server. */
+  enum class StartList { Recent, Newest, Random }
+
+  /**
+   * The rows the start page loads as it shows. The first time for a server and source: all of
+   * them. On a return (from an album, the player or another page): Recently played and New
+   * again, which change with listening and with a scan, not the random row, which would
+   * reshuffle under the remote.
+   */
+  fun startListsToLoad(loadedFor: String?, loadKey: String): Set<StartList> =
+    if (loadedFor != loadKey) StartList.entries.toSet() else setOf(StartList.Recent, StartList.Newest)
+
+  /** Where Right from the rail's player block goes once the block has no button further right. */
+  enum class RailBlockRight { RememberedCard, ParkedControl, ViaEntry }
+
+  /**
+   * The page starts behind the open rail, at the closed rail's width. The rail entries reach
+   * further left than that edge, so Compose finds the page to their right; the player block's
+   * buttons sit right of it, so from there Compose finds nothing and the focus stays put. The
+   * block sends the focus on itself: to the page's remembered card, else to the control the page
+   * parked, else across from the first rail entry, as Right from an entry does.
+   */
+  fun railBlockRight(remembered: String?, parked: Boolean): RailBlockRight = when {
+    remembered != null -> RailBlockRight.RememberedCard
+    parked -> RailBlockRight.ParkedControl
+    else -> RailBlockRight.ViaEntry
+  }
+
+  /**
    * Whether the focus resting on a rail entry opens its page: not the page
    * already open, and not Lucky Mix, which would start playing.
    */

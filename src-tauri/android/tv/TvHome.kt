@@ -79,6 +79,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import android.view.KeyEvent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -468,6 +470,14 @@ fun TvHome(web: TvWeb, server: TvServer) {
         // A page the rail opened by itself: in at the control it wanted the focus on.
         else if (right) pageEntry.parked?.let { runCatching { it.requestFocus() } }
       },
+      onBlockRight = {
+        val parked = pageEntry.parked
+        when (TvRules.railBlockRight(pageFocus.memory.key, parked != null)) {
+          TvRules.RailBlockRight.RememberedCard -> runCatching { pageFocus.requester.requestFocus() }.getOrDefault(false)
+          TvRules.RailBlockRight.ParkedControl -> runCatching { parked?.requestFocus() ?: false }.getOrDefault(false)
+          TvRules.RailBlockRight.ViaEntry -> false
+        }
+      },
       onPick = { next ->
         // OK on the page that is already open (the rail opened it while the focus rested
         // there) steps into it.
@@ -501,6 +511,8 @@ private fun TvRail(
   onNowAction: (TvNowAction) -> Unit,
   onOpenChange: (Boolean) -> Unit,
   onLeave: (right: Boolean) -> Unit,
+  /** Right from the player block with no button further right: true if the page took the focus. */
+  onBlockRight: () -> Boolean,
   onPick: (TvPage) -> Unit,
   onDwell: (TvPage) -> Unit,
 ) {
@@ -514,8 +526,19 @@ private fun TvRail(
   val dwellGuard = remember { TvRailDwell() }
   // Up from the first entry goes to Search, the tile with the first focus (as drafted).
   val searchFocus = remember { FocusRequester() }
+  val firstEntryFocus = remember { FocusRequester() }
+  val focusManager = LocalFocusManager.current
   fun focusedInRail(entry: TvPage?) {
     resting = dwellGuard.focused(entry)
+  }
+  // Right in the player block: on to its next button; past the last one into the page, which
+  // Compose does not find from there (TvRules.railBlockRight).
+  fun blockRight(): Boolean {
+    if (focusManager.moveFocus(FocusDirection.Right)) return true
+    val toPage = onBlockRight() ||
+      (runCatching { firstEntryFocus.requestFocus() }.getOrDefault(false) && focusManager.moveFocus(FocusDirection.Right))
+    android.util.Log.i("PsysonicTv", "rail player block: nothing to the right, into the page: $toPage")
+    return true
   }
   LaunchedEffect(resting) {
     val entry = resting ?: return@LaunchedEffect
@@ -587,7 +610,7 @@ private fun TvRail(
             modifier = Modifier
               .fillMaxWidth()
               .then(if (active) Modifier.focusRequester(activeFocus) else Modifier)
-              .then(if (i == 0) Modifier.focusProperties { up = searchFocus } else Modifier)
+              .then(if (i == 0) Modifier.focusRequester(firstEntryFocus).focusProperties { up = searchFocus } else Modifier)
               .onFocusChanged {
                 if (it.isFocused) focusedInRail(entry) else if (resting == entry) resting = null
               }
@@ -621,7 +644,12 @@ private fun TvRail(
       Spacer(Modifier.height(TvRail.nowGap))
       // Open or closed, the same block: closed it shows only its "open player" button.
       TvNowBarView(
-        modifier = Modifier.onFocusChanged { if (it.hasFocus) focusedInRail(null) },
+        modifier = Modifier
+          .onFocusChanged { if (it.hasFocus) focusedInRail(null) }
+          .onPreviewKeyEvent { event ->
+            val key = event.nativeKeyEvent
+            key.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && key.action == KeyEvent.ACTION_DOWN && blockRight()
+          },
         bar = nowBar,
         right = null,
         onAction = onNowAction,
@@ -730,13 +758,18 @@ private fun TvStart(
         memory.points.joinToString(" ") { "${it.kind}@${it.trackIndex + 1}/${it.trackCount}${if (it.kind == "album" && it.id == playingAlbum) "(now)" else ""}" },
     )
   }
+  // Every time the page shows (TvRules.startListsToLoad). A list loaded again keeps what it
+  // showed until the new one is there, and keeps it if the server does not answer.
   LaunchedEffect(server.id, memory, memory.listsScope) {
     val loadKey = "${server.id}|${memory.listsScope}"
-    if (memory.loadedFor == loadKey) return@LaunchedEffect
+    val lists = TvRules.startListsToLoad(memory.loadedFor, loadKey)
+    val again = memory.loadedFor == loadKey
     memory.loadedFor = loadKey
-    launch { memory.recent = runCatching { TvSubsonic.albumList(server, "recent", 24) }.getOrElse { if (!isActive) return@launch; emptyList() } }
-    launch { memory.newest = runCatching { TvSubsonic.albumList(server, "newest", 24) }.getOrElse { if (!isActive) return@launch; emptyList() } }
-    launch { memory.random = runCatching { TvSubsonic.albumList(server, "random", 24) }.getOrElse { if (!isActive) return@launch; emptyList() } }
+    suspend fun load(type: String): List<TvAlbum>? =
+      runCatching { TvSubsonic.albumList(server, type, 24) }.getOrElse { if (!isActive || again) null else emptyList() }
+    if (TvRules.StartList.Recent in lists) launch { load("recent")?.let { memory.recent = it } }
+    if (TvRules.StartList.Newest in lists) launch { load("newest")?.let { memory.newest = it } }
+    if (TvRules.StartList.Random in lists) launch { load("random")?.let { memory.random = it } }
   }
   val recent = memory.recent
   val firstFocus = remember { FocusRequester() }

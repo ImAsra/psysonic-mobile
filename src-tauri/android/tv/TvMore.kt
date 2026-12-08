@@ -251,7 +251,7 @@ fun TvGenresPage(
       if (chosen != null) {
         TvPaneHeader(chosen.name, "${TvText.albumCount(chosen.albumCount)} · ${TvText.tracks(chosen.songCount)}") {
           TvPill(
-            "${TvText.randomMix} · ${TvText.tracks(TV_GENRE_MIX_SIZE)}",
+            "${TvText.randomMix} · ${TvText.tracks(TvRules.genreMixSongs(chosen.songCount))}",
             TvIconPaths.Shuffle,
             Modifier.focusRequester(playFocus).focusProperties { left = entryFocus },
           ) { mix() }
