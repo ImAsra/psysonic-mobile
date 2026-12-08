@@ -774,6 +774,8 @@ private fun TvStart(
   val recent = memory.recent
   val firstFocus = remember { FocusRequester() }
   val returnFocus = remember { FocusRequester() }
+  // The New albums by id: Down from a continue card picks one of them (TvRules.albumBelowCard).
+  val newFocus = remember { mutableMapOf<String, FocusRequester>() }
   var focusedOnce by remember { mutableStateOf(false) }
   val hasFirst = player.current != null || memory.points.isNotEmpty() || !recent.isNullOrEmpty()
   // Opened by the focus resting on its rail entry, the page keeps its first focus for later.
@@ -811,6 +813,16 @@ private fun TvStart(
       val rowState = rememberLazyListState()
       val playingNow = player.current != null
       LaunchedEffect(playingNow) { if (playingNow) rowState.scrollToItem(0) }
+      // Down from a card: the New album under its left edge, where the rows stand now. False
+      // leaves the key to Compose's own search (New shows no album yet).
+      fun downFrom(cardKey: String): Boolean {
+        val card = rowState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == cardKey } ?: return false
+        val shown = memory.rows["new"]?.layoutInfo?.visibleItemsInfo.orEmpty()
+        val target = TvRules.albumBelowCard(card.offset, shown.map { it.key.toString() to it.offset }) ?: return false
+        val moved = runCatching { newFocus[target]?.requestFocus() == true }.getOrDefault(false)
+        android.util.Log.i("PsysonicTv", "continue card ${card.index} down: album ${shown.first { it.key.toString() == target }.index}, moved $moved")
+        return moved
+      }
       // A continue card that starts its album goes away (that album is now the "now" card):
       // the focus follows to the now card instead of getting lost.
       var focusNowCard by remember { mutableStateOf(false) }
@@ -846,6 +858,7 @@ private fun TvStart(
               line = TvText.trackOf(player.index + 1, player.queue.size),
               rememberKey = "now",
               modifier = Modifier.focusRequester(firstFocus),
+              onDown = { downFrom("now") },
               onClick = {
                 memory.lastKey = null
                 // "Continue listening" continues: a paused song plays on as the player opens.
@@ -868,6 +881,7 @@ private fun TvStart(
             rememberKey = "c-${point.kind}-${point.id}",
             modifier = (if (current == null && index == 0) Modifier.focusRequester(firstFocus) else Modifier)
               .onFocusChanged { if (it.isFocused) focusedPoint = "${point.kind}-${point.id}" },
+            onDown = { downFrom("c-${point.kind}-${point.id}") },
             onClick = {
               memory.lastKey = null
               focusNowCard = true
@@ -878,7 +892,7 @@ private fun TvStart(
       }
       if (continuePoints.isEmpty() && player.current == null) TvEmpty(TvText.nothingYet)
     }
-    item { TvAlbumRow("new", TvText.newReleases, server, memory.newest, memory, returnFocus, openFromRow) }
+    item { TvAlbumRow("new", TvText.newReleases, server, memory.newest, memory, returnFocus, openFromRow, focusById = newFocus) }
     item { TvAlbumRow("recent", TvText.recentlyPlayed, server, recent, memory, returnFocus, openFromRow) }
     item { TvAlbumRow("random", TvText.random, server, memory.random, memory, returnFocus, openFromRow) }
   }
@@ -960,12 +974,19 @@ private fun TvContinueCard(
   kindIcon: String,
   rememberKey: String,
   modifier: Modifier,
+  onDown: () -> Boolean,
   onClick: () -> Unit,
 ) {
   val shape = RoundedCornerShape(12.dp)
   Surface(
     onClick = onClick,
-    modifier = modifier.tvRemembered(rememberKey).width(textWidth(270.dp, 150.dp)).heightIn(min = 100.dp).speaks(TvRules.spoken(title, subtitle, line)),
+    modifier = modifier.tvRemembered(rememberKey)
+      // Down goes to the album under the card's left edge (TvRules.albumBelowCard).
+      .onPreviewKeyEvent { event ->
+        val key = event.nativeKeyEvent
+        key.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && key.action == KeyEvent.ACTION_DOWN && onDown()
+      }
+      .width(textWidth(270.dp, 150.dp)).heightIn(min = 100.dp).speaks(TvRules.spoken(title, subtitle, line)),
     shape = ClickableShape(12),
     colors = TvFocus.colors(container = TvColors.Surface0),
     border = TvFocus.border(shape),
@@ -1003,6 +1024,8 @@ private fun TvAlbumRow(
   memory: TvStartMemory,
   returnFocus: FocusRequester,
   onOpen: (String, TvAlbum) -> Unit,
+  // Requesters by album id, for a row above that sends the focus to a given album.
+  focusById: MutableMap<String, FocusRequester>? = null,
 ) {
   Column {
     TvRowTitle(title)
@@ -1014,7 +1037,8 @@ private fun TvAlbumRow(
         // takes the card straight above or below, and the rows stay where they are.
         TvSnapRow(memory.rows.getOrPut(rowId) { LazyListState() }, count = albums.size, itemWidth = 124.dp) {
           itemsIndexed(albums, key = { _, a -> a.id }) { index, album ->
-            val modifier = if (memory.lastKey == "$rowId:${album.key}") Modifier.focusRequester(returnFocus) else Modifier
+            val back = if (memory.lastKey == "$rowId:${album.key}") Modifier.focusRequester(returnFocus) else Modifier
+            val modifier = if (focusById == null) back else back.focusRequester(focusById.getOrPut(album.id) { FocusRequester() })
             TvAlbumCard(server, album, modifier, rememberKey = "$rowId:${album.key}") { onOpen(rowId, album) }
           }
         }

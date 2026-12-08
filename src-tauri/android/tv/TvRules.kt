@@ -323,6 +323,15 @@ object TvRules {
   fun startListsToLoad(loadedFor: String?, loadKey: String): Set<StartList> =
     if (loadedFor != loadKey) StartList.entries.toSet() else setOf(StartList.Recent, StartList.Newest)
 
+  /**
+   * Down from a wide "Continue listening" card: the album below whose left edge is nearest the
+   * card's left edge, both measured from the start of their rows. A card is more than twice as
+   * wide as an album, and Compose's own search compares centres, so it took the album further
+   * right. Null when the row below shows no album.
+   */
+  fun albumBelowCard(cardLeft: Int, albumLefts: List<Pair<String, Int>>): String? =
+    albumLefts.minByOrNull { kotlin.math.abs(it.second - cardLeft) }?.first
+
   /** Where Right from the rail's player block goes once the block has no button further right. */
   enum class RailBlockRight { RememberedCard, ParkedControl, ViaEntry }
 
