@@ -1,6 +1,6 @@
 // ⚠️ iOS territory: the widget extension (`patch-gen.mjs` adds the target).
 //
-// Frank's drafts of 03.11. (all variants): small A1 cover, A2 now playing, A3 mix; medium
+// The chosen drafts (all variants): small A1 cover, A2 now playing, A3 mix; medium
 // B1 now playing, B2 recently played; large C1 now playing with up next; lock screen L1
 // rectangle, L2 mix button, L3 line above the clock; Control Center K1 mix, K2 play/pause.
 // Everything shown comes from `WidgetState` (the app's last report); buttons run

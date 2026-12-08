@@ -32,7 +32,7 @@ describe('Settings (touch shell)', () => {
     onInvoke('audio_default_output_device_name', () => null);
     onInvoke('audio_canonicalize_selected_device', () => null);
     const serverId = useAuthStore.getState().addServer({
-      name: 'Home', url: 'https://music.example.org', username: 'frank', password: 'p',
+      name: 'Home', url: 'https://music.example.org', username: 'user', password: 'p',
     });
     useAuthStore.setState({ activeServerId: serverId });
   });
@@ -41,7 +41,7 @@ describe('Settings (touch shell)', () => {
     await renderSettings();
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
     expect(document.querySelector('.settings-tabs')).toBeNull();
-    expect(screen.getByRole('button', { name: /Home.*frank@music\.example\.org/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Home.*user@music\.example\.org/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Audio' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Input' })).toBeNull();
     // The search field is there right away, but does not grab focus (no keyboard on arrival).

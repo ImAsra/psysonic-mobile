@@ -12,7 +12,7 @@ interface Props {
 const digits = (value: string) => value.replace(/\D/g, '').slice(0, 2);
 
 /**
- * The alarm time as two big number fields (Frank 21.10.): a tap on the hours or the minutes
+ * The alarm time as two big number fields: a tap on the hours or the minutes
  * opens the number keyboard; two digits in the hours move on to the minutes. Out-of-range
  * values are clamped when a field is left.
  */

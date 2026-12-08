@@ -25,7 +25,7 @@ html[data-mobile-os='android'] {
 }
 
 /* ── Music alarm (mobileShell/alarm): the page with big time cards, the edit sheet and the
-   ringing screen over the lock screen (Frank 21.10.). */
+   ringing screen over the lock screen. */
 html[data-mobile-os='android'] .alarm-page__head {
   display: flex;
   align-items: center;
@@ -410,7 +410,7 @@ html[data-mobile-os='android'] .alarm-ringing__btn--stop.is-holding .alarm-ringi
 
 
 
-/* Setup: a banner while a permission is missing, opening a checklist sheet (Frank 21.10.). */
+/* Setup: a banner while a permission is missing, opening a checklist sheet. */
 html[data-mobile-os='android'] .alarm-setup-banner {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

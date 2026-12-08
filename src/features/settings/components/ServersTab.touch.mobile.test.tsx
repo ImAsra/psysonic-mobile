@@ -53,7 +53,7 @@ vi.mock('@/features/settings/components/AddServerForm', () => ({
 
 import { ServersTab } from './ServersTab';
 
-const HOME = { id: 'home', name: 'Home', url: 'https://music.example.org', username: 'frank', password: 'p' };
+const HOME = { id: 'home', name: 'Home', url: 'https://music.example.org', username: 'user', password: 'p' };
 const ASRA = { id: 'asra', name: 'Asra', url: 'https://asra.example.net', username: 'guest', password: 'p' };
 
 function renderTab() {
@@ -71,7 +71,7 @@ describe('ServersTab (touch shell)', () => {
 
   it('lists one row per server, marks the active one, and drops the desktop cards', () => {
     const view = renderTab();
-    expect(row('Home')).toHaveTextContent('frank@music.example.org');
+    expect(row('Home')).toHaveTextContent('user@music.example.org');
     expect(within(row('Home')).getByText('Active')).toBeInTheDocument();
     expect(within(row('Asra')).queryByText('Active')).toBeNull();
     expect(view.container.querySelector('#settings-add-server-btn')).toBeNull();

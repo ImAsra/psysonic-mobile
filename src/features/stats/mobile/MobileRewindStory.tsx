@@ -256,7 +256,7 @@ interface EndProps {
   onClose: () => void;
 }
 
-/** Last step: saves every page at once into the phone's photos (no previews: Frank, 05.12.2026). */
+/** Last step: saves every page at once into the phone's photos (no previews). */
 function MobileRewindEnd({ year, slides, onReplay, onClose }: EndProps) {
   const { t } = useTranslation();
   const [saved, setSaved] = useState<number | null>(null);

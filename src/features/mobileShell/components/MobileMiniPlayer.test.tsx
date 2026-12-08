@@ -41,24 +41,24 @@ describe('MobileMiniPlayer', () => {
   });
 
   it('shows the current track and opens the player on tap', () => {
-    const track = makeTrack({ title: 'Chaos', artist: 'Stormwind' });
+    const track = makeTrack({ title: 'Track One', artist: 'Stormwind' });
     seedQueue([track]);
     renderMini();
-    expect(screen.getByText('Chaos')).toBeInTheDocument();
+    expect(screen.getByText('Track One')).toBeInTheDocument();
     expect(screen.getByText('Stormwind')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Chaos/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Track One/ }));
     expect(screen.getByTestId('location')).toHaveTextContent('/now-playing');
   });
 
   it('VoiceOver hears German in a German app: no "Now Playing" or "Play"', () => {
-    seedQueue([makeTrack({ title: 'Chaos' })]);
+    seedQueue([makeTrack({ title: 'Track One' })]);
     renderWithProviders(<MobileMiniPlayer />, { route: '/', language: 'de' });
-    expect(screen.getByRole('button', { name: 'Läuft gerade: Chaos' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Läuft gerade: Track One' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abspielen' })).toBeInTheDocument();
   });
 
   it('swiping it up opens the player', () => {
-    seedQueue([makeTrack({ title: 'Chaos' })]);
+    seedQueue([makeTrack({ title: 'Track One' })]);
     const { container } = renderMini();
     const bar = container.querySelector('.mobile-miniplayer') as HTMLElement;
     act(() => { swipe(bar, { x: 200, y: 830 }, { x: 205, y: 700 }); });
@@ -66,7 +66,7 @@ describe('MobileMiniPlayer', () => {
   });
 
   it('a sideways swipe does not open the player', () => {
-    seedQueue([makeTrack({ title: 'Chaos' })]);
+    seedQueue([makeTrack({ title: 'Track One' })]);
     const { container } = renderMini();
     const bar = container.querySelector('.mobile-miniplayer') as HTMLElement;
     act(() => { swipe(bar, { x: 100, y: 830 }, { x: 300, y: 810 }); });
@@ -74,7 +74,7 @@ describe('MobileMiniPlayer', () => {
   });
 
   it('an Orbit guest gets no Next button (the host skips); the host keeps it', () => {
-    seedQueue([makeTrack({ title: 'Chaos' })]);
+    seedQueue([makeTrack({ title: 'Track One' })]);
     useOrbitStore.setState({ role: 'guest', phase: 'active' });
     const { unmount } = renderMini();
     expect(screen.queryByRole('button', { name: 'Next Track' })).toBeNull();
@@ -95,7 +95,7 @@ describe('MobileMiniPlayer with a hub', () => {
   });
 
   it('keeps Next and shows no hub button while no hub is set up', () => {
-    seedQueue([makeTrack({ title: 'Chaos' })]);
+    seedQueue([makeTrack({ title: 'Track One' })]);
     renderMini();
     expect(screen.getByRole('button', { name: 'Next Track' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Play on a device' })).toBeNull();
@@ -103,7 +103,7 @@ describe('MobileMiniPlayer with a hub', () => {
 
   it('puts the hub button where Next was once a hub is set up', () => {
     useHubStore.setState({ enabled: true, url: 'https://hub.example.com', token: 'secret', status: 'connected' });
-    seedQueue([makeTrack({ title: 'Chaos' })]);
+    seedQueue([makeTrack({ title: 'Track One' })]);
     renderMini();
     expect(screen.getByRole('button', { name: 'Play on a device' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Next Track' })).toBeNull();

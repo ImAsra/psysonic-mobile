@@ -13,7 +13,7 @@ import { dismissAlarm } from './androidAlarm';
 /**
  * ⚠️ Android territory. The ringing alarm over everything, also over the lock screen
  * (PsysonicAlarm opens the activity there): the time, what plays, and two big buttons,
- * Snooze and Stop (Frank 21.10.). Stop has to be held for two seconds, so a sleepy thumb
+ * Snooze and Stop. Stop has to be held for two seconds, so a sleepy thumb
  * aiming at Snooze cannot end the alarm (Asra, 21.10.).
  */
 const HOLD_MS = 2000;

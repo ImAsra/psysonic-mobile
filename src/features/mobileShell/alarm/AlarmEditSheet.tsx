@@ -17,7 +17,7 @@ interface Props {
 
 type SourceKind = AlarmSource['kind'];
 
-/** Time, repeat days, music and how it rings, in one sheet (Frank 21.10.: big time cards). */
+/** Time, repeat days, music and how it rings, in one sheet (big time cards). */
 export default function AlarmEditSheet({ alarm, isNew, onSave, onDelete, onClose }: Props) {
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<Alarm>(alarm);

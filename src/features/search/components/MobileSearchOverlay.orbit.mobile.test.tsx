@@ -25,7 +25,7 @@ vi.mock('@/features/search/hooks/useShareSearch', () => ({ useShareSearch: () =>
 vi.mock('@/features/search/hooks/useLiveSearchQuery', () => ({
   useLiveSearchQuery: ({ setResults }: { setResults: (r: unknown) => void }) => {
     useEffect(() => {
-      setResults({ artists: [], albums: [], songs: [{ id: 's1', title: 'Chaos', artist: 'Band', serverId: 'srv' }] });
+      setResults({ artists: [], albums: [], songs: [{ id: 's1', title: 'Track One', artist: 'Band', serverId: 'srv' }] });
     }, [setResults]);
   },
 }));
@@ -44,7 +44,7 @@ describe('MobileSearchOverlay song tap in an Orbit session (touch shell)', () =>
     useOrbitStore.setState({ role: 'guest', phase: 'active' });
     const onClose = vi.fn();
     renderWithProviders(<MobileSearchOverlay onClose={onClose} />);
-    fireEvent.click(await screen.findByText('Chaos'));
+    fireEvent.click(await screen.findByText('Track One'));
     expect(mocks.suggestOrbitTrack).toHaveBeenCalledWith('s1', 'srv');
     expect(usePlayerStore.getState().queueItems).toHaveLength(0);
     expect(mocks.showToast).not.toHaveBeenCalledWith(expect.stringMatching(/queue/i), expect.anything(), expect.anything());
@@ -54,7 +54,7 @@ describe('MobileSearchOverlay song tap in an Orbit session (touch shell)', () =>
   it('the host adds it to the session', async () => {
     useOrbitStore.setState({ role: 'host', phase: 'active' });
     renderWithProviders(<MobileSearchOverlay onClose={vi.fn()} />);
-    fireEvent.click(await screen.findByText('Chaos'));
+    fireEvent.click(await screen.findByText('Track One'));
     expect(mocks.hostEnqueueToOrbit).toHaveBeenCalledWith('s1', 'srv');
   });
 });

@@ -15,7 +15,7 @@ const server: ServerProfile = {
   name: 'Home',
   url: 'https://music.example.com',
   alternateUrl: 'http://192.168.1.10:4533',
-  username: 'frank',
+  username: 'user',
   password: 'x',
 };
 
@@ -71,12 +71,12 @@ describe('StreamQualityTouchSection', () => {
 describe('UserMgmtTouchView', () => {
   const libraries: NdLibrary[] = [{ id: 1, name: 'Music' }, { id: 2, name: 'Audiobooks' }];
   const users: NdUser[] = [
-    { id: 'u1', userName: 'frank', name: 'Frank', email: '', isAdmin: true, libraryIds: [] },
+    { id: 'u1', userName: 'user', name: 'Test User', email: '', isAdmin: true, libraryIds: [] },
     { id: 'u2', userName: 'kim', name: 'Kim', email: '', isAdmin: false, libraryIds: [2] },
   ];
   const renderView = () => {
     const props = {
-      users, libraries, currentUsername: 'frank', busy: false,
+      users, libraries, currentUsername: 'user', busy: false,
       onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onRequestMagic: vi.fn(),
     };
     renderWithProviders(<UserMgmtTouchView {...props} t={i18n.t} i18n={i18n} />);
@@ -98,7 +98,7 @@ describe('UserMgmtTouchView', () => {
 
   it('offers no delete for the signed-in user and no magic string for admins', async () => {
     renderView();
-    fireEvent.click(screen.getByText('Frank'));
+    fireEvent.click(screen.getByText('Test User'));
     expect(await screen.findByText('Admin users automatically have access to all libraries.')).toBeInTheDocument();
     expect(screen.queryByText('Delete user')).not.toBeInTheDocument();
     expect(screen.queryByText('Generate magic string')).not.toBeInTheDocument();
