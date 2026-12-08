@@ -183,6 +183,15 @@ phone from a desktop backup. Check the touch side when adding one.
   `node src-tauri/android/patch-gen.mjs` before building. Build test APKs with
   `CARGO_PROFILE_DEV_OPT_LEVEL=3 CARGO_PROFILE_DEV_DEBUG=line-tables-only`: unoptimised Rust is
   too slow on a phone (the first library sync blocks every page).
+- Google Play gets two app bundles of the same app (`dev.psysonic.player`), each with its own
+  `versionCode` (`--config '{"bundle":{"android":{"versionCode":N}}}'`). `PSYSONIC_ANDROID_SIGNING`
+  names the signing properties file (see `patch-gen.mjs`).
+  - Phone: `npx tauri android build --ci --aab --target aarch64`.
+  - Android TV, for Play's dedicated TV track: set `PSYSONIC_ANDROID_TV=1` for `patch-gen.mjs`
+    and the build, and `PSY_MOBILE_PLATFORM=android` (without it Vite builds the iOS web bundle
+    and the TV stays on the splash screen). Then
+    `npx tauri android build --ci --aab --target aarch64 --target armv7 --features tv`. Play
+    requires 64-bit for TV apps; many TVs and projectors run 32-bit Android.
 - Both workflows start by hand only (`gh workflow run <file> -f mode=…`); they run on mobile
   `main` unless `--ref` names a branch.
 - Android lint: `android-lint.yml` runs on every pull request that touches `src-tauri/android/`
