@@ -239,3 +239,49 @@ it('leaves the hub with the receiver when the Cast session ends, so no device st
     vi.useRealTimers();
   }
 });
+
+it('selects the receiver again on a second takeover for the same route (hub retry)', async () => {
+  vi.useFakeTimers();
+  const original = useHubStore.getState();
+  const messages: Record<string, unknown>[] = [];
+  class Socket {
+    static OPEN = 1;
+    static connections: Socket[] = [];
+    readyState = 1;
+    onmessage?: (event: {data: string}) => Promise<void>;
+    onopen?: () => void;
+    constructor() { Socket.connections.push(this); }
+    send(text: string) { messages.push(JSON.parse(text)); }
+    close() {}
+  }
+  vi.stubGlobal('WebSocket', Socket);
+  // The session the first takeover started ended before it connected: nothing is cast.
+  const state = { status: 'disconnected', routes: [{ id: 'nest', name: 'Bedroom' }] };
+  const bridge = {
+    getState: () => JSON.stringify(state),
+    scan: vi.fn(), discover: vi.fn(), select: vi.fn(), refresh: vi.fn(), load: vi.fn(), control: vi.fn(), endSession: vi.fn(),
+  };
+  window.PsysonicGoogleCast = bridge;
+  useHubStore.setState({ enabled: true, joined: true, status: 'connected', url: 'http://hub.test', token: 'test' });
+  seedQueue([makeTrack({ id: 'one' }), makeTrack({ id: 'two' })]);
+  const stop = startCastHub();
+  try {
+    vi.advanceTimersByTime(1500);
+    const socket = Socket.connections[0];
+    const takeover = (ageMs: number) => socket.onmessage?.({ data: JSON.stringify({ t: 'takeover', ageMs, state: { trackId: 'one', positionSec: 30 } }) });
+    await takeover(0);
+    expect(bridge.select).toHaveBeenCalledTimes(1);
+    // No `playing: true` within 8 s: the hub sends the same takeover once more.
+    vi.advanceTimersByTime(8000);
+    await takeover(8000);
+    expect(bridge.select).toHaveBeenCalledTimes(2);
+    expect(bridge.select).toHaveBeenLastCalledWith('nest');
+    expect(messages).not.toContainEqual(expect.objectContaining({ t: 'takeover-failed' }));
+  } finally {
+    stop?.();
+    delete window.PsysonicGoogleCast;
+    useHubStore.setState(original);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});

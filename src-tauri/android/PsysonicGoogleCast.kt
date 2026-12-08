@@ -41,9 +41,15 @@ object PsysonicGoogleCast {
 
     private var router: MediaRouter? = null
     private val discovery = object : MediaRouter.Callback() {
-        override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = publishState()
+        override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) {
+            selectAgain()
+            publishState()
+        }
         override fun onRouteRemoved(router: MediaRouter, route: MediaRouter.RouteInfo) = publishState()
-        override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) = publishState()
+        override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) {
+            selectAgain()
+            publishState()
+        }
     }
 
     // Discovery can expose a session route alongside the original route with a new ID.
@@ -62,6 +68,39 @@ object PsysonicGoogleCast {
 
     private var nextRouteId: String? = null
 
+    // Right after a route is selected, the Cast provider can drop it from its list for about
+    // 200 ms; MediaRouter then falls back to the device's own route and the starting session
+    // ends. The requested receiver is selected again once it is listed (CastReselect).
+    private val reselect = CastReselect()
+    private val reselectHandler = Handler(Looper.getMainLooper())
+    private val reselectTimeout = Runnable {
+        if (reselect.expired(SystemClock.uptimeMillis())) {
+            failure = "connect_failed"
+            publishState()
+        }
+    }
+
+    private fun selectAgain() {
+        val id = reselect.next(routes().mapNotNull(::receiverId), SystemClock.uptimeMillis()) ?: return
+        val route = routes().find { receiverId(it) == id } ?: return
+        Log.i(TAG, "Cast receiver dropped while connecting; selecting it again")
+        route.select()
+    }
+
+    /** The session for the requested receiver ended before it connected. */
+    private fun connectionLost(): Boolean {
+        if (!reselect.lost(SystemClock.uptimeMillis())) return false
+        reselectHandler.removeCallbacks(reselectTimeout)
+        reselectHandler.postDelayed(reselectTimeout, reselect.giveUpAfterMs)
+        selectAgain()
+        return true
+    }
+
+    private fun clearReselect() {
+        reselect.clear()
+        reselectHandler.removeCallbacks(reselectTimeout)
+    }
+
     @JavascriptInterface
     fun select(id: String) {
         activity?.runOnUiThread {
@@ -70,6 +109,8 @@ object PsysonicGoogleCast {
             val session = manager.currentCastSession
             if (session?.castDevice?.let(::receiverKey) == id) return@runOnUiThread
             failure = null
+            clearReselect()
+            reselect.requested(id, SystemClock.uptimeMillis())
             if (session != null) {
                 nextRouteId = id
                 manager.endCurrentSession(true)
@@ -252,13 +293,14 @@ object PsysonicGoogleCast {
         override fun onSessionStarted(session: CastSession, sessionId: String) {
             nextRouteId = null
             failure = null
+            clearReselect()
             publishState()
         }
 
         override fun onSessionStartFailed(session: CastSession, error: Int) {
             nextRouteId = null
             Log.w(TAG, "Cast session start failed: $error")
-            failure = "connect_failed"
+            if (!connectionLost()) failure = "connect_failed"
             publishState()
         }
 
@@ -276,6 +318,8 @@ object PsysonicGoogleCast {
                         nextRouteId = null
                         failure = "receiver_gone"
                     }
+                } else {
+                    connectionLost()
                 }
                 publishState()
             }
@@ -341,6 +385,7 @@ object PsysonicGoogleCast {
 
     fun detach() {
         nextRouteId = null
+        clearReselect()
         observe(null)
         sessionManager?.removeSessionManagerListener(
             sessionListener,
@@ -399,6 +444,7 @@ object PsysonicGoogleCast {
         val host = activity ?: return
 
         host.runOnUiThread {
+            clearReselect()
             sessionManager?.endCurrentSession(true)
         }
     }
