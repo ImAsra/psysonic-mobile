@@ -1038,7 +1038,16 @@ private fun TvAlbumRow(
         TvSnapRow(memory.rows.getOrPut(rowId) { LazyListState() }, count = albums.size, itemWidth = 124.dp) {
           itemsIndexed(albums, key = { _, a -> a.id }) { index, album ->
             val back = if (memory.lastKey == "$rowId:${album.key}") Modifier.focusRequester(returnFocus) else Modifier
-            val modifier = if (focusById == null) back else back.focusRequester(focusById.getOrPut(album.id) { FocusRequester() })
+            // The card's requester stands in the map only while the card is composed: a row
+            // above never asks one that belongs to no card.
+            val requester = remember(album.id) { FocusRequester() }
+            if (focusById != null) {
+              DisposableEffect(album.id, focusById) {
+                focusById[album.id] = requester
+                onDispose { focusById.remove(album.id) }
+              }
+            }
+            val modifier = if (focusById == null) back else back.focusRequester(requester)
             TvAlbumCard(server, album, modifier, rememberKey = "$rowId:${album.key}") { onOpen(rowId, album) }
           }
         }

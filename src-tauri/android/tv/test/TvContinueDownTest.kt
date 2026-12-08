@@ -44,4 +44,10 @@ class TvContinueDownTest {
     )
     assertTrue(home.contains("TvRules.albumBelowCard("))
   }
+
+  @Test fun theNewRowListsOnlyTheRequestersOfComposedCards() {
+    // Remembered per album (lint RememberInComposition) and taken out of the map with the card.
+    assertTrue(home.contains("remember(album.id) { FocusRequester() }"))
+    assertTrue(Regex("""focusById\[album\.id] = requester\s+onDispose \{ focusById\.remove\(album\.id\) }""").containsMatchIn(home))
+  }
 }
