@@ -53,6 +53,30 @@ class TvRailReturnTest {
     )
   }
 
+  @Test fun rightPastThePlayerBlockGoesToTheRememberedCardFirst() {
+    assertEquals(TvRules.RailBlockRight.RememberedCard, TvRules.railBlockRight(remembered = "recent:album-2", parked = true))
+    assertEquals(TvRules.RailBlockRight.RememberedCard, TvRules.railBlockRight(remembered = "recent:album-2", parked = false))
+  }
+
+  @Test fun rightPastThePlayerBlockTakesTheParkedControlWithoutACard() {
+    assertEquals(TvRules.RailBlockRight.ParkedControl, TvRules.railBlockRight(remembered = null, parked = true))
+  }
+
+  @Test fun rightPastThePlayerBlockGoesAcrossFromAnEntryOtherwise() {
+    assertEquals(TvRules.RailBlockRight.ViaEntry, TvRules.railBlockRight(remembered = null, parked = false))
+  }
+
+  @Test fun thePlayerBlockHandlesRightItself() {
+    // Compose finds no page to the right of the block's buttons (the page starts left of
+    // them, behind the open rail), so the block sends the focus on by itself.
+    assertTrue(
+      Regex("""TvNowBarView\(\s*modifier = Modifier[\s\S]{0,300}onPreviewKeyEvent[\s\S]{0,200}KEYCODE_DPAD_RIGHT[\s\S]{0,120}blockRight\(\)""")
+        .containsMatchIn(home),
+    )
+    assertTrue(home.contains("TvRules.railBlockRight("))
+    assertTrue(home.contains("Modifier.focusRequester(firstEntryFocus)"))
+  }
+
   @Test fun onlyRightGoesBackToTheCard() {
     assertTrue(TvRules.railExitTarget(right = true, remembered = "new:album-1"))
     assertFalse(TvRules.railExitTarget(right = false, remembered = "new:album-1"))

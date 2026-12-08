@@ -34,6 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import dev.psysonic.player.TvFieldSpeech.fieldLabel
 import androidx.compose.ui.semantics.semantics
@@ -173,6 +174,7 @@ fun TvField(
   done: (() -> Unit)? = null,
 ) {
   val keyboardController = LocalSoftwareKeyboardController.current
+  val focusManager = LocalFocusManager.current
   var focused by remember { mutableStateOf(false) }
   val shape = RoundedCornerShape(9.dp)
   Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -198,15 +200,20 @@ fun TvField(
         .height(42.dp)
         .focusRequester(focus)
         .onFocusChanged { focused = it.isFocused }
-        // OK on the remote: open the keyboard (a TV text field does not on its own).
+        // OK on the remote: open the keyboard (a TV text field does not on its own). Up and
+        // Down go to the next control (TvRules.formFieldMove).
         .onPreviewKeyEvent { event ->
           val code = event.nativeKeyEvent.keyCode
-          if (event.nativeKeyEvent.action == KeyEvent.ACTION_UP &&
-            (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)
-          ) {
-            keyboardController?.show()
-            true
-          } else false
+          val move = TvRules.formFieldMove(code)
+          when {
+            event.nativeKeyEvent.action == KeyEvent.ACTION_UP &&
+              (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) -> {
+              keyboardController?.show()
+              true
+            }
+            move != null && event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN -> focusManager.moveFocus(move)
+            else -> false
+          }
         }
         .fieldLabel(label),
       decorationBox = { inner ->
